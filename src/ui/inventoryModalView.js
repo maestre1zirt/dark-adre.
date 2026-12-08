@@ -1,6 +1,45 @@
-import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
+import {
+  compareEquipmentItem,
+  getItemData,
+  getItemSellPrice,
+  getWeaponUpgradeInfo,
+} from '../data/items.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
+
+export function buildComparisonHtml(candidateRef, equipment, { compact = false } = {}) {
+  const item = getItemData(candidateRef);
+  if (!item || item.type === 'potion') return '';
+  const cmp = compareEquipmentItem(candidateRef, equipment?.[item.type] || null);
+  if (!cmp) return '';
+
+  const rowClass = compact ? 'cmp-row compact' : 'cmp-row';
+  if (cmp.sameItem) {
+    return `<div class="${rowClass}"><span class="cmp-chip neutral">EQUIPADO ACTUALMENTE</span></div>`;
+  }
+
+  const vsLabel = cmp.equippedName ? `VS. ${cmp.equippedName.toUpperCase()}:` : 'VS. RANURA VACÍA:';
+  if (cmp.deltas.length === 0) {
+    return `
+      <div class="${rowClass}">
+        <span class="cmp-vs">${vsLabel}</span>
+        <span class="cmp-chip neutral">MISMAS STATS</span>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="${rowClass}">
+      <span class="cmp-vs">${vsLabel}</span>
+      ${cmp.deltas
+        .map(
+          (d) =>
+            `<span class="cmp-chip ${d.delta > 0 ? 'pos' : 'neg'}">${d.label} ${d.sign}${d.delta}${d.suffix}</span>`
+        )
+        .join('')}
+    </div>
+  `;
+}
 
 const TYPE_LABELS = {
   amulet: 'AMULETO',
@@ -135,6 +174,11 @@ function buildDetailHtml(state, bagFull) {
     buttons.push(`<span class="inv-sell-hint">Desequipa primero para vender</span>`);
   }
 
+  const compareHtml =
+    sel.container === 'backpack' && item.type !== 'potion'
+      ? buildComparisonHtml(item.ref, state.equipment)
+      : '';
+
   return `
     <div class="inv-detail-card">
       <div class="inv-detail-top">
@@ -145,6 +189,7 @@ function buildDetailHtml(state, bagFull) {
         </div>
       </div>
       <div class="inv-detail-desc">${item.description}</div>
+      ${compareHtml}
       <div class="inv-action-row">
         ${buttons.join('')}
       </div>

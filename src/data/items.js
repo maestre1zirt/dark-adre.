@@ -560,3 +560,42 @@ export function getItemSellPrice(ref) {
   const forgeBonus = WEAPON_UPGRADE_SELL_BONUS[item.upgradeLevel] ?? 0;
   return base + forgeBonus;
 }
+
+const COMPARE_STATS = [
+  { key: 'maxHp', label: 'VIDA', suffix: '' },
+  { key: 'armor', label: 'ARM', suffix: '' },
+  { key: 'attack', label: 'ATQ', suffix: '' },
+  { key: 'luck', label: 'SUE', suffix: '%' },
+  { key: 'adaptation', label: 'ADAPT', suffix: '' },
+];
+
+export function compareEquipmentItem(candidateRef, equippedRef = null) {
+  const candidate = getItemData(candidateRef);
+  if (!candidate || candidate.type === 'potion') return null;
+
+  const rawEquipped = equippedRef ? getItemData(equippedRef) : null;
+  const equipped = rawEquipped && rawEquipped.type === candidate.type ? rawEquipped : null;
+
+  const deltas = [];
+  for (const stat of COMPARE_STATS) {
+    const candVal = candidate.stats?.[stat.key] || 0;
+    const eqVal = equipped?.stats?.[stat.key] || 0;
+    const delta = candVal - eqVal;
+    if (delta !== 0) {
+      deltas.push({
+        key: stat.key,
+        label: stat.label,
+        suffix: stat.suffix,
+        delta,
+        sign: delta > 0 ? '+' : '',
+      });
+    }
+  }
+
+  return {
+    candidateName: candidate.name,
+    equippedName: equipped ? equipped.name : null,
+    sameItem: Boolean(equipped && equipped.ref === candidate.ref),
+    deltas,
+  };
+}

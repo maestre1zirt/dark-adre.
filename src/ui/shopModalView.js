@@ -1,5 +1,6 @@
 import { getItemData } from '../data/items.js';
 import { BACKPACK_SIZE, QUICK_POTION_SLOTS, countBackpackItems } from '../engine/state.js';
+import { buildComparisonHtml } from './inventoryModalView.js';
 import { iconImgHtml } from './sprites.js';
 
 export function renderShopModal(overlay, state, handlers) {
@@ -42,6 +43,7 @@ export function renderShopModal(overlay, state, handlers) {
                     <div class="shop-item-name rarity-text-${item.rarityKey}">${item.name}</div>
                     <div class="shop-item-meta">${entry.category.toUpperCase()} · ${item.rarityLabel}</div>
                     <div class="shop-item-desc">${item.description}</div>
+                    ${buildComparisonHtml(entry.itemId, state.equipment, { compact: true })}
                   </div>
                 </div>
                 <button

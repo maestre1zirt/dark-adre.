@@ -7,6 +7,7 @@ import {
   ARMOR_IDS,
   RING_IDS,
   WEAPON_IDS,
+  compareEquipmentItem,
   getItemData,
   getItemSellPrice,
 } from '../src/data/items.js';
@@ -355,4 +356,38 @@ test('catálogo ampliado de 6 armaduras, 6 amuletos y 6 anillos con límites seg
   assert.equal(rogueAbyss.attack, 17); // 11 + 3 + 3
   assert.equal(rogueAbyss.luck, 45); // 30 + 15
   assert.equal(rogueAbyss.adaptation, 2);
+});
+
+test('comparador de equipo calcula deltas frente a ranura vacía, armas forjadas e ítem idéntico', () => {
+  // Poción devuelve null
+  assert.equal(compareEquipmentItem('crimson_elixir', null), null);
+
+  // Contra ranura vacía
+  const vsEmpty = compareEquipmentItem('dawn_ring', null);
+  assert.equal(vsEmpty.equippedName, null);
+  assert.equal(vsEmpty.sameItem, false);
+  assert.deepEqual(vsEmpty.deltas, [
+    { key: 'luck', label: 'SUE', suffix: '%', delta: 10, sign: '+' },
+  ]);
+
+  // Mandoble de óxido (+6 ATQ, -1 ARM) vs Espada mellada +2 (+4 ATQ)
+  const vsForged = compareEquipmentItem('rust_greatsword', 'rusty_sword+2');
+  assert.equal(vsForged.equippedName, 'Espada mellada +2');
+  assert.deepEqual(vsForged.deltas, [
+    { key: 'armor', label: 'ARM', suffix: '', delta: -1, sign: '' },
+    { key: 'attack', label: 'ATQ', suffix: '', delta: 2, sign: '+' },
+  ]);
+
+  // Filo del Abismo (+8 ATQ, +10% SUE, +1 ADAPT) vs Hacha de ceniza +1 (+6 ATQ)
+  const vsAxe = compareEquipmentItem('abyss_blade', 'ash_axe+1');
+  assert.deepEqual(vsAxe.deltas, [
+    { key: 'attack', label: 'ATQ', suffix: '', delta: 2, sign: '+' },
+    { key: 'luck', label: 'SUE', suffix: '%', delta: 10, sign: '+' },
+    { key: 'adaptation', label: 'ADAPT', suffix: '', delta: 1, sign: '+' },
+  ]);
+
+  // Mismo objeto exacto
+  const same = compareEquipmentItem('ash_axe+1', 'ash_axe+1');
+  assert.equal(same.sameItem, true);
+  assert.deepEqual(same.deltas, []);
 });

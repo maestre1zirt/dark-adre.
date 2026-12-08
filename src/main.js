@@ -67,7 +67,7 @@ import {
   renderStatsPanel,
 } from './ui/hudView.js';
 import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
-import { renderInventoryModal } from './ui/inventoryModalView.js';
+import { buildComparisonHtml, renderInventoryModal } from './ui/inventoryModalView.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { renderShopModal } from './ui/shopModalView.js';
 import { iconImgHtml } from './ui/sprites.js';
@@ -763,6 +763,7 @@ function renderShopModalOverlay() {
     {
       heroName: app.heroName,
       gold: app.inventory.gold,
+      equipment: app.inventory.equipment,
       backpack: app.inventory.backpack,
       potions: app.inventory.potions,
       stock: TAVERN_SHOP_STOCK,
@@ -1093,6 +1094,7 @@ function handleCombatVictory() {
         <div style="text-align:left;">
           <div class="rarity-text-${item.rarityKey}" style="font-size:18px;">${item.name} · ${item.rarityLabel}</div>
           <div style="font-size:16px;">${added.added ? item.description : 'Inventario lleno: no pudiste recogerlo.'}</div>
+          ${buildComparisonHtml(rewards.itemId, run.player.equipment, { compact: true })}
         </div>
       </div>
     `;

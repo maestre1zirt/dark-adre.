@@ -2292,3 +2292,56 @@ html, body {
   padding: 4px 8px;
   font-size: 8px;
 }
+
+/* ===========================
+   COMPARADOR DE EQUIPO
+   =========================== */
+.cmp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px 6px;
+  background: #0d0609;
+  border: 1px solid #362025;
+}
+
+.cmp-row.compact {
+  margin-top: 4px;
+  margin-bottom: 0;
+  padding: 3px 5px;
+}
+
+.cmp-vs {
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.cmp-chip {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  padding: 2px 5px;
+  border: 1px solid #4c3135;
+  white-space: nowrap;
+}
+
+.cmp-chip.pos {
+  color: #7ee078;
+  border-color: #3e7d44;
+  background: #102315;
+}
+
+.cmp-chip.neg {
+  color: #f06e6e;
+  border-color: #8f3138;
+  background: #261014;
+}
+
+.cmp-chip.neutral {
+  color: #b59a84;
+  border-color: #5a423c;
+  background: #1a1014;
+}
