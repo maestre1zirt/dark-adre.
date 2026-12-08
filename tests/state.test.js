@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_ORDER, getClassVariant, getHeroPortrait } from '../src/data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from '../src/data/events.js';
-import { WEAPON_IDS, getItemData } from '../src/data/items.js';
+import { WEAPON_IDS, getItemData, getItemSellPrice } from '../src/data/items.js';
 import {
   BACKPACK_SIZE,
   addItem,
   allocateStatPoint,
+  buyShopItem,
   computePlayerStats,
   countBackpackItems,
   createInitialInventory,
@@ -18,6 +19,7 @@ import {
   getUpgradeCost,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
+  sellItemFromInventory,
   unequipItem,
   upgradeClass,
   upgradeWeaponInInventory,
@@ -246,4 +248,81 @@ test('forja de armas +1 a +3 en Taberna cuesta Oro, suma +1 ATQ por nivel y func
   assert.equal(bagUpgrade.upgraded, true);
   assert.equal(inv.backpack[0], 'ash_dagger+1');
   assert.equal(getItemData('ash_dagger+1').stats.attack, 2); // 1 base + 1 forja
+});
+
+test('precios de venta por rareza, pociones y forja +1/+2/+3', () => {
+  assert.equal(getItemSellPrice('regen_potion'), 6);
+  assert.equal(getItemSellPrice('incense_flask'), 7);
+  assert.equal(getItemSellPrice('crimson_elixir'), 10);
+
+  assert.equal(getItemSellPrice('rusty_sword'), 8); // común
+  assert.equal(getItemSellPrice('dawn_ring'), 14); // poco común
+  assert.equal(getItemSellPrice('ash_axe'), 24); // raro
+  assert.equal(getItemSellPrice('mist_scythe'), 38); // épico
+  assert.equal(getItemSellPrice('abyss_blade'), 55); // maldito
+
+  assert.equal(getItemSellPrice('rusty_sword+1'), 18); // 8 + 10
+  assert.equal(getItemSellPrice('ash_axe+2'), 49); // 24 + 25
+  assert.equal(getItemSellPrice('abyss_blade+3'), 100); // 55 + 45
+});
+
+test('venta en Mochila y P1/P2 (arma, poción, anillo, amuleto) y compra segura en Tienda de Varek', () => {
+  const inv = createInitialInventory();
+  inv.gold = 10;
+  inv.backpack[0] = 'ash_axe+1'; // 24 + 10 = 34 Oro
+  inv.backpack[1] = 'dawn_ring'; // 14 Oro
+  inv.backpack[2] = 'frost_medallion'; // 24 Oro
+
+  // No permite vender directamente un ítem equipado sin desequiparlo antes
+  const eqSell = sellItemFromInventory(inv, 'equipment', 'weapon');
+  assert.equal(eqSell.sold, false);
+  assert.equal(eqSell.reason, 'must_unequip_first');
+
+  // Vender arma, anillo y amuleto desde mochila + poción desde P1
+  const s1 = sellItemFromInventory(inv, 'backpack', 0);
+  assert.equal(s1.sold, true);
+  assert.equal(s1.price, 34);
+  assert.equal(inv.backpack[0], null);
+
+  const s2 = sellItemFromInventory(inv, 'backpack', 1);
+  assert.equal(s2.sold, true);
+  assert.equal(s2.price, 14);
+
+  const s3 = sellItemFromInventory(inv, 'backpack', 2);
+  assert.equal(s3.sold, true);
+  assert.equal(s3.price, 24);
+
+  const sPot = sellItemFromInventory(inv, 'potions', 0);
+  assert.equal(sPot.sold, true);
+  assert.equal(sPot.price, 6);
+  assert.equal(inv.potions[0], null);
+  assert.equal(inv.gold, 88); // 10 + 34 + 14 + 24 + 6
+
+  // Comprar en tienda con Oro suficiente
+  const b1 = buyShopItem(inv, 'crimson_elixir', 24);
+  assert.equal(b1.bought, true);
+  assert.equal(b1.container, 'potions');
+  assert.equal(b1.slot, 0);
+  assert.equal(inv.gold, 64);
+
+  const b2 = buyShopItem(inv, 'ash_axe', 58);
+  assert.equal(b2.bought, true);
+  assert.equal(b2.container, 'backpack');
+  assert.equal(inv.gold, 6);
+
+  // Rechaza por oro insuficiente
+  const bPoor = buyShopItem(inv, 'ash_dagger', 20);
+  assert.equal(bPoor.bought, false);
+  assert.equal(bPoor.reason, 'insufficient_gold');
+  assert.equal(inv.gold, 6);
+
+  // Si mochila y pociones están llenas, no cobra Oro
+  inv.gold = 100;
+  for (let i = 0; i < BACKPACK_SIZE; i += 1) {
+    inv.backpack[i] = 'rusty_sword';
+  }
+  const bFull = buyShopItem(inv, 'incense_flask', 18);
+  assert.equal(bFull.bought, false);
+  assert.equal(bFull.reason, 'inventory_full');
+  assert.equal(inv.gold, 100);
 });

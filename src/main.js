@@ -8,7 +8,7 @@ import {
 import { createSoundEngine } from './audio/soundEngine.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
-import { getItemData } from './data/items.js';
+import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
 import {
@@ -32,6 +32,7 @@ import {
 import {
   addItem,
   allocateStatPoint,
+  buyShopItem,
   computePlayerStats,
   createInitialInventory,
   createMetaState,
@@ -42,6 +43,7 @@ import {
   extractInventoryFromPlayer,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
+  sellItemFromInventory,
   syncPlayerDerivedStats,
   unequipItem,
   upgradeClass,
@@ -66,6 +68,7 @@ import {
 import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
 import { renderInventoryModal } from './ui/inventoryModalView.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
+import { renderShopModal } from './ui/shopModalView.js';
 import { iconImgHtml } from './ui/sprites.js';
 import { renderTavern } from './ui/tavernView.js';
 import {
@@ -143,6 +146,8 @@ const app = {
   inventoryModalOpen: false,
   inventorySelection: null,
   inventoryStatusMsg: '',
+  shopModalOpen: false,
+  shopStatusMsg: '',
   run: null,
   combatSpeed: 1,
   crtEnabled: true,
@@ -226,12 +231,14 @@ function spawnPortraitPopups(popups, combatSpeed) {
 function closeModal() {
   app.modalOpen = false;
   app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
   dom.modalOverlay.classList.add('hidden');
 }
 
 function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card">
       <div class="modal-title">${title}</div>
@@ -672,6 +679,33 @@ function renderInventoryModalOverlay() {
         app.inventorySelection = null;
         syncAfterMutation(`Descartaste ${getItemData(res.itemId).name}.`);
       },
+      onSell: (container, idx) => {
+        if (!isTavern) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        const res = sellItemFromInventory(app.inventory, container, idx);
+        if (!res.sold) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg =
+            res.reason === 'must_unequip_first'
+              ? 'Desequipa el objeto antes de venderlo.'
+              : 'No se pudo vender ese objeto.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('chest_loot');
+        app.inventorySelection = null;
+        app.tavernNotice = `Vendiste ${res.itemName} por +${res.price} Oro.`;
+        syncAfterMutation(`Vendiste ${res.itemName} (+${res.price} Oro).`);
+      },
+      onOpenShop: () => {
+        if (!isTavern) return;
+        app.inventoryModalOpen = false;
+        app.inventorySelection = null;
+        app.inventoryStatusMsg = '';
+        openShopModal();
+      },
       onForge: (container, key) => {
         if (!isTavern) {
           soundEngine.playSfx('blocked');
@@ -705,6 +739,7 @@ function renderInventoryModalOverlay() {
 function openInventoryModal(initialSelection = null) {
   app.modalOpen = true;
   app.inventoryModalOpen = true;
+  app.shopModalOpen = false;
   app.audioPanelOpen = false;
   app.inventorySelection = initialSelection;
   app.inventoryStatusMsg = '';
@@ -720,16 +755,74 @@ function closeInventoryModal() {
   closeModal();
 }
 
+function renderShopModalOverlay() {
+  if (!app.shopModalOpen) return;
+  renderShopModal(
+    dom.modalOverlay,
+    {
+      heroName: app.heroName,
+      gold: app.inventory.gold,
+      backpack: app.inventory.backpack,
+      potions: app.inventory.potions,
+      stock: TAVERN_SHOP_STOCK,
+      statusMsg: app.shopStatusMsg,
+    },
+    {
+      onBuy: (itemId, price) => {
+        const res = buyShopItem(app.inventory, itemId, price);
+        if (!res.bought) {
+          soundEngine.playSfx('blocked');
+          app.shopStatusMsg =
+            res.reason === 'insufficient_gold'
+              ? `Oro insuficiente: necesitas ${res.cost} Oro.`
+              : 'Sin espacio en Mochila o Pociones: vende algo primero.';
+          renderShopModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('chest_loot');
+        app.tavernNotice = `Compraste ${res.itemName} por ${res.price} Oro.`;
+        app.shopStatusMsg = `¡Comprado! ${res.itemName} (-${res.price} Oro).`;
+        renderAll();
+        renderShopModalOverlay();
+      },
+      onOpenInventory: () => {
+        app.shopModalOpen = false;
+        app.shopStatusMsg = '';
+        openInventoryModal(null);
+      },
+      onClose: () => {
+        soundEngine.playSfx('ui_click');
+        app.shopModalOpen = false;
+        app.shopStatusMsg = '';
+        closeModal();
+        renderAll();
+      },
+    }
+  );
+}
+
+function openShopModal() {
+  app.modalOpen = true;
+  app.shopModalOpen = true;
+  app.inventoryModalOpen = false;
+  app.audioPanelOpen = false;
+  app.shopStatusMsg = '';
+  hideTooltip();
+  soundEngine.playSfx('ui_click');
+  renderShopModalOverlay();
+}
+
 function openHelpModal() {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
         <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
-        <div><strong>Mochila y Forja [I] (12 espacios):</strong> Abre la Mochila para equipar o usar entre 10 armas con rarezas y rasgos únicos. En la <strong>Taberna</strong> puedes gastar <strong>Oro</strong> para forjar tus armas hasta <strong>+3</strong> (+1 ATQ por nivel).</div>
+        <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
         <div><strong>Atajos:</strong> [I] Mochila · [M] Audio · [C] Filtro CRT · [Esc] Cerrar ventanas.</div>
@@ -1197,6 +1290,7 @@ function renderAll() {
       app.audio,
       {
         onOpenInventory: () => openInventoryModal(null),
+        onOpenShop: () => openShopModal(),
         onUpgradeClass: (id) => {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
@@ -1429,8 +1523,15 @@ window.addEventListener('keydown', (e) => {
       renderAll();
       return;
     }
+    if (app.shopModalOpen) {
+      app.shopModalOpen = false;
+      app.shopStatusMsg = '';
+      openInventoryModal(null);
+      return;
+    }
     if (!app.modalOpen) {
-      const canOpenInTavern = app.screen === 'tavern' && app.tavernMode === 'hub';
+      const canOpenInTavern =
+        app.screen === 'tavern' && (app.tavernMode === 'hub' || app.tavernMode === 'innkeeper_menu');
       const canOpenInGame =
         app.screen === 'game' &&
         app.run &&
@@ -1446,6 +1547,14 @@ window.addEventListener('keydown', (e) => {
     if (app.inventoryModalOpen) {
       soundEngine.playSfx('ui_click');
       closeInventoryModal();
+      renderAll();
+      return;
+    }
+    if (app.shopModalOpen) {
+      soundEngine.playSfx('ui_click');
+      app.shopModalOpen = false;
+      app.shopStatusMsg = '';
+      closeModal();
       renderAll();
       return;
     }

@@ -1,5 +1,5 @@
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
-import { getItemData, getWeaponUpgradeInfo } from '../data/items.js';
+import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import {
   createCorruptionState,
   getMaxStepsForAdaptation,
@@ -475,6 +475,73 @@ export function upgradeWeaponInInventory(inventory, container, key) {
     newLevel: info.nextLevel,
     cost: info.cost,
     itemName: info.nextName,
+  };
+}
+
+export function sellItemFromInventory(inventory, container, index) {
+  if (!inventory || typeof inventory !== 'object') {
+    return { sold: false, reason: 'invalid_inventory' };
+  }
+  if (container === 'equipment') {
+    return { sold: false, reason: 'must_unequip_first' };
+  }
+  if (container !== 'backpack' && container !== 'potions') {
+    return { sold: false, reason: 'invalid_container' };
+  }
+
+  const list = inventory[container];
+  const idx = Number(index);
+  if (!Array.isArray(list) || !Number.isInteger(idx) || idx < 0 || idx >= list.length) {
+    return { sold: false, reason: 'invalid_slot' };
+  }
+
+  const ref = list[idx];
+  if (!ref) return { sold: false, reason: 'empty_slot' };
+
+  const item = getItemData(ref);
+  if (!item) return { sold: false, reason: 'unknown_item' };
+
+  const price = getItemSellPrice(ref);
+  list[idx] = null;
+  inventory.gold = (inventory.gold || 0) + price;
+
+  return {
+    sold: true,
+    itemId: item.ref,
+    itemName: item.name,
+    price,
+    newGold: inventory.gold,
+  };
+}
+
+export function buyShopItem(inventory, itemId, price) {
+  if (!inventory || typeof inventory !== 'object') {
+    return { bought: false, reason: 'invalid_inventory' };
+  }
+  const item = getItemData(itemId);
+  if (!item) return { bought: false, reason: 'unknown_item' };
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+    return { bought: false, reason: 'invalid_price' };
+  }
+
+  if ((inventory.gold || 0) < price) {
+    return { bought: false, reason: 'insufficient_gold', cost: price };
+  }
+
+  const added = addItem(inventory, item.ref);
+  if (!added.added) {
+    return { bought: false, reason: 'inventory_full' };
+  }
+
+  inventory.gold -= price;
+  return {
+    bought: true,
+    itemId: item.ref,
+    itemName: item.name,
+    price,
+    container: added.container,
+    slot: added.slot,
+    newGold: inventory.gold,
   };
 }
 

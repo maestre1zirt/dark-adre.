@@ -1,6 +1,35 @@
 export const MAX_WEAPON_UPGRADE = 3;
 export const WEAPON_UPGRADE_COSTS = [20, 40, 70];
 
+export const RARITY_SELL_PRICES = {
+  común: 8,
+  'poco común': 14,
+  raro: 24,
+  épico: 38,
+  maldito: 55,
+};
+
+export const POTION_SELL_PRICES = {
+  regen_potion: 6,
+  incense_flask: 7,
+  crimson_elixir: 10,
+};
+
+export const WEAPON_UPGRADE_SELL_BONUS = [0, 10, 25, 45];
+
+export const TAVERN_SHOP_STOCK = [
+  { itemId: 'regen_potion', price: 15, category: 'Suministros' },
+  { itemId: 'incense_flask', price: 18, category: 'Suministros' },
+  { itemId: 'crimson_elixir', price: 24, category: 'Suministros' },
+  { itemId: 'ash_dagger', price: 20, category: 'Armas' },
+  { itemId: 'iron_mace', price: 22, category: 'Armas' },
+  { itemId: 'watch_spear', price: 36, category: 'Armas' },
+  { itemId: 'shadow_saber', price: 38, category: 'Armas' },
+  { itemId: 'ash_axe', price: 58, category: 'Armas' },
+  { itemId: 'leather_vest', price: 22, category: 'Equipo' },
+  { itemId: 'dawn_ring', price: 35, category: 'Equipo' },
+];
+
 export const RARITY_META = {
   común: { id: 'common', label: 'COMÚN' },
   'poco común': { id: 'uncommon', label: 'POCO COMÚN' },
@@ -329,4 +358,15 @@ export function getWeaponUpgradeInfo(ref) {
     currentName: item.name,
     nextName: nextData.name,
   };
+}
+
+export function getItemSellPrice(ref) {
+  const item = getItemData(ref);
+  if (!item) return 0;
+  if (item.type === 'potion') {
+    return POTION_SELL_PRICES[item.id] ?? 6;
+  }
+  const base = RARITY_SELL_PRICES[item.rarity] ?? 8;
+  const forgeBonus = WEAPON_UPGRADE_SELL_BONUS[item.upgradeLevel] ?? 0;
+  return base + forgeBonus;
 }

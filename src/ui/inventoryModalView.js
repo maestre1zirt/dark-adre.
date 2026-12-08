@@ -1,4 +1,4 @@
-import { getItemData, getWeaponUpgradeInfo } from '../data/items.js';
+import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -70,6 +70,7 @@ function buildDetailHtml(state, bagFull) {
 
   const typeLabel = TYPE_LABELS[item.type] || item.type.toUpperCase();
   const buttons = [];
+  const sellPrice = getItemSellPrice(item.ref);
 
   if (sel.container === 'backpack') {
     if (item.type === 'potion') {
@@ -87,9 +88,15 @@ function buildDetailHtml(state, bagFull) {
         `<button class="retro-btn primary" data-inv-act="equip" type="button">EQUIPAR</button>`
       );
     }
-    buttons.push(
-      `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
-    );
+    if (isTavern) {
+      buttons.push(
+        `<button class="retro-btn sell-btn" data-inv-act="sell" type="button">VENDER (+${sellPrice} ORO)</button>`
+      );
+    } else {
+      buttons.push(
+        `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
+      );
+    }
   } else if (sel.container === 'equipment') {
     buttons.push(
       `<button class="retro-btn primary" data-inv-act="unequip" type="button" ${bagFull ? 'disabled title="Mochila llena (12/12)"' : ''}>DESEQUIPAR</button>`
@@ -101,9 +108,15 @@ function buildDetailHtml(state, bagFull) {
     buttons.push(
       `<button class="retro-btn" data-inv-act="to-bag" type="button" ${bagFull ? 'disabled title="Mochila llena (12/12)"' : ''}>A MOCHILA</button>`
     );
-    buttons.push(
-      `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
-    );
+    if (isTavern) {
+      buttons.push(
+        `<button class="retro-btn sell-btn" data-inv-act="sell" type="button">VENDER (+${sellPrice} ORO)</button>`
+      );
+    } else {
+      buttons.push(
+        `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
+      );
+    }
   }
 
   if (isTavern && item.type === 'weapon') {
@@ -116,6 +129,10 @@ function buildDetailHtml(state, bagFull) {
     } else if (forge.reason === 'max_level') {
       buttons.push(`<span class="forge-max-tag">FORJA MÁX. +${forge.maxLevel}</span>`);
     }
+  }
+
+  if (isTavern && sel.container === 'equipment') {
+    buttons.push(`<span class="inv-sell-hint">Desequipa primero para vender</span>`);
   }
 
   return `
@@ -149,7 +166,10 @@ export function renderInventoryModal(overlay, state, handlers) {
           <div class="modal-title" style="margin-bottom:2px;text-align:left;">MOCHILA Y EQUIPO — ${(state.heroName || 'HÉROE').toUpperCase()}</div>
           <div class="inv-modal-sub">${state.classTitle || ''} · ESPACIOS ${usedSlots}/${BACKPACK_SIZE} · ${state.gold ?? 0} ORO</div>
         </div>
-        <button id="inv-modal-close-btn" class="retro-btn" type="button">CERRAR [I]</button>
+        <div style="display:flex;gap:6px;">
+          ${state.mode === 'tavern' ? '<button id="inv-open-shop-btn" class="retro-btn primary" type="button">IR A TIENDA</button>' : ''}
+          <button id="inv-modal-close-btn" class="retro-btn" type="button">CERRAR [I]</button>
+        </div>
       </div>
 
       <div class="inv-modal-body">
@@ -209,6 +229,10 @@ export function renderInventoryModal(overlay, state, handlers) {
 
   overlay.classList.remove('hidden');
 
+  overlay.querySelector('#inv-open-shop-btn')?.addEventListener('click', () => {
+    handlers.onOpenShop?.();
+  });
+
   overlay.querySelector('#inv-modal-close-btn')?.addEventListener('click', () => {
     handlers.onClose();
   });
@@ -258,6 +282,11 @@ export function renderInventoryModal(overlay, state, handlers) {
   overlay.querySelector('[data-inv-act="discard"]')?.addEventListener('click', () => {
     if (!state.selected) return;
     handlers.onDiscard(state.selected.container, Number(state.selected.key));
+  });
+
+  overlay.querySelector('[data-inv-act="sell"]')?.addEventListener('click', () => {
+    if (!state.selected || !handlers.onSell) return;
+    handlers.onSell(state.selected.container, Number(state.selected.key));
   });
 
   overlay.querySelector('[data-inv-act="forge"]')?.addEventListener('click', () => {
