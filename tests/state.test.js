@@ -21,9 +21,10 @@ test('solo existen 2 clases (berserker y rogue) con variantes Hombre/Mujer', () 
 });
 
 test('mejora de clase en taberna consume Conocimiento y sube las 4 estadísticas sin escudo', () => {
-  const meta = createMetaState();
-  assert.equal(meta.knowledge, 2);
+  const fresh = createMetaState();
+  assert.equal(fresh.knowledge, 0);
 
+  const meta = createMetaState({ knowledge: 2 });
   const up = upgradeClass(meta, 'berserker');
   assert.equal(up.upgraded, true);
   assert.equal(up.newLevel, 2);
@@ -31,10 +32,10 @@ test('mejora de clase en taberna consume Conocimiento y sube las 4 estadísticas
 
   const stats = computePlayerStats('berserker', 2, {}, false);
   assert.deepEqual(stats, {
-    maxHp: 56, // 52 + 4
+    maxHp: 56,
     armor: 2,
-    attack: 12, // 11 + 1
-    luck: 16, // 15 + 1
+    attack: 12,
+    luck: 16,
   });
 });
 
@@ -45,13 +46,13 @@ test('createRunState guarda sexo/nombre y equipar/poción funcionan sin escudo',
   assert.equal(run.heroName, 'Aldric');
   assert.equal('shield' in run.player, false);
 
-  const initialAtk = run.player.attack; // 11 + 2 = 13
-  const added = addItem(run.player, 'ash_axe'); // +4 ATQ
+  const initialAtk = run.player.attack;
+  const added = addItem(run.player, 'ash_axe');
   assert.equal(added.added, true);
 
   const equipped = equipFromBackpack(run.player, added.slot, false);
   assert.equal(equipped.equipped, true);
-  assert.equal(run.player.attack, initialAtk + 2); // 11 + 4 = 15
+  assert.equal(run.player.attack, initialAtk + 2);
 
   run.player.hp = 20;
   const drank = usePotionOutsideCombat(run, 0);

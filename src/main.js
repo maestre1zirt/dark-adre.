@@ -6,19 +6,27 @@ import {
   toggleMute,
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
-import { CLASSES, getClassVariant, getDefaultHeroName } from './data/classes.js';
+import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ITEMS } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
+import {
+  LEGACY_STORAGE_KEYS,
+  SLOTS_STORAGE_KEY,
+  countSavedSlots,
+  createEmptySlots,
+  deleteSlot,
+  hasAnySavedSlot,
+  loadFromSlot,
+  parseSlots,
+  saveToSlot,
+} from './engine/saveSlots.js';
 import {
   addItem,
   createMetaState,
   createRunState,
   equipFromBackpack,
-  getRunSummary,
   isRunNight,
-  restoreRunState,
-  serializeRunState,
   syncPlayerDerivedStats,
   upgradeClass,
   usePotionOutsideCombat,
@@ -34,6 +42,7 @@ import {
   renderTimelinePanel,
 } from './ui/hudView.js';
 import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
+import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { iconImgHtml } from './ui/sprites.js';
 import { renderTavern } from './ui/tavernView.js';
 import {
@@ -42,22 +51,30 @@ import {
   renderTitleScreen,
 } from './ui/titleView.js';
 
-const STORAGE_KEY = 'dark_adre_meta_v1';
 const AUDIO_STORAGE_KEY = 'dark_adre_audio_v1';
-const RUN_STORAGE_KEY = 'dark_adre_run_v1';
 
-function loadMeta() {
+function clearLegacyStorage() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return createMetaState(raw ? JSON.parse(raw) : null);
+    for (const key of LEGACY_STORAGE_KEYS) {
+      localStorage.removeItem(key);
+    }
   } catch {
-    return createMetaState(null);
+    // Ignore storage issues
   }
 }
 
-function saveMeta(meta) {
+function loadSlots() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(meta));
+    const raw = localStorage.getItem(SLOTS_STORAGE_KEY);
+    return raw ? parseSlots(raw) : createEmptySlots();
+  } catch {
+    return createEmptySlots();
+  }
+}
+
+function persistSlots(slots) {
+  try {
+    localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(slots));
   } catch {
     // Ignore storage quota issues
   }
@@ -80,47 +97,22 @@ function saveAudio(audio) {
   }
 }
 
-function loadSavedRun() {
-  try {
-    const raw = localStorage.getItem(RUN_STORAGE_KEY);
-    return raw ? restoreRunState(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveActiveRun(run) {
-  try {
-    const payload = serializeRunState(run);
-    if (payload) {
-      localStorage.setItem(RUN_STORAGE_KEY, JSON.stringify(payload));
-    }
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-function clearSavedRun() {
-  app.savedRun = null;
-  try {
-    localStorage.removeItem(RUN_STORAGE_KEY);
-  } catch {
-    // Ignore storage quota issues
-  }
-}
-
-const initialSavedRun = loadSavedRun();
+clearLegacyStorage();
+const initialSlots = loadSlots();
 
 const app = {
   screen: 'title', // 'title' | 'charselect' | 'tavern' | 'game'
   selectedClassId: 'berserker',
   selectedGender: 'female',
   heroName: getDefaultHeroName('berserker', 'female'),
+  tavernMode: 'hub', // 'intro' | 'innkeeper_menu' | 'hub'
   tavernIntroStep: 0,
-  meta: loadMeta(),
+  tavernNotice: '',
+  meta: createMetaState(),
+  slots: initialSlots,
+  activeSlotIndex: null,
   audio: loadAudio(),
-  savedRun: initialSavedRun,
-  titleIndex: initialSavedRun ? 0 : 1,
+  titleIndex: hasAnySavedSlot(initialSlots) ? 0 : 1,
   audioPanelOpen: false,
   modalOpen: false,
   run: null,
@@ -212,6 +204,122 @@ function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   });
 }
 
+function commitSaveToSlot(slotIndex) {
+  app.slots = saveToSlot(app.slots, slotIndex, {
+    heroName: app.heroName,
+    classId: app.selectedClassId,
+    gender: app.selectedGender,
+    meta: app.meta,
+  });
+  persistSlots(app.slots);
+  app.activeSlotIndex = slotIndex;
+  app.tavernMode = 'hub';
+  app.tavernNotice = `✓ Partida guardada en Ranura ${slotIndex + 1}.`;
+  closeModal();
+  soundEngine.playSfx('upgrade');
+  renderAll();
+}
+
+function openSlotsModal(mode) {
+  app.modalOpen = true;
+  app.audioPanelOpen = false;
+
+  renderSaveSlotsModal(
+    dom.modalOverlay,
+    { mode, slots: app.slots, activeSlotIndex: app.activeSlotIndex },
+    {
+      onSelectSlot: (idx) => {
+        if (mode === 'load') {
+          const loaded = loadFromSlot(app.slots, idx);
+          if (!loaded) {
+            soundEngine.playSfx('blocked');
+            return;
+          }
+          app.meta = loaded.meta;
+          app.selectedClassId = loaded.classId;
+          app.selectedGender = loaded.gender;
+          app.heroName = loaded.heroName;
+          app.activeSlotIndex = idx;
+          app.run = null;
+          app.tavernMode = 'hub';
+          app.tavernIntroStep = null;
+          app.tavernNotice = `Partida cargada desde Ranura ${idx + 1}.`;
+          app.screen = 'tavern';
+          closeModal();
+          soundEngine.playSfx('upgrade');
+          renderAll();
+          return;
+        }
+
+        // mode === 'save'
+        if (app.slots[idx]) {
+          soundEngine.playSfx('ui_click');
+          renderConfirmSlotActionModal(
+            dom.modalOverlay,
+            {
+              title: `SOBRESCRIBIR RANURA ${idx + 1}`,
+              message: `La Ranura ${idx + 1} contiene a ${app.slots[idx].heroName}. ¿Deseas reemplazarla con ${app.heroName}?`,
+              confirmLabel: 'SOBRESCRIBIR',
+              danger: false,
+            },
+            {
+              onCancel: () => {
+                soundEngine.playSfx('ui_click');
+                openSlotsModal('save');
+              },
+              onConfirm: () => commitSaveToSlot(idx),
+            }
+          );
+        } else {
+          commitSaveToSlot(idx);
+        }
+      },
+      onDeleteSlot: (idx) => {
+        const existing = app.slots[idx];
+        if (!existing) return;
+        soundEngine.playSfx('ui_click');
+        renderConfirmSlotActionModal(
+          dom.modalOverlay,
+          {
+            title: `BORRAR RANURA ${idx + 1}`,
+            message: `¿Eliminar definitivamente la partida de ${existing.heroName}?`,
+            confirmLabel: 'BORRAR',
+            danger: true,
+          },
+          {
+            onCancel: () => {
+              soundEngine.playSfx('ui_click');
+              openSlotsModal(mode);
+            },
+            onConfirm: () => {
+              app.slots = deleteSlot(app.slots, idx);
+              persistSlots(app.slots);
+              if (app.activeSlotIndex === idx) {
+                app.activeSlotIndex = null;
+              }
+              if (!hasAnySavedSlot(app.slots)) {
+                app.titleIndex = 1;
+              }
+              soundEngine.playSfx('blocked');
+              if (mode === 'load' && !hasAnySavedSlot(app.slots)) {
+                closeModal();
+                renderAll();
+              } else {
+                openSlotsModal(mode);
+              }
+            },
+          }
+        );
+      },
+      onClose: () => {
+        soundEngine.playSfx('ui_click');
+        closeModal();
+        renderAll();
+      },
+    }
+  );
+}
+
 function openOptionsModal() {
   app.modalOpen = true;
   app.audioPanelOpen = false;
@@ -293,6 +401,7 @@ function openHelpModal() {
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
+        <div><strong>Guardado (3 slots):</strong> En la Taberna, habla con <strong>Varek, el Tabernero</strong> para guardar tu progreso en una de las 3 ranuras y cargarla luego desde el Menú Principal.</div>
         <div><strong>Exploración:</strong> Usa <strong>WASD / Flechas</strong> o haz clic en casillas adyacentes para avanzar hacia las Ruinas del Norte.</div>
         <div><strong>Ciclo Día/Noche:</strong> Cada paso avanza 1 hora y gasta 4 de Energía. De noche (20:00–06:00) la visión baja y los enemigos pegan más fuerte.</div>
         <div><strong>Hoguera [R]:</strong> Avanza 4 horas, recupera +45 Energía y sana un 25% de Vida.</div>
@@ -309,57 +418,27 @@ function openHelpModal() {
   });
 }
 
-function openConfirmNewGameModal() {
-  app.modalOpen = true;
-  dom.modalOverlay.innerHTML = `
-    <div class="modal-card">
-      <div class="modal-title">EXPEDICIÓN EN CURSO</div>
-      <div class="modal-body">Tienes una partida guardada. Si creas un nuevo personaje e inicias expedición, se reemplazará el guardado actual.</div>
-      <div class="modal-btn-row">
-        <button id="confirm-new-cancel" class="retro-btn" type="button">CANCELAR</button>
-        <button id="confirm-new-ok" class="retro-btn primary" type="button">ELEGIR PERSONAJE</button>
-      </div>
-    </div>
-  `;
-  dom.modalOverlay.classList.remove('hidden');
-  document.getElementById('confirm-new-cancel')?.addEventListener('click', () => {
-    soundEngine.playSfx('ui_click');
-    closeModal();
-  });
-  document.getElementById('confirm-new-ok')?.addEventListener('click', () => {
-    soundEngine.playSfx('ui_click');
-    closeModal();
-    app.screen = 'charselect';
-    renderAll();
-  });
-}
-
 function handleTitleActivate(itemId) {
-  if (itemId === 'continue') {
-    const restored = loadSavedRun();
-    if (!restored) {
+  if (itemId === 'load_game') {
+    if (!hasAnySavedSlot(app.slots)) {
       soundEngine.playSfx('blocked');
-      app.savedRun = null;
-      app.titleIndex = 1;
-      renderAll();
       return;
     }
-    app.run = restored;
-    app.selectedClassId = restored.classId;
-    app.selectedGender = restored.gender || 'female';
-    app.heroName = restored.heroName || getDefaultHeroName(restored.classId, app.selectedGender);
-    app.screen = 'game';
-    app.audioPanelOpen = false;
     soundEngine.playSfx('ui_click');
-    renderAll();
+    openSlotsModal('load');
   } else if (itemId === 'new_game') {
     soundEngine.playSfx('ui_click');
-    if (app.savedRun) {
-      openConfirmNewGameModal();
-    } else {
-      app.screen = 'charselect';
-      renderAll();
-    }
+    app.meta = createMetaState();
+    app.activeSlotIndex = null;
+    app.selectedClassId = 'berserker';
+    app.selectedGender = 'female';
+    app.heroName = getDefaultHeroName('berserker', 'female');
+    app.run = null;
+    app.tavernMode = 'intro';
+    app.tavernIntroStep = 0;
+    app.tavernNotice = '';
+    app.screen = 'charselect';
+    renderAll();
   } else if (itemId === 'options') {
     soundEngine.playSfx('ui_click');
     openOptionsModal();
@@ -409,14 +488,10 @@ function handleToggleAudioPanel() {
   renderAudioControls();
 }
 
-function returnToTavern() {
-  if (app.run && (app.run.mode === 'explore' || app.run.mode === 'combat')) {
-    saveActiveRun(app.run);
-    app.savedRun = loadSavedRun();
-  } else {
-    app.savedRun = loadSavedRun();
-  }
+function returnToTavern(notice = 'Regresaste a El Último Rescoldo. Habla con Varek si deseas guardar tu progreso.') {
+  app.tavernMode = 'hub';
   app.tavernIntroStep = null;
+  app.tavernNotice = notice;
   app.screen = 'tavern';
   app.run = null;
   closeModal();
@@ -427,8 +502,7 @@ function returnToTavern() {
 function returnToTitle() {
   app.screen = 'title';
   app.audioPanelOpen = false;
-  app.savedRun = loadSavedRun();
-  app.titleIndex = app.savedRun ? 0 : 1;
+  app.titleIndex = hasAnySavedSlot(app.slots) ? 0 : 1;
   closeModal();
   hideTooltip();
   renderAll();
@@ -442,10 +516,7 @@ function startRun(
   app.selectedClassId = classId;
   app.selectedGender = gender;
   app.meta.runs += 1;
-  saveMeta(app.meta);
   app.run = createRunState(app.meta, classId, Date.now(), { gender, heroName });
-  saveActiveRun(app.run);
-  app.savedRun = app.run;
   app.screen = 'game';
   app.audioPanelOpen = false;
   closeModal();
@@ -463,12 +534,11 @@ function applyTimeAndEnergyStep(hours, energyCost) {
 
   if (adv.expired) {
     run.mode = 'defeat';
-    clearSavedRun();
     showModal(
       'EL ALBA SE EXTINGUIÓ',
       'Pasaron 10 días y la oscuridad consumió el valle. Regresas a la taberna con el Conocimiento reunido.',
       'VOLVER A LA TABERNA',
-      returnToTavern
+      () => returnToTavern('Regresaste agotado tras el décimo día. Habla con Varek para guardar.')
     );
     return false;
   }
@@ -520,8 +590,6 @@ function handleStepTo(tx, ty) {
     run.combat = createCombat(run.player, res.encounterEnemyId, isRunNight(run));
   }
 
-  saveActiveRun(run);
-  app.savedRun = run;
   renderAll();
 }
 
@@ -536,12 +604,11 @@ function handleCampfireRest() {
 
   if (rest.expired) {
     run.mode = 'defeat';
-    clearSavedRun();
     showModal(
       'SE ACABÓ EL TIEMPO',
       'Han pasado los 10 días de plazo.',
       'VOLVER A LA TABERNA',
-      returnToTavern
+      () => returnToTavern('Se acabó el tiempo de la expedición.')
     );
     return;
   }
@@ -549,8 +616,6 @@ function handleCampfireRest() {
   run.emote = 'happy';
   run.message = `Descansas junto a la hoguera (+${rest.hpHealed} HP, +${rest.energyRestored} Energía, +4h).`;
   soundEngine.playSfx('campfire');
-  saveActiveRun(run);
-  app.savedRun = run;
   renderAll();
 }
 
@@ -561,12 +626,7 @@ function handleCombatVictory() {
   app.meta.knowledge += rewards.knowledge;
   if (rewards.isBoss) {
     app.meta.victories += 1;
-    clearSavedRun();
-  } else {
-    saveActiveRun(run);
-    app.savedRun = run;
   }
-  saveMeta(app.meta);
 
   let dropHtml = '';
   if (rewards.itemId) {
@@ -588,7 +648,7 @@ function handleCombatVictory() {
   const body = `
     <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}</p>
     ${dropHtml}
-    ${rewards.isBoss ? '<p style="color:var(--accent-gold);">Has vencido al Guardián de las Ruinas y conquistado Dark Adre.</p>' : ''}
+    ${rewards.isBoss ? '<p style="color:var(--accent-gold);">Has vencido al Guardián de las Ruinas. Habla con Varek en la taberna para guardar tu hazaña.</p>' : ''}
   `;
 
   showModal(
@@ -597,13 +657,11 @@ function handleCombatVictory() {
     rewards.isBoss ? 'VOLVER A LA TABERNA' : 'CONTINUAR',
     () => {
       if (rewards.isBoss) {
-        returnToTavern();
+        returnToTavern('¡Victoria en las Ruinas! Habla con Varek para guardar tu progreso.');
       } else {
         run.combat = null;
         run.mode = 'explore';
         run.message = 'Camino despejado. Sigue avanzando hacia las Ruinas.';
-        saveActiveRun(run);
-        app.savedRun = run;
         renderAll();
       }
     }
@@ -661,17 +719,13 @@ function handleCombatAction(actionType) {
     handleCombatVictory();
   } else if (run.combat.status === 'defeat') {
     run.mode = 'defeat';
-    clearSavedRun();
     setTimeout(() => soundEngine.playSfx('defeat'), 180);
     showModal(
       'DERROTA',
-      `Caíste ante ${run.combat.enemy.name}. Tu progreso de Conocimiento en la taberna permanece intacto.`,
+      `Caíste ante ${run.combat.enemy.name}. Despiertas de nuevo en la taberna con el Conocimiento obtenido.`,
       'VOLVER A LA TABERNA',
-      returnToTavern
+      () => returnToTavern('Has caído en combate. Puedes mejorar o hablar con Varek para guardar.')
     );
-  } else {
-    saveActiveRun(run);
-    app.savedRun = run;
   }
 }
 
@@ -698,9 +752,8 @@ function renderAll() {
     renderTitleScreen(
       dom.titleScreen,
       {
-        savedRunSummary: getRunSummary(app.savedRun),
+        savedCount: countSavedSlots(app.slots),
         selectedIndex: app.titleIndex,
-        meta: app.meta,
         audioState: app.audio,
       },
       {
@@ -762,7 +815,9 @@ function renderAll() {
           if (!app.heroName.trim()) {
             app.heroName = getDefaultHeroName(app.selectedClassId, app.selectedGender);
           }
+          app.tavernMode = 'intro';
           app.tavernIntroStep = 0;
+          app.tavernNotice = '';
           app.screen = 'tavern';
           soundEngine.playSfx('ui_click');
           renderAll();
@@ -784,14 +839,18 @@ function renderAll() {
         selectedClassId: app.selectedClassId,
         selectedGender: app.selectedGender,
         heroName: app.heroName,
+        tavernMode: app.tavernMode,
         introStep: app.tavernIntroStep,
+        tavernNotice: app.tavernNotice,
       },
       app.audio,
       {
         onUpgradeClass: (id) => {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
-          saveMeta(app.meta);
+          if (up.upgraded) {
+            app.tavernNotice = `Nivel subido a Nv.${up.newLevel}. Habla con Varek si quieres guardar.`;
+          }
           renderAll();
         },
         onStartRun: () => startRun(),
@@ -802,20 +861,37 @@ function renderAll() {
             gender: app.selectedGender,
           }).length;
           soundEngine.playSfx('ui_click');
-          if (app.tavernIntroStep + 1 < total) {
-            app.tavernIntroStep += 1;
+          if ((app.tavernIntroStep || 0) + 1 < total) {
+            app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
           } else {
+            app.tavernMode = 'hub';
             app.tavernIntroStep = null;
           }
           renderAll();
         },
         onSkipIntro: () => {
           soundEngine.playSfx('ui_click');
+          app.tavernMode = 'hub';
           app.tavernIntroStep = null;
           renderAll();
         },
+        onOpenInnkeeperMenu: () => {
+          soundEngine.playSfx('ui_click');
+          app.tavernMode = 'innkeeper_menu';
+          renderAll();
+        },
+        onCloseInnkeeperMenu: () => {
+          soundEngine.playSfx('ui_click');
+          app.tavernMode = 'hub';
+          renderAll();
+        },
+        onOpenSaveModal: () => {
+          soundEngine.playSfx('ui_click');
+          openSlotsModal('save');
+        },
         onReplayIntro: () => {
           soundEngine.playSfx('ui_click');
+          app.tavernMode = 'intro';
           app.tavernIntroStep = 0;
           renderAll();
         },
@@ -854,8 +930,6 @@ function renderAll() {
         soundEngine.playSfx('equip');
         run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
         run.emote = 'happy';
-        saveActiveRun(run);
-        app.savedRun = run;
         renderAll();
       }
     },
@@ -867,15 +941,11 @@ function renderAll() {
         run.player.potions[idx] = null;
         run.time.energy = run.player.energy;
         soundEngine.playSfx('potion');
-        saveActiveRun(run);
-        app.savedRun = run;
         renderAll();
       } else if (run.mode === 'explore') {
         const res = usePotionOutsideCombat(run, idx);
         if (res.used) {
           soundEngine.playSfx('potion');
-          saveActiveRun(run);
-          app.savedRun = run;
         }
         renderAll();
       }
@@ -1008,7 +1078,7 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (app.screen === 'title' && !app.modalOpen) {
-    const disabledIds = app.savedRun ? [] : ['continue'];
+    const disabledIds = hasAnySavedSlot(app.slots) ? [] : ['load_game'];
     if (key === 'arrowup' || key === 'w') {
       e.preventDefault();
       app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, -1, disabledIds);
@@ -1030,7 +1100,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  if (app.screen === 'tavern' && app.tavernIntroStep !== null && !app.modalOpen) {
+  if (app.screen === 'tavern' && app.tavernMode === 'intro' && !app.modalOpen) {
     if (key === 'enter' || key === ' ') {
       e.preventDefault();
       const total = getInnkeeperIntroLines({
@@ -1039,7 +1109,12 @@ window.addEventListener('keydown', (e) => {
         gender: app.selectedGender,
       }).length;
       soundEngine.playSfx('ui_click');
-      app.tavernIntroStep = app.tavernIntroStep + 1 < total ? app.tavernIntroStep + 1 : null;
+      if ((app.tavernIntroStep || 0) + 1 < total) {
+        app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
+      } else {
+        app.tavernMode = 'hub';
+        app.tavernIntroStep = null;
+      }
       renderAll();
       return;
     }

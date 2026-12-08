@@ -1374,6 +1374,134 @@ html, body {
   align-items: end;
 }
 
+.tavern-notice {
+  margin-top: 8px;
+  padding: 5px 8px;
+  background: rgba(34, 48, 28, 0.9);
+  border: 1px solid #6b9955;
+  color: #d6efc7;
+  font-size: 17px;
+  line-height: 1.1;
+}
+
+.innkeeper-menu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ===========================
+   MODAL DE 3 RANURAS DE GUARDADO
+   =========================== */
+.modal-card.slots-modal {
+  width: 590px;
+  text-align: left;
+}
+
+.slots-subtitle {
+  font-size: 18px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.slot-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto auto;
+  gap: 4px 10px;
+  align-items: center;
+  background: var(--bg-well);
+  border: 2px solid #4e3633;
+  padding: 8px 10px;
+}
+
+.slot-card.active-slot {
+  border-color: var(--border-bright);
+  box-shadow: inset 0 0 10px rgba(212, 169, 87, 0.16);
+}
+
+.slot-card.empty {
+  grid-template-rows: auto;
+  grid-template-columns: 95px 1fr auto;
+  opacity: 0.85;
+}
+
+.slot-index {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--accent-gold);
+}
+
+.slot-main {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slot-portrait {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 1px solid var(--border-gold);
+  flex-shrink: 0;
+}
+
+.slot-details {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.slot-name {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--text-main);
+}
+
+.slot-meta {
+  font-size: 17px;
+  color: var(--text-muted);
+}
+
+.slot-empty-text {
+  font-size: 18px;
+  color: var(--text-muted);
+}
+
+.slot-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.slot-card.empty .slot-actions {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.retro-btn.danger {
+  border-color: #8f3535;
+  color: #f0a4a4;
+}
+
+.retro-btn.danger:hover:not(:disabled) {
+  background: #4e1c1c;
+  border-color: #d95757;
+}
+
 .rail-label {
   font-family: var(--font-pixel);
   font-size: 6.5px;

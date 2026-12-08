@@ -1,22 +1,22 @@
-import { CLASSES, getClassVariant, getDefaultHeroName } from '../data/classes.js';
+import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
-import { createTimeState, formatHour, isNight } from './time.js';
+import { createTimeState, isNight } from './time.js';
 import { createWorld } from './world.js';
 
 export function createMetaState(saved = null) {
   if (saved && typeof saved === 'object') {
     return {
-      knowledge: typeof saved.knowledge === 'number' ? saved.knowledge : 2,
+      knowledge: typeof saved.knowledge === 'number' && saved.knowledge >= 0 ? saved.knowledge : 0,
       classLevels: {
-        berserker: saved.classLevels?.berserker || 1,
-        rogue: saved.classLevels?.rogue || 1,
+        berserker: Math.max(1, Number(saved.classLevels?.berserker) || 1),
+        rogue: Math.max(1, Number(saved.classLevels?.rogue) || 1),
       },
-      victories: saved.victories || 0,
-      runs: saved.runs || 0,
+      victories: Math.max(0, Number(saved.victories) || 0),
+      runs: Math.max(0, Number(saved.runs) || 0),
     };
   }
   return {
-    knowledge: 2,
+    knowledge: 0,
     classLevels: {
       berserker: 1,
       rogue: 1,
@@ -204,70 +204,4 @@ export function usePotionOutsideCombat(run, slotIndex) {
 
 export function isRunNight(run) {
   return isNight(run.time.hour);
-}
-
-export function serializeRunState(run) {
-  if (!run || (run.mode !== 'explore' && run.mode !== 'combat')) {
-    return null;
-  }
-  return JSON.parse(JSON.stringify(run));
-}
-
-export function restoreRunState(saved) {
-  if (!saved || typeof saved !== 'object') return null;
-  if (!CLASSES[saved.classId]) return null;
-  if (saved.mode !== 'explore' && saved.mode !== 'combat') return null;
-  if (
-    !saved.world ||
-    !Array.isArray(saved.world.tiles) ||
-    !Array.isArray(saved.world.fog) ||
-    !saved.world.playerPos ||
-    typeof saved.world.playerPos.x !== 'number' ||
-    typeof saved.world.playerPos.y !== 'number'
-  ) {
-    return null;
-  }
-  if (!saved.time || typeof saved.time.day !== 'number' || typeof saved.time.hour !== 'number') {
-    return null;
-  }
-  if (
-    !saved.player ||
-    typeof saved.player.hp !== 'number' ||
-    saved.player.hp <= 0 ||
-    typeof saved.player.luck !== 'number'
-  ) {
-    return null;
-  }
-  if (saved.mode === 'combat' && (!saved.combat || saved.combat.status !== 'active')) {
-    return null;
-  }
-
-  const restored = JSON.parse(JSON.stringify(saved));
-  restored.gender = restored.gender === 'male' ? 'male' : 'female';
-  restored.player.gender = restored.gender;
-  restored.heroName =
-    typeof restored.heroName === 'string' && restored.heroName.trim()
-      ? restored.heroName.trim()
-      : getDefaultHeroName(restored.classId, restored.gender);
-  restored.player.heroName = restored.heroName;
-
-  syncPlayerDerivedStats(restored.player, restored.time.energy === 0);
-  return restored;
-}
-
-export function getRunSummary(run) {
-  if (!run || !CLASSES[run.classId] || !run.time || !run.player) return null;
-  const variant = getClassVariant(run.classId, run.gender);
-  return {
-    classId: run.classId,
-    classTitle: variant.classTitle,
-    gender: run.gender || 'female',
-    heroName: run.heroName || variant.defaultName,
-    level: run.level || run.player.level || 1,
-    day: run.time.day,
-    maxDays: run.time.maxDays,
-    hourFormatted: formatHour(run.time.hour),
-    hp: run.player.hp,
-    maxHp: run.player.maxHp,
-  };
 }

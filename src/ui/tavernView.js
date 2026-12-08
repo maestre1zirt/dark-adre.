@@ -10,7 +10,7 @@ import { iconImgHtml } from './sprites.js';
 export function renderTavern(
   container,
   meta,
-  { selectedClassId, selectedGender, heroName, introStep },
+  { selectedClassId, selectedGender, heroName, tavernMode = 'hub', introStep = 0, tavernNotice = '' },
   audioState,
   handlers
 ) {
@@ -25,13 +25,23 @@ export function renderTavern(
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
 
-  if (introStep !== null && introStep !== undefined) {
+  const topControlsHtml = `
+    <div class="tavern-audio-controls">
+      <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
+      <button id="tavern-btn-mute" class="retro-btn" type="button">
+        ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
+      </button>
+      <button id="tavern-btn-audio" class="retro-btn" type="button">VOLUMEN</button>
+    </div>
+  `;
+
+  if (tavernMode === 'intro') {
     const lines = getInnkeeperIntroLines({
       heroName: displayName,
       classTitle: variant.classTitle,
       gender: selectedGender,
     });
-    const safeIdx = Math.max(0, Math.min(lines.length - 1, introStep));
+    const safeIdx = Math.max(0, Math.min(lines.length - 1, introStep || 0));
     const isLast = safeIdx === lines.length - 1;
 
     container.innerHTML = `
@@ -40,13 +50,7 @@ export function renderTavern(
           <div class="tavern-brand">
             <div class="tavern-title">EL ÚLTIMO RESCOLDO</div>
             <p class="tavern-subtitle">Taberna de paso en las lindes de Dark Adre.</p>
-            <div class="tavern-audio-controls">
-              <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
-              <button id="tavern-btn-mute" class="retro-btn" type="button">
-                ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
-              </button>
-              <button id="tavern-btn-audio" class="retro-btn" type="button">VOLUMEN</button>
-            </div>
+            ${topControlsHtml}
           </div>
         </div>
 
@@ -87,6 +91,54 @@ export function renderTavern(
     return;
   }
 
+  if (tavernMode === 'innkeeper_menu') {
+    container.innerHTML = `
+      <div class="tavern-layout">
+        <div class="tavern-top">
+          <div class="tavern-brand">
+            <div class="tavern-title">EL ÚLTIMO RESCOLDO</div>
+            <p class="tavern-subtitle">Libro de registro de aventureros y crónica del valle.</p>
+            ${topControlsHtml}
+          </div>
+        </div>
+
+        <div class="innkeeper-stage">
+          <div class="dialogue-portraits">
+            <div class="dialogue-portrait-card speaker">
+              <img src="${INNKEEPER_PORTRAIT}" alt="${INNKEEPER_NAME}">
+              <span>${INNKEEPER_NAME}</span>
+            </div>
+            <div class="dialogue-portrait-card listener">
+              <img src="${variant.portrait}" alt="${displayName}">
+              <span>${displayName} · ${variant.classTitle} Nv.${level}</span>
+            </div>
+          </div>
+
+          <div class="dialogue-box panel">
+            <div class="dialogue-head">
+              <span class="dialogue-speaker">${INNKEEPER_NAME.toUpperCase()}</span>
+              <span class="muted-text" style="font-size:16px;">CONOCIMIENTO: ${meta.knowledge} · VICTORIAS: ${meta.victories}</span>
+            </div>
+            <p class="dialogue-text">«¿Qué necesitas, ${displayName}? Si quieres dejar constancia de tus hazañas en mi libro antes de cruzar la niebla, guarda en una de mis tres ranuras.»</p>
+            <div class="innkeeper-menu-actions">
+              <button id="inn-save-btn" class="retro-btn primary" type="button">GUARDAR PARTIDA (3 SLOTS)</button>
+              <button id="inn-lore-btn" class="retro-btn" type="button">ESCUCHAR SOBRE DARK ADRE</button>
+              <button id="inn-back-btn" class="retro-btn" type="button">VOLVER</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#tavern-btn-menu')?.addEventListener('click', () => handlers.onBackToTitle());
+    container.querySelector('#tavern-btn-mute')?.addEventListener('click', () => handlers.onToggleMute());
+    container.querySelector('#tavern-btn-audio')?.addEventListener('click', () => handlers.onToggleAudioPanel());
+    container.querySelector('#inn-save-btn')?.addEventListener('click', () => handlers.onOpenSaveModal());
+    container.querySelector('#inn-lore-btn')?.addEventListener('click', () => handlers.onReplayIntro());
+    container.querySelector('#inn-back-btn')?.addEventListener('click', () => handlers.onCloseInnkeeperMenu());
+    return;
+  }
+
   container.innerHTML = `
     <div class="tavern-layout">
       <div class="tavern-top">
@@ -97,13 +149,8 @@ export function renderTavern(
             <span>CONOCIMIENTO: ${meta.knowledge}</span>
             <span>VICTORIAS: ${meta.victories}</span>
           </div>
-          <div class="tavern-audio-controls">
-            <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
-            <button id="tavern-btn-mute" class="retro-btn" type="button">
-              ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
-            </button>
-            <button id="tavern-btn-audio" class="retro-btn" type="button">VOLUMEN</button>
-          </div>
+          ${topControlsHtml}
+          ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
         </div>
 
         <div class="tavern-board">
@@ -165,10 +212,10 @@ export function renderTavern(
           <img src="${INNKEEPER_PORTRAIT}" alt="${INNKEEPER_NAME}">
           <div class="hero-card-info">
             <h3>${INNKEEPER_NAME}</h3>
-            <div class="hero-card-sub">Posadero de El Último Rescoldo</div>
-            <p class="hero-card-quote">«Si vas a cruzar la niebla, más vale que recuerdes mis advertencias.»</p>
+            <div class="hero-card-sub">Posadero · Guardar partida (3 slots)</div>
+            <p class="hero-card-quote">«Habla conmigo para guardar tu partida en el libro o escuchar sobre estas tierras.»</p>
             <div class="tavern-audio-controls" style="margin-top:8px;">
-              <button class="retro-btn" type="button">ESCUCHAR AL TABERNERO</button>
+              <button class="retro-btn primary" type="button">HABLAR CON VAREK</button>
             </div>
           </div>
         </div>
@@ -201,6 +248,6 @@ export function renderTavern(
   });
 
   container.querySelector('#btn-talk-innkeeper')?.addEventListener('click', () => {
-    handlers.onReplayIntro();
+    handlers.onOpenInnkeeperMenu();
   });
 }

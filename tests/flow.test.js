@@ -38,7 +38,7 @@ function findPathToEnemy(world) {
 }
 
 test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera', () => {
-  const meta = createMetaState();
+  const meta = createMetaState({ knowledge: 2 });
   const up = upgradeClass(meta, 'berserker');
   assert.equal(up.upgraded, true);
   assert.equal(meta.knowledge, 0);

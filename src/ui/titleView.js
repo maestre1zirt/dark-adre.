@@ -1,4 +1,4 @@
-export const TITLE_MENU_ITEMS = ['continue', 'new_game', 'options', 'help'];
+export const TITLE_MENU_ITEMS = ['load_game', 'new_game', 'options', 'help'];
 
 export function moveMenuSelection(items, currentIndex, delta, disabledIds = []) {
   const disabledSet = new Set(disabledIds);
@@ -14,23 +14,23 @@ export function moveMenuSelection(items, currentIndex, delta, disabledIds = []) 
   return currentIndex;
 }
 
-export function renderTitleScreen(container, { savedRunSummary, selectedIndex, meta, audioState }, handlers) {
-  const hasSave = Boolean(savedRunSummary);
-  const continueSub = hasSave
-    ? `${savedRunSummary.heroName} (${savedRunSummary.classTitle} Nv.${savedRunSummary.level}) · Día ${savedRunSummary.day}/${savedRunSummary.maxDays} · ${savedRunSummary.hourFormatted} · ${savedRunSummary.hp}/${savedRunSummary.maxHp} HP`
-    : 'Sin expedición guardada';
+export function renderTitleScreen(container, { savedCount, selectedIndex, audioState }, handlers) {
+  const hasSaves = savedCount > 0;
+  const loadSub = hasSaves
+    ? `${savedCount}/3 ranuras guardadas disponibles`
+    : 'Sin partidas guardadas';
 
   const entries = [
     {
-      id: 'continue',
-      label: 'CONTINUAR',
-      sub: continueSub,
-      disabled: !hasSave,
+      id: 'load_game',
+      label: 'CARGAR PARTIDA',
+      sub: loadSub,
+      disabled: !hasSaves,
     },
     {
       id: 'new_game',
       label: 'NUEVA PARTIDA',
-      sub: 'Ir a la Taberna y preparar expedición',
+      sub: 'Empezar desde cero (Nv.1 · 0 Conocimiento)',
       disabled: false,
     },
     {
@@ -42,7 +42,7 @@ export function renderTitleScreen(container, { savedRunSummary, selectedIndex, m
     {
       id: 'help',
       label: 'CONTROLES Y AYUDA',
-      sub: 'Teclas rápidas, ciclo día/noche y combate',
+      sub: 'Teclas rápidas, guardado con Varek y combate',
       disabled: false,
     },
   ];
@@ -52,7 +52,7 @@ export function renderTitleScreen(container, { savedRunSummary, selectedIndex, m
     <div class="title-layout">
       <div class="title-main">
         <header class="title-header">
-          <div class="title-version">EDICIÓN PC-98 · v0.1.3</div>
+          <div class="title-version">EDICIÓN PC-98 · v0.1.4</div>
           <h1 class="title-logo">DARK ADRE</h1>
           <p class="title-tagline">Crónicas del Valle de Ceniza — Roguelite Táctico por Turnos</p>
         </header>
@@ -83,7 +83,7 @@ export function renderTitleScreen(container, { savedRunSummary, selectedIndex, m
 
       <footer class="title-footer">
         <span>[↑/↓] Mover · [Enter] Aceptar · [M] Audio · [C] CRT</span>
-        <span class="title-meta-badge">CONOCIMIENTO: ${meta.knowledge} · VICTORIAS: ${meta.victories}</span>
+        <span class="title-meta-badge">RANURAS GUARDADAS: ${savedCount}/3</span>
       </footer>
     </div>
   `;
