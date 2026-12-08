@@ -36,15 +36,15 @@ test('expira la expedición al superar el día máximo (10)', () => {
   assert.equal(res.expired, true);
 });
 
-test('gasto de energía y descanso en hoguera', () => {
+test('gasto de energía y descanso en hoguera sin escudo', () => {
   const t = createTimeState();
   const drained = spendEnergy(t, 120);
   assert.equal(drained.time.energy, 0);
   assert.equal(drained.exhausted, true);
 
-  const rested = restAtCampfire(drained.time, { maxHp: 48, maxShield: 4 });
+  const rested = restAtCampfire(drained.time, { maxHp: 52 });
   assert.equal(rested.time.hour, 12);
   assert.equal(rested.time.energy, 45);
-  assert.equal(rested.hpHealed, 12);
-  assert.equal(rested.shieldRestored, 4);
+  assert.equal(rested.hpHealed, 13);
+  assert.equal('shieldRestored' in rested, false);
 });

@@ -1,4 +1,4 @@
-import { CLASSES } from '../data/classes.js';
+import { CLASSES, getClassVariant, getDefaultHeroName } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
 import { createTimeState, formatHour, isNight } from './time.js';
 import { createWorld } from './world.js';
@@ -10,7 +10,6 @@ export function createMetaState(saved = null) {
       classLevels: {
         berserker: saved.classLevels?.berserker || 1,
         rogue: saved.classLevels?.rogue || 1,
-        guardian: saved.classLevels?.guardian || 1,
       },
       victories: saved.victories || 0,
       runs: saved.runs || 0,
@@ -21,7 +20,6 @@ export function createMetaState(saved = null) {
     classLevels: {
       berserker: 1,
       rogue: 1,
-      guardian: 1,
     },
     victories: 0,
     runs: 0,
@@ -57,10 +55,9 @@ export function computePlayerStats(classId, level, equipment = {}, exhausted = f
   const extraLevels = Math.max(0, level - 1);
   const stats = {
     maxHp: cls.baseStats.maxHp + cls.perLevel.maxHp * extraLevels,
-    maxShield: cls.baseStats.maxShield + cls.perLevel.maxShield * extraLevels,
-    attack: cls.baseStats.attack + cls.perLevel.attack * extraLevels,
     armor: cls.baseStats.armor + cls.perLevel.armor * extraLevels,
-    crit: cls.baseStats.crit + cls.perLevel.crit * extraLevels,
+    attack: cls.baseStats.attack + cls.perLevel.attack * extraLevels,
+    luck: cls.baseStats.luck + cls.perLevel.luck * extraLevels,
   };
 
   for (const itemId of Object.values(equipment)) {
@@ -68,10 +65,9 @@ export function computePlayerStats(classId, level, equipment = {}, exhausted = f
     const item = ITEMS[itemId];
     if (!item || !item.stats) continue;
     if (item.stats.maxHp) stats.maxHp += item.stats.maxHp;
-    if (item.stats.maxShield) stats.maxShield += item.stats.maxShield;
-    if (item.stats.attack) stats.attack += item.stats.attack;
     if (item.stats.armor) stats.armor += item.stats.armor;
-    if (item.stats.crit) stats.crit += item.stats.crit;
+    if (item.stats.attack) stats.attack += item.stats.attack;
+    if (item.stats.luck) stats.luck += item.stats.luck;
   }
 
   if (exhausted) {
@@ -86,15 +82,18 @@ export function syncPlayerDerivedStats(player, exhausted = false) {
   const hpDiff = stats.maxHp - player.maxHp;
   player.maxHp = stats.maxHp;
   player.hp = Math.min(player.maxHp, Math.max(1, player.hp + Math.max(0, hpDiff)));
-  player.maxShield = stats.maxShield;
-  player.shield = Math.min(player.maxShield, player.shield);
-  player.attack = stats.attack;
   player.armor = stats.armor;
-  player.crit = stats.crit;
+  player.attack = stats.attack;
+  player.luck = stats.luck;
   return player;
 }
 
-export function createRunState(meta, classId, seed = Date.now()) {
+export function createRunState(meta, classId, seed = Date.now(), options = {}) {
+  if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
+  const gender = options.gender === 'male' ? 'male' : 'female';
+  const rawName = typeof options.heroName === 'string' ? options.heroName.trim().slice(0, 16) : '';
+  const heroName = rawName || getDefaultHeroName(classId, gender);
+
   const level = meta.classLevels[classId] || 1;
   const equipment = {
     amulet: 'blood_amulet',
@@ -108,8 +107,10 @@ export function createRunState(meta, classId, seed = Date.now()) {
 
   return {
     classId,
+    gender,
+    heroName,
     level,
-    mode: 'explore', // 'explore' | 'combat' | 'victory' | 'defeat' | 'run_complete'
+    mode: 'explore', // 'explore' | 'combat' | 'victory' | 'defeat'
     emote: 'normal', // 'normal' | 'alert' | 'happy' | 'hurt'
     message: 'Explora el sendero hasta las Ruinas del Norte y derrota al Guardián.',
     time,
@@ -117,14 +118,14 @@ export function createRunState(meta, classId, seed = Date.now()) {
     combat: null,
     player: {
       classId,
+      gender,
+      heroName,
       level,
       hp: stats.maxHp,
       maxHp: stats.maxHp,
-      shield: stats.maxShield,
-      maxShield: stats.maxShield,
-      attack: stats.attack,
       armor: stats.armor,
-      crit: stats.crit,
+      attack: stats.attack,
+      luck: stats.luck,
       gold: 15,
       energy: time.energy,
       maxEnergy: time.maxEnergy,
@@ -229,7 +230,12 @@ export function restoreRunState(saved) {
   if (!saved.time || typeof saved.time.day !== 'number' || typeof saved.time.hour !== 'number') {
     return null;
   }
-  if (!saved.player || typeof saved.player.hp !== 'number' || saved.player.hp <= 0) {
+  if (
+    !saved.player ||
+    typeof saved.player.hp !== 'number' ||
+    saved.player.hp <= 0 ||
+    typeof saved.player.luck !== 'number'
+  ) {
     return null;
   }
   if (saved.mode === 'combat' && (!saved.combat || saved.combat.status !== 'active')) {
@@ -237,15 +243,26 @@ export function restoreRunState(saved) {
   }
 
   const restored = JSON.parse(JSON.stringify(saved));
+  restored.gender = restored.gender === 'male' ? 'male' : 'female';
+  restored.player.gender = restored.gender;
+  restored.heroName =
+    typeof restored.heroName === 'string' && restored.heroName.trim()
+      ? restored.heroName.trim()
+      : getDefaultHeroName(restored.classId, restored.gender);
+  restored.player.heroName = restored.heroName;
+
   syncPlayerDerivedStats(restored.player, restored.time.energy === 0);
   return restored;
 }
 
 export function getRunSummary(run) {
   if (!run || !CLASSES[run.classId] || !run.time || !run.player) return null;
+  const variant = getClassVariant(run.classId, run.gender);
   return {
     classId: run.classId,
-    className: CLASSES[run.classId].name,
+    classTitle: variant.classTitle,
+    gender: run.gender || 'female',
+    heroName: run.heroName || variant.defaultName,
     level: run.level || run.player.level || 1,
     day: run.time.day,
     maxDays: run.time.maxDays,

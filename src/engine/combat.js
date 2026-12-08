@@ -1,19 +1,22 @@
 import { ENEMIES } from '../data/enemies.js';
 import { ITEMS, LOOT_TABLES } from '../data/items.js';
 
-function applyShieldAndHp(target, rawDamage, ignoreArmor = false) {
+function applyDamage(target, rawDamage, ignoreArmor = false) {
   const effectiveArmor = ignoreArmor ? 0 : Math.max(0, target.armor || 0);
   const mitigated = Math.max(1, rawDamage - effectiveArmor);
-  const shieldAbsorbed = Math.min(target.shield, mitigated);
-  const remaining = mitigated - shieldAbsorbed;
-  target.shield -= shieldAbsorbed;
-  target.hp = Math.max(0, target.hp - remaining);
+  const before = target.hp;
+  target.hp = Math.max(0, target.hp - mitigated);
 
   return {
     mitigated,
-    shieldAbsorbed,
-    hpLost: remaining,
+    hpLost: before - target.hp,
   };
+}
+
+export function computeLootDropChance(luck = 0, night = false, isBoss = false) {
+  if (isBoss) return 1;
+  const base = night ? 0.65 : 0.4;
+  return Math.min(0.95, base + Math.max(0, luck) * 0.004);
 }
 
 export function createCombat(player, enemyId, night = false) {
@@ -40,8 +43,6 @@ export function createCombat(player, enemyId, night = false) {
       sprite: template.sprite,
       hp: template.hp,
       maxHp: template.hp,
-      shield: template.shield,
-      maxShield: template.shield,
       attack: scaledAttack,
       armor: template.armor,
       gold: template.gold,
@@ -53,7 +54,6 @@ export function createCombat(player, enemyId, night = false) {
     playerBuffs: {
       tauntTurns: 0,
       dodgeNext: false,
-      aegisReflect: false,
       regenTurns: 0,
       regenAmount: 0,
     },
@@ -73,7 +73,7 @@ function buildVictoryRewards(combat, player, rng) {
   const gold = combat.night ? Math.round(baseGold * 1.35) : baseGold;
 
   let dropItemId = null;
-  const dropChance = combat.enemy.isBoss ? 1 : combat.night ? 0.7 : 0.45;
+  const dropChance = computeLootDropChance(player.luck || 0, combat.night, combat.enemy.isBoss);
   if (rng() < dropChance) {
     const pool = combat.enemy.isBoss
       ? LOOT_TABLES.boss
@@ -107,15 +107,11 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   const enemy = combat.enemy;
   let strongPenalty = false;
   let playerAttackDamage = 0;
-  let extraCrit = 0;
-  let doesAttack = true;
+  let extraLuck = 0;
 
   if (actionType === 'quick') {
     playerAttackDamage = player.attack;
-    if (player.shield < player.maxShield) {
-      player.shield = Math.min(player.maxShield, player.shield + 1);
-      log.push('Ataque rápido: recuperas +1 de escudo.');
-    }
+    extraLuck = 5;
   } else if (actionType === 'strong') {
     if (player.energy >= 6) {
       player.energy -= 6;
@@ -141,36 +137,29 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     } else if (player.classId === 'rogue') {
       combat.playerBuffs.dodgeNext = true;
       playerAttackDamage = Math.round(player.attack * 1.15);
-      extraCrit = 35;
-      log.push('¡Golpe Sombrío! Te deslizas entre las sombras.');
-    } else if (player.classId === 'guardian') {
-      doesAttack = false;
-      player.shield = player.maxShield + 4;
-      combat.playerBuffs.aegisReflect = true;
-      log.push('¡Égida! Escudo al máximo +4 y reflejas el 50% del golpe enemigo.');
+      extraLuck = 35;
+      log.push('¡Golpe Sombrío! Te deslizas entre las sombras (+35% Suerte).');
+    } else {
+      throw new Error(`Clase sin habilidad soportada: ${player.classId}`);
     }
   } else {
     throw new Error(`Acción desconocida: ${actionType}`);
   }
 
-  let playerDidCrit = false;
-  let playerDealt = 0;
-
-  if (doesAttack) {
-    if (combat.playerBuffs.tauntTurns > 0) {
-      playerAttackDamage = Math.round(playerAttackDamage * 1.4);
-    }
-    const critChance = Math.min(95, (player.crit || 0) + extraCrit) / 100;
-    if (rng() < critChance) {
-      playerDidCrit = true;
-      playerAttackDamage = Math.round(playerAttackDamage * 1.6);
-    }
-    const hit = applyShieldAndHp(enemy, playerAttackDamage, false);
-    playerDealt = hit.mitigated;
-    log.push(
-      `${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}${hit.shieldAbsorbed > 0 ? ` (${hit.shieldAbsorbed} al escudo)` : ''}.`
-    );
+  if (combat.playerBuffs.tauntTurns > 0) {
+    playerAttackDamage = Math.round(playerAttackDamage * 1.4);
   }
+
+  const critChance = Math.min(95, (player.luck || 0) + extraLuck) / 100;
+  let playerDidCrit = false;
+  if (rng() < critChance) {
+    playerDidCrit = true;
+    playerAttackDamage = Math.round(playerAttackDamage * 1.6);
+  }
+
+  const hit = applyDamage(enemy, playerAttackDamage, false);
+  const playerDealt = hit.mitigated;
+  log.push(`${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}.`);
 
   if (enemy.hp <= 0) {
     combat.status = 'victory';
@@ -182,14 +171,14 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     return combat;
   }
 
-  // Enemy response
+  // Respuesta del enemigo
   combat.enemyAttackCount += 1;
   let enemyRaw = enemy.attack;
   let ignoreArmor = false;
 
   if (enemy.passiveType === 'pierce_every_2' && combat.enemyAttackCount % 2 === 0) {
     ignoreArmor = true;
-    log.push(`¡${enemy.name} ataca los puntos débiles e ignora tu armadura!`);
+    log.push(`¡${enemy.name} ataca los puntos débiles e ignora tu Armadura!`);
   }
   if (enemy.passiveType === 'heavy_every_3' && combat.enemyAttackCount % 3 === 0) {
     enemyRaw = Math.round(enemyRaw * 1.5);
@@ -206,10 +195,8 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     combat.playerBuffs.dodgeNext = false;
   }
 
-  const enemyHit = applyShieldAndHp(player, enemyRaw, ignoreArmor);
-  log.push(
-    `${enemy.name} contraataca por ${enemyHit.mitigated} de daño${enemyHit.shieldAbsorbed > 0 ? ` (${enemyHit.shieldAbsorbed} al escudo)` : ''}.`
-  );
+  const enemyHit = applyDamage(player, enemyRaw, ignoreArmor);
+  log.push(`${enemy.name} contraataca por ${enemyHit.mitigated} de daño.`);
 
   if (enemy.passiveType === 'steal_gold' && enemyHit.hpLost > 0 && player.gold > 0) {
     const stolen = Math.min(3, player.gold);
@@ -217,36 +204,12 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     log.push(`${enemy.name} te roba ${stolen} de oro al herirte.`);
   }
 
-  if (combat.playerBuffs.aegisReflect) {
-    const reflected = Math.max(1, Math.round(enemyHit.mitigated * 0.5));
-    const reflectHit = applyShieldAndHp(enemy, reflected, true);
-    combat.playerBuffs.aegisReflect = false;
-    log.push(`Tu Égida devuelve ${reflectHit.mitigated} de daño a ${enemy.name}.`);
-    if (enemy.hp <= 0) {
-      combat.status = 'victory';
-      combat.rewards = buildVictoryRewards(combat, player, rng);
-      player.gold += combat.rewards.gold;
-      log.push(`¡Victoria! Obtienes +${combat.rewards.gold} oro y +${combat.rewards.knowledge} Conocimiento.`);
-      combat.log = log.slice(-10);
-      combat.lastResult = {
-        playerDidCrit,
-        playerDealt: playerDealt + reflectHit.mitigated,
-        enemyDealt: enemyHit.mitigated,
-        enemyHpLost: enemyHit.hpLost,
-      };
-      return combat;
-    }
+  if (enemy.passiveType === 'drain_life' && enemy.hp > 0 && enemy.hp < enemy.maxHp) {
+    const drained = Math.min(enemy.maxHp - enemy.hp, 3);
+    enemy.hp += drained;
+    log.push(`${enemy.name} absorbe vitalidad y recupera +${drained} HP.`);
   }
 
-  if (enemy.passiveType === 'regen_shield' && enemy.hp > 0) {
-    const gained = Math.min(enemy.maxShield - enemy.shield, 2);
-    if (gained > 0) {
-      enemy.shield += gained;
-      log.push(`${enemy.name} regenera +${gained} de escudo.`);
-    }
-  }
-
-  // End-of-turn player regeneration
   if (player.hp > 0 && combat.playerBuffs.regenTurns > 0) {
     const healed = Math.min(player.maxHp - player.hp, combat.playerBuffs.regenAmount);
     player.hp += healed;

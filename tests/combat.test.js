@@ -1,18 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCombat, performPlayerAction, useCombatPotion } from '../src/engine/combat.js';
+import {
+  computeLootDropChance,
+  createCombat,
+  performPlayerAction,
+  useCombatPotion,
+} from '../src/engine/combat.js';
 
 function makeHero(overrides = {}) {
   return {
     classId: 'berserker',
+    gender: 'male',
+    heroName: 'Torin',
     level: 1,
-    hp: 48,
-    maxHp: 48,
-    shield: 4,
-    maxShield: 4,
-    attack: 10,
+    hp: 52,
+    maxHp: 52,
     armor: 2,
-    crit: 15,
+    attack: 11,
+    luck: 15,
     gold: 15,
     energy: 100,
     maxEnergy: 100,
@@ -21,57 +26,61 @@ function makeHero(overrides = {}) {
   };
 }
 
-test('ataque rápido, crítico determinista y escudo absorbiendo antes que HP', () => {
-  const hero = makeHero({ crit: 100, shield: 4, armor: 0 });
+test('ataque rápido usa Suerte para crítico determinista sin escudo', () => {
+  const hero = makeHero({ luck: 100, armor: 0 });
   const combat = createCombat(hero, 'bandit', false);
-  // rng = 0.0 -> crit garantizado (10 * 1.6 = 16; bandit armor 1 -> 15 daño: 3 al escudo, 12 al HP)
+  // 11 * 1.6 = 18 - 1 armadura bandido = 17 daño (bandit HP: 29 -> 12)
   performPlayerAction(combat, hero, 'quick', () => 0.0);
 
   assert.equal(combat.lastResult.playerDidCrit, true);
-  assert.equal(combat.enemy.shield, 0);
-  assert.equal(combat.enemy.hp, 16); // 28 - 12
-  // Bandit ataca por 7, hero armor 0 -> 4 al escudo, 3 a la vida
-  assert.equal(hero.shield, 0);
+  assert.equal(combat.enemy.hp, 12);
+  // Bandit ataca por 7, armor 0 -> HP 52 -> 45, y roba 3 de oro
   assert.equal(hero.hp, 45);
+  assert.equal(hero.gold, 12);
 });
 
-test('pasiva de Serpiente ignora armadura cada 2 ataques', () => {
-  const hero = makeHero({ shield: 0, maxShield: 0, armor: 4, crit: 0 });
+test('pasiva de Serpiente ignora Armadura cada 2 ataques', () => {
+  const hero = makeHero({ attack: 5, armor: 4, luck: 0 });
   const combat = createCombat(hero, 'snake', false);
 
-  // Ataque 1: 6 - 4 armor = 2 daño
+  // Ataque 1: 6 - 4 armor = 2 daño (52 -> 50)
   performPlayerAction(combat, hero, 'quick', () => 0.99);
-  assert.equal(hero.hp, 46);
+  assert.equal(hero.hp, 50);
 
-  // Ataque 2: ignora armadura -> 6 daño
+  // Ataque 2: ignora armadura -> 6 daño (50 -> 44)
   performPlayerAction(combat, hero, 'quick', () => 0.99);
-  assert.equal(hero.hp, 40);
+  assert.equal(hero.hp, 44);
 });
 
-test('escalado nocturno en enemigos y habilidad de Guardiana Égida', () => {
-  const guardian = makeHero({ classId: 'guardian', hp: 44, maxHp: 44, shield: 2, maxShield: 7, attack: 8, armor: 2 });
-  const combat = createCombat(guardian, 'ash_wolf', true); // noche: round(8*1.3)=10 + 2 ferocidad = 12
+test('escalado nocturno en enemigos y habilidad Golpe Sombrío de Pícaro/a', () => {
+  const rogue = makeHero({ classId: 'rogue', hp: 40, maxHp: 40, attack: 11, armor: 1, luck: 30 });
+  const combat = createCombat(rogue, 'ash_wolf', true); // noche: round(8*1.3)=10 + 2 ferocidad = 12
   assert.equal(combat.enemy.attack, 12);
 
-  performPlayerAction(combat, guardian, 'skill', () => 0.99);
-  // Égida pone escudo en 7+4=11; enemigo pega 12-2=10 al escudo -> queda 1 de escudo, HP intacto, refleja 50% (5)
-  assert.equal(guardian.hp, 44);
-  assert.equal(guardian.shield, 1);
-  assert.equal(combat.enemy.hp, 19); // 24 - 5
+  performPlayerAction(combat, rogue, 'skill', () => 0.99);
+  // Golpe Sombrío reduce próximo ataque enemigo en 60%: round(12*0.4)=5 - 1 armor = 4 daño (40 -> 36)
+  assert.equal(rogue.hp, 36);
+});
+
+test('Suerte incrementa la probabilidad de botín al ganar', () => {
+  const lowLuck = computeLootDropChance(0, false, false);
+  const highLuck = computeLootDropChance(50, false, false);
+  assert.ok(highLuck > lowLuck);
+  assert.equal(computeLootDropChance(0, false, true), 1);
 });
 
 test('poción de regeneración cura en los siguientes turnos y victoria otorga recompensa', () => {
-  const hero = makeHero({ hp: 30, maxHp: 48, crit: 0 });
+  const hero = makeHero({ hp: 30, maxHp: 52, armor: 4, luck: 0 });
   const combat = createCombat(hero, 'snake', false);
 
   useCombatPotion(combat, hero, 'regen_potion');
   assert.equal(combat.playerBuffs.regenTurns, 3);
 
+  // Serpiente pega 6 - 4 = 2 y poción cura +4 -> 30 - 2 + 4 = 32
   performPlayerAction(combat, hero, 'quick', () => 0.99);
   assert.equal(combat.playerBuffs.regenTurns, 2);
-  assert.ok(hero.hp > 30);
+  assert.equal(hero.hp, 32);
 
-  // Rematar serpiente
   performPlayerAction(combat, hero, 'strong', () => 0.99);
   assert.equal(combat.status, 'victory');
   assert.ok(combat.rewards.gold >= 4);

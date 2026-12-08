@@ -6,8 +6,9 @@ import {
   toggleMute,
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
-import { CLASSES } from './data/classes.js';
+import { CLASSES, getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ITEMS } from './data/items.js';
+import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
 import {
   addItem,
@@ -24,6 +25,7 @@ import {
 } from './engine/state.js';
 import { advanceTime, isNight, restAtCampfire, spendEnergy } from './engine/time.js';
 import { clearTileEnemy, movePlayer } from './engine/world.js';
+import { renderCharacterSelect } from './ui/characterSelectView.js';
 import { renderCombatView } from './ui/combatView.js';
 import {
   renderInventoryPanel,
@@ -110,8 +112,11 @@ function clearSavedRun() {
 const initialSavedRun = loadSavedRun();
 
 const app = {
-  screen: 'title', // 'title' | 'tavern' | 'game'
+  screen: 'title', // 'title' | 'charselect' | 'tavern' | 'game'
   selectedClassId: 'berserker',
+  selectedGender: 'female',
+  heroName: getDefaultHeroName('berserker', 'female'),
+  tavernIntroStep: 0,
   meta: loadMeta(),
   audio: loadAudio(),
   savedRun: initialSavedRun,
@@ -130,6 +135,7 @@ const soundEngine = createSoundEngine(app.audio);
 const dom = {
   crtScreen: document.getElementById('crt-screen'),
   titleScreen: document.getElementById('title-screen'),
+  charselectScreen: document.getElementById('charselect-screen'),
   tavernScreen: document.getElementById('tavern-screen'),
   gameScreen: document.getElementById('game-screen'),
   exploreViewport: document.getElementById('explore-viewport'),
@@ -289,7 +295,7 @@ function openHelpModal() {
       <div class="help-list">
         <div><strong>Exploración:</strong> Usa <strong>WASD / Flechas</strong> o haz clic en casillas adyacentes para avanzar hacia las Ruinas del Norte.</div>
         <div><strong>Ciclo Día/Noche:</strong> Cada paso avanza 1 hora y gasta 4 de Energía. De noche (20:00–06:00) la visión baja y los enemigos pegan más fuerte.</div>
-        <div><strong>Hoguera [R]:</strong> Avanza 4 horas, recupera +45 Energía, restaura tu escudo y sana un 25% de Vida.</div>
+        <div><strong>Hoguera [R]:</strong> Avanza 4 horas, recupera +45 Energía y sana un 25% de Vida.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción y [4] Habilidad de clase.</div>
         <div><strong>Atajos:</strong> [M] Silenciar audio · [C] Alternar filtro CRT · [Esc] Cerrar ventanas.</div>
       </div>
@@ -308,10 +314,10 @@ function openConfirmNewGameModal() {
   dom.modalOverlay.innerHTML = `
     <div class="modal-card">
       <div class="modal-title">EXPEDICIÓN EN CURSO</div>
-      <div class="modal-body">Tienes una partida guardada. Si inicias una nueva expedición en la Taberna, se reemplazará el guardado actual.</div>
+      <div class="modal-body">Tienes una partida guardada. Si creas un nuevo personaje e inicias expedición, se reemplazará el guardado actual.</div>
       <div class="modal-btn-row">
         <button id="confirm-new-cancel" class="retro-btn" type="button">CANCELAR</button>
-        <button id="confirm-new-ok" class="retro-btn primary" type="button">IR A LA TABERNA</button>
+        <button id="confirm-new-ok" class="retro-btn primary" type="button">ELEGIR PERSONAJE</button>
       </div>
     </div>
   `;
@@ -323,7 +329,7 @@ function openConfirmNewGameModal() {
   document.getElementById('confirm-new-ok')?.addEventListener('click', () => {
     soundEngine.playSfx('ui_click');
     closeModal();
-    app.screen = 'tavern';
+    app.screen = 'charselect';
     renderAll();
   });
 }
@@ -339,6 +345,9 @@ function handleTitleActivate(itemId) {
       return;
     }
     app.run = restored;
+    app.selectedClassId = restored.classId;
+    app.selectedGender = restored.gender || 'female';
+    app.heroName = restored.heroName || getDefaultHeroName(restored.classId, app.selectedGender);
     app.screen = 'game';
     app.audioPanelOpen = false;
     soundEngine.playSfx('ui_click');
@@ -348,7 +357,7 @@ function handleTitleActivate(itemId) {
     if (app.savedRun) {
       openConfirmNewGameModal();
     } else {
-      app.screen = 'tavern';
+      app.screen = 'charselect';
       renderAll();
     }
   } else if (itemId === 'options') {
@@ -407,6 +416,7 @@ function returnToTavern() {
   } else {
     app.savedRun = loadSavedRun();
   }
+  app.tavernIntroStep = null;
   app.screen = 'tavern';
   app.run = null;
   closeModal();
@@ -424,11 +434,16 @@ function returnToTitle() {
   renderAll();
 }
 
-function startRun(classId) {
+function startRun(
+  classId = app.selectedClassId,
+  gender = app.selectedGender,
+  heroName = app.heroName
+) {
   app.selectedClassId = classId;
+  app.selectedGender = gender;
   app.meta.runs += 1;
   saveMeta(app.meta);
-  app.run = createRunState(app.meta, classId);
+  app.run = createRunState(app.meta, classId, Date.now(), { gender, heroName });
   saveActiveRun(app.run);
   app.savedRun = app.run;
   app.screen = 'game';
@@ -490,9 +505,10 @@ function handleStepTo(tx, ty) {
     run.emote = 'happy';
     run.message = 'Llegas a una hoguera encendida. Puedes descansar con [R] o el botón HOGUERA.';
   } else {
+    const exhaustedWord = getClassVariant(run.classId, run.gender).exhaustedLabel;
     run.emote = isNight(run.time.hour) ? 'alert' : 'normal';
     run.message = run.time.energy === 0
-      ? '¡Agotada! (-2 ATQ). Descansa en una hoguera o bebe un tónico.'
+      ? `¡${exhaustedWord}! (-2 ATQ). Descansa en una hoguera o bebe un tónico.`
       : isNight(run.time.hour)
         ? 'Cae la noche: la visión se reduce y los enemigos atacan más fuerte.'
         : 'Avanzas por el valle hacia las Ruinas del Norte.';
@@ -516,7 +532,6 @@ function handleCampfireRest() {
   run.time = rest.time;
   run.player.energy = rest.time.energy;
   run.player.hp = Math.min(run.player.maxHp, run.player.hp + rest.hpHealed);
-  run.player.shield = rest.shieldRestored;
   syncPlayerDerivedStats(run.player, false);
 
   if (rest.expired) {
@@ -677,6 +692,7 @@ function renderAll() {
 
   if (app.screen === 'title') {
     dom.titleScreen.classList.add('active');
+    dom.charselectScreen.classList.remove('active');
     dom.tavernScreen.classList.remove('active');
     dom.gameScreen.classList.remove('active');
     renderTitleScreen(
@@ -700,29 +716,122 @@ function renderAll() {
 
   dom.titleScreen.classList.remove('active');
 
+  if (app.screen === 'charselect') {
+    dom.charselectScreen.classList.add('active');
+    dom.tavernScreen.classList.remove('active');
+    dom.gameScreen.classList.remove('active');
+    renderCharacterSelect(
+      dom.charselectScreen,
+      {
+        meta: app.meta,
+        selectedClassId: app.selectedClassId,
+        selectedGender: app.selectedGender,
+        heroName: app.heroName,
+      },
+      {
+        onBackToMenu: () => {
+          soundEngine.playSfx('ui_click');
+          returnToTitle();
+        },
+        onSelectClass: (id) => {
+          const prevDefault = getDefaultHeroName(app.selectedClassId, app.selectedGender);
+          app.selectedClassId = id;
+          if (!app.heroName.trim() || app.heroName === prevDefault) {
+            app.heroName = getDefaultHeroName(id, app.selectedGender);
+          }
+          soundEngine.playSfx('class_select');
+          renderAll();
+        },
+        onSelectGender: (gender) => {
+          const prevDefault = getDefaultHeroName(app.selectedClassId, app.selectedGender);
+          app.selectedGender = gender;
+          if (!app.heroName.trim() || app.heroName === prevDefault) {
+            app.heroName = getDefaultHeroName(app.selectedClassId, gender);
+          }
+          soundEngine.playSfx('class_select');
+          renderAll();
+        },
+        onChangeName: (value) => {
+          app.heroName = value;
+        },
+        onResetName: (def) => {
+          app.heroName = def;
+          soundEngine.playSfx('ui_click');
+        },
+        onConfirmTavern: () => {
+          if (!app.heroName.trim()) {
+            app.heroName = getDefaultHeroName(app.selectedClassId, app.selectedGender);
+          }
+          app.tavernIntroStep = 0;
+          app.screen = 'tavern';
+          soundEngine.playSfx('ui_click');
+          renderAll();
+        },
+      }
+    );
+    return;
+  }
+
+  dom.charselectScreen.classList.remove('active');
+
   if (app.screen === 'tavern') {
     dom.tavernScreen.classList.add('active');
     dom.gameScreen.classList.remove('active');
-    renderTavern(dom.tavernScreen, app.meta, app.selectedClassId, app.audio, {
-      onSelectClass: (id) => {
-        app.selectedClassId = id;
-        soundEngine.playSfx('class_select');
-        renderAll();
+    renderTavern(
+      dom.tavernScreen,
+      app.meta,
+      {
+        selectedClassId: app.selectedClassId,
+        selectedGender: app.selectedGender,
+        heroName: app.heroName,
+        introStep: app.tavernIntroStep,
       },
-      onUpgradeClass: (id) => {
-        const up = upgradeClass(app.meta, id);
-        soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
-        saveMeta(app.meta);
-        renderAll();
-      },
-      onStartRun: startRun,
-      onBackToTitle: () => {
-        soundEngine.playSfx('ui_click');
-        returnToTitle();
-      },
-      onToggleMute: handleToggleMute,
-      onToggleAudioPanel: handleToggleAudioPanel,
-    });
+      app.audio,
+      {
+        onUpgradeClass: (id) => {
+          const up = upgradeClass(app.meta, id);
+          soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
+          saveMeta(app.meta);
+          renderAll();
+        },
+        onStartRun: () => startRun(),
+        onNextIntro: () => {
+          const total = getInnkeeperIntroLines({
+            heroName: app.heroName,
+            classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
+            gender: app.selectedGender,
+          }).length;
+          soundEngine.playSfx('ui_click');
+          if (app.tavernIntroStep + 1 < total) {
+            app.tavernIntroStep += 1;
+          } else {
+            app.tavernIntroStep = null;
+          }
+          renderAll();
+        },
+        onSkipIntro: () => {
+          soundEngine.playSfx('ui_click');
+          app.tavernIntroStep = null;
+          renderAll();
+        },
+        onReplayIntro: () => {
+          soundEngine.playSfx('ui_click');
+          app.tavernIntroStep = 0;
+          renderAll();
+        },
+        onChangeCharacter: () => {
+          soundEngine.playSfx('ui_click');
+          app.screen = 'charselect';
+          renderAll();
+        },
+        onBackToTitle: () => {
+          soundEngine.playSfx('ui_click');
+          returnToTitle();
+        },
+        onToggleMute: handleToggleMute,
+        onToggleAudioPanel: handleToggleAudioPanel,
+      }
+    );
     return;
   }
 
@@ -777,7 +886,14 @@ function renderAll() {
   });
 
   renderTimelinePanel(dom.timelinePanel, run.time);
-  renderPortraitDock(dom.portraitImg, dom.portraitEmote, dom.portraitDock, run.classId, run.emote);
+  renderPortraitDock(
+    dom.portraitImg,
+    dom.portraitEmote,
+    dom.portraitDock,
+    run.classId,
+    run.gender,
+    run.emote
+  );
 
   dom.btnCampfire.disabled = run.mode !== 'explore';
 
@@ -864,6 +980,9 @@ window.addEventListener('pointerdown', handleFirstAudioUnlock, { once: true });
 window.addEventListener('keydown', handleFirstAudioUnlock, { once: true });
 
 window.addEventListener('keydown', (e) => {
+  if (document.activeElement?.tagName === 'INPUT') {
+    return;
+  }
   const key = e.key.toLowerCase();
   if (key === 'c') {
     app.crtEnabled = !app.crtEnabled;
@@ -907,6 +1026,21 @@ window.addEventListener('keydown', (e) => {
     if (key === 'enter' || key === ' ') {
       e.preventDefault();
       handleTitleActivate(TITLE_MENU_ITEMS[app.titleIndex]);
+      return;
+    }
+  }
+
+  if (app.screen === 'tavern' && app.tavernIntroStep !== null && !app.modalOpen) {
+    if (key === 'enter' || key === ' ') {
+      e.preventDefault();
+      const total = getInnkeeperIntroLines({
+        heroName: app.heroName,
+        classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
+        gender: app.selectedGender,
+      }).length;
+      soundEngine.playSfx('ui_click');
+      app.tavernIntroStep = app.tavernIntroStep + 1 < total ? app.tavernIntroStep + 1 : null;
+      renderAll();
       return;
     }
   }

@@ -34,9 +34,8 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
         <div class="enemy-name">${enemy.name.toUpperCase()}${enemy.isBoss ? ' (JEFE)' : ''}</div>
         <div class="enemy-stats-grid">
           <div>${iconImgHtml('heart')} HP ${enemy.hp}/${enemy.maxHp}</div>
-          <div>${iconImgHtml('shield')} ESC ${enemy.shield}/${enemy.maxShield}</div>
-          <div>${iconImgHtml('sword')} ATQ ${enemy.attack}</div>
           <div>${iconImgHtml('armor_heavy')} ARM ${enemy.armor}</div>
+          <div>${iconImgHtml('sword')} ATQ ${enemy.attack}</div>
         </div>
         <div class="enemy-passive">${enemy.passive}</div>
       </div>
@@ -45,7 +44,7 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
     <div class="combat-actions">
       <button class="combat-btn" data-action="quick" ${combat.status !== 'active' ? 'disabled' : ''}>
         <span>[1] ATAQUE RÁPIDO</span>
-        <span class="combat-btn-sub">${run.player.attack} daño · +1 Escudo</span>
+        <span class="combat-btn-sub">${run.player.attack} daño · +5% Suerte</span>
       </button>
       <button class="combat-btn" data-action="strong" ${combat.status !== 'active' ? 'disabled' : ''}>
         <span>[2] ATAQUE FUERTE</span>

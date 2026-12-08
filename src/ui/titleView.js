@@ -17,7 +17,7 @@ export function moveMenuSelection(items, currentIndex, delta, disabledIds = []) 
 export function renderTitleScreen(container, { savedRunSummary, selectedIndex, meta, audioState }, handlers) {
   const hasSave = Boolean(savedRunSummary);
   const continueSub = hasSave
-    ? `${savedRunSummary.className} Nv.${savedRunSummary.level} · Día ${savedRunSummary.day}/${savedRunSummary.maxDays} · ${savedRunSummary.hourFormatted} · ${savedRunSummary.hp}/${savedRunSummary.maxHp} HP`
+    ? `${savedRunSummary.heroName} (${savedRunSummary.classTitle} Nv.${savedRunSummary.level}) · Día ${savedRunSummary.day}/${savedRunSummary.maxDays} · ${savedRunSummary.hourFormatted} · ${savedRunSummary.hp}/${savedRunSummary.maxHp} HP`
     : 'Sin expedición guardada';
 
   const entries = [
@@ -52,7 +52,7 @@ export function renderTitleScreen(container, { savedRunSummary, selectedIndex, m
     <div class="title-layout">
       <div class="title-main">
         <header class="title-header">
-          <div class="title-version">EDICIÓN PC-98 · v0.1.2</div>
+          <div class="title-version">EDICIÓN PC-98 · v0.1.3</div>
           <h1 class="title-logo">DARK ADRE</h1>
           <p class="title-tagline">Crónicas del Valle de Ceniza — Roguelite Táctico por Turnos</p>
         </header>

@@ -1,12 +1,13 @@
-import { CLASSES } from '../data/classes.js';
+import { getHeroPortrait } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
 import { formatHour, isNight } from '../engine/time.js';
 import { iconImgHtml } from './sprites.js';
 
 export function renderStatsPanel(container, player, night) {
+  const titleText = player.heroName ? player.heroName.toUpperCase() : 'ESTADÍSTICAS';
   container.innerHTML = `
     <div class="panel-header">
-      <span>ESTADÍSTICAS</span>
+      <span>${titleText}</span>
       <span class="muted-text">${night ? 'NOCHE' : 'DÍA'}</span>
     </div>
     <div>
@@ -15,20 +16,16 @@ export function renderStatsPanel(container, player, night) {
         <span class="stat-val hp">${player.hp}/${player.maxHp}</span>
       </div>
       <div class="stat-row">
-        <span class="stat-left">${iconImgHtml('shield')}<span>ESCUDO</span></span>
-        <span class="stat-val shield">${player.shield}/${player.maxShield}</span>
+        <span class="stat-left">${iconImgHtml('armor_heavy')}<span>ARMADURA</span></span>
+        <span class="stat-val arm">${player.armor}</span>
       </div>
       <div class="stat-row">
         <span class="stat-left">${iconImgHtml('sword')}<span>ATAQUE</span></span>
         <span class="stat-val atk">${player.attack}</span>
       </div>
       <div class="stat-row">
-        <span class="stat-left">${iconImgHtml('armor_heavy')}<span>ARMADURA</span></span>
-        <span class="stat-val arm">${player.armor}</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-left">${iconImgHtml('crit')}<span>CRÍTICO</span></span>
-        <span class="stat-val crit">${player.crit}%</span>
+        <span class="stat-left">${iconImgHtml('crit')}<span>SUERTE</span></span>
+        <span class="stat-val crit">${player.luck}%</span>
       </div>
       <div class="stat-row">
         <span class="stat-left">${iconImgHtml('gold')}<span>ORO</span></span>
@@ -136,8 +133,8 @@ export function renderTimelinePanel(container, time) {
   `;
 }
 
-export function renderPortraitDock(imgEl, emoteEl, dockEl, classId, emote) {
-  imgEl.src = CLASSES[classId].portrait;
+export function renderPortraitDock(imgEl, emoteEl, dockEl, classId, gender, emote) {
+  imgEl.src = getHeroPortrait(classId, gender);
   const emoteMap = {
     normal: '',
     alert: '!',

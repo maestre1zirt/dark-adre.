@@ -3,20 +3,33 @@ export const CLASSES = {
     id: 'berserker',
     name: 'Berserker',
     subtitle: 'Furia Indomable',
-    portrait: 'assets/portrait-berserker.jpg',
     baseStats: {
-      maxHp: 48,
-      maxShield: 4,
-      attack: 10,
-      armor: 0,
-      crit: 15,
+      maxHp: 52,
+      armor: 2,
+      attack: 11,
+      luck: 15,
     },
     perLevel: {
       maxHp: 4,
-      maxShield: 0,
-      attack: 1,
       armor: 0,
-      crit: 0,
+      attack: 1,
+      luck: 1,
+    },
+    variants: {
+      female: {
+        label: 'Mujer',
+        classTitle: 'Berserker',
+        portrait: 'assets/portrait-berserker.jpg',
+        defaultName: 'Freya',
+        exhaustedLabel: 'Agotada',
+      },
+      male: {
+        label: 'Hombre',
+        classTitle: 'Berserker',
+        portrait: 'assets/portrait-berserker-m.jpg',
+        defaultName: 'Torin',
+        exhaustedLabel: 'Agotado',
+      },
     },
     skill: {
       id: 'taunt',
@@ -27,56 +40,56 @@ export const CLASSES = {
   },
   rogue: {
     id: 'rogue',
-    name: 'Pícara',
+    name: 'Pícaro / Pícara',
     subtitle: 'Sombra Letal',
-    portrait: 'assets/portrait-rogue.jpg',
     baseStats: {
-      maxHp: 38,
-      maxShield: 3,
-      attack: 11,
+      maxHp: 40,
       armor: 1,
-      crit: 30,
+      attack: 11,
+      luck: 30,
     },
     perLevel: {
       maxHp: 3,
-      maxShield: 0,
-      attack: 1,
       armor: 0,
-      crit: 2,
+      attack: 1,
+      luck: 2,
+    },
+    variants: {
+      female: {
+        label: 'Mujer',
+        classTitle: 'Pícara',
+        portrait: 'assets/portrait-rogue.jpg',
+        defaultName: 'Vespera',
+        exhaustedLabel: 'Agotada',
+      },
+      male: {
+        label: 'Hombre',
+        classTitle: 'Pícaro',
+        portrait: 'assets/portrait-rogue-m.jpg',
+        defaultName: 'Kael',
+        exhaustedLabel: 'Agotado',
+      },
     },
     skill: {
       id: 'shadow_strike',
       name: 'Golpe Sombrío',
-      description: 'Ataque preciso con +35% crítico; reduces 60% del próximo contraataque enemigo.',
+      description: 'Ataque preciso con +35% Suerte; reduces 60% del próximo contraataque enemigo.',
     },
     quote: '«Quien parpadea en la oscuridad ya ha perdido su bolsa y su vida.»',
   },
-  guardian: {
-    id: 'guardian',
-    name: 'Guardiana',
-    subtitle: 'Bastión de Ceniza',
-    portrait: 'assets/portrait-guardian.jpg',
-    baseStats: {
-      maxHp: 44,
-      maxShield: 7,
-      attack: 8,
-      armor: 2,
-      crit: 10,
-    },
-    perLevel: {
-      maxHp: 4,
-      maxShield: 1,
-      attack: 0,
-      armor: 0,
-      crit: 0,
-    },
-    skill: {
-      id: 'aegis',
-      name: 'Égida',
-      description: 'Restaura tu escudo al máximo +4 extra y devuelve 50% del daño recibido este turno.',
-    },
-    quote: '«Mi escudo resistirá hasta que el último rescoldo se apague.»',
-  },
 };
 
-export const CLASS_ORDER = ['berserker', 'rogue', 'guardian'];
+export const CLASS_ORDER = ['berserker', 'rogue'];
+
+export function getClassVariant(classId, gender = 'female') {
+  const cls = CLASSES[classId] || CLASSES.berserker;
+  return cls.variants[gender] || cls.variants.female;
+}
+
+export function getHeroPortrait(classId, gender = 'female') {
+  return getClassVariant(classId, gender).portrait;
+}
+
+export function getDefaultHeroName(classId, gender = 'female') {
+  return getClassVariant(classId, gender).defaultName;
+}

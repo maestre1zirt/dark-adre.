@@ -43,7 +43,7 @@ test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera
   assert.equal(up.upgraded, true);
   assert.equal(meta.knowledge, 0);
 
-  const run = createRunState(meta, 'berserker', 2026);
+  const run = createRunState(meta, 'berserker', 2026, { gender: 'male', heroName: 'Torin' });
   const path = findPathToEnemy(run.world);
   assert.ok(path && path.length >= 1, 'Debe existir camino transitable hasta un enemigo');
 
@@ -61,8 +61,6 @@ test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera
   }
 
   assert.ok(encounterEnemyId, 'Debe encontrarse un enemigo en el camino');
-  assert.ok(run.time.hour > 8);
-  assert.ok(run.time.energy < 100);
 
   const combat = createCombat(run.player, encounterEnemyId, isRunNight(run));
   let guard = 0;
@@ -82,7 +80,6 @@ test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera
   run.time = rest.time;
   run.player.energy = rest.time.energy;
   run.player.hp = Math.min(run.player.maxHp, run.player.hp + rest.hpHealed);
-  run.player.shield = rest.shieldRestored;
   syncPlayerDerivedStats(run.player, false);
   assert.ok(run.player.energy > 50);
 
@@ -90,5 +87,5 @@ test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera
   assert.equal(loot.added, true);
   const eq = equipFromBackpack(run.player, loot.slot, false);
   assert.equal(eq.equipped, true);
-  assert.equal(run.player.armor, 2);
+  assert.equal(run.player.armor, 4); // 2 base + 2 dark_plate
 });

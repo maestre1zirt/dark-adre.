@@ -46,6 +46,10 @@ test('resolveTrackForContext elige pista correcta por escena', () => {
     'title'
   );
   assert.equal(
+    resolveTrackForContext({ screen: 'charselect', mode: 'explore', isNight: false, isBoss: false }),
+    'title'
+  );
+  assert.equal(
     resolveTrackForContext({ screen: 'tavern', mode: 'explore', isNight: false, isBoss: false }),
     'tavern'
   );

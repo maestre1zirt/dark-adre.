@@ -62,7 +62,6 @@ export function restAtCampfire(timeState, playerStats) {
   const time = restoreEnergy(timeAdvanced, 45);
   const energyRestored = time.energy - energyBefore;
   const hpHealed = Math.max(6, Math.round(playerStats.maxHp * 0.25));
-  const shieldRestored = playerStats.maxShield;
 
   return {
     time,
@@ -70,6 +69,5 @@ export function restAtCampfire(timeState, playerStats) {
     expired,
     energyRestored,
     hpHealed,
-    shieldRestored,
   };
 }

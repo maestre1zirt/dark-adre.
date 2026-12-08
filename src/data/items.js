@@ -77,8 +77,8 @@ export const ITEMS = {
     type: 'ring',
     icon: 'ring_gold',
     rarity: 'poco común',
-    stats: { crit: 10 },
-    description: '+10% de probabilidad de Crítico.',
+    stats: { luck: 10 },
+    description: '+10% de Suerte (crítico y botín).',
   },
   frost_medallion: {
     id: 'frost_medallion',
@@ -86,8 +86,8 @@ export const ITEMS = {
     type: 'amulet',
     icon: 'amulet_frost',
     rarity: 'raro',
-    stats: { maxShield: 3 },
-    description: '+3 de Escudo máximo.',
+    stats: { armor: 2, luck: 5 },
+    description: '+2 de Armadura y +5% de Suerte.',
   },
 };
 
