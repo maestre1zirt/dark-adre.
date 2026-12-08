@@ -1,9 +1,11 @@
 import { ENEMIES } from '../data/enemies.js';
-import { ITEMS, LOOT_TABLES } from '../data/items.js';
+import { ITEMS, LOOT_TABLES, getItemData } from '../data/items.js';
 import { getCorruptionTier, purifyCorruption } from './corruption.js';
 
-function applyDamage(target, rawDamage, ignoreArmor = false) {
-  const effectiveArmor = ignoreArmor ? 0 : Math.max(0, target.armor || 0);
+function applyDamage(target, rawDamage, ignoreArmor = false, armorPierceFlat = 0) {
+  const effectiveArmor = ignoreArmor
+    ? 0
+    : Math.max(0, (target.armor || 0) - Math.max(0, armorPierceFlat));
   const mitigated = Math.max(1, rawDamage - effectiveArmor);
   const before = target.hp;
   target.hp = Math.max(0, target.hp - mitigated);
@@ -38,6 +40,12 @@ export function getCombatStatusBadges(combat) {
   }
   if (combat.playerBuffs?.dodgeNext) {
     playerBadges.push({ label: 'EVASIÓN 60%', tone: 'buff' });
+  }
+  if (combat.weaponBadge) {
+    playerBadges.push({
+      label: combat.weaponBadge,
+      tone: combat.weaponCursed ? 'danger' : 'buff',
+    });
   }
 
   const enemy = combat.enemy;
@@ -77,6 +85,11 @@ export function createCombat(player, enemyId, corruptionState = null) {
     scaledAttack += 2;
   }
 
+  const weapon = getItemData(player.equipment?.weapon);
+  const weaponTrait = weapon?.weaponTrait || {};
+  const weaponBadge =
+    weaponTrait.badge || (weapon?.upgradeLevel > 0 ? `FORJA +${weapon.upgradeLevel}` : null);
+
   return {
     turn: 1,
     eventSeq: 0,
@@ -85,6 +98,9 @@ export function createCombat(player, enemyId, corruptionState = null) {
     corruptionTier: tier.id,
     corruptionLabel: tier.label,
     accuracy: tier.accuracy,
+    weaponAccuracyBonus: weaponTrait.accuracyBonus || 0,
+    weaponBadge,
+    weaponCursed: Boolean(weaponTrait.cursed),
     playerDamageMult: tier.playerDamageMult,
     bonusKnowledge: tier.bonusKnowledge,
     goldMult: tier.goldMult,
@@ -136,9 +152,11 @@ function buildVictoryRewards(combat, player, rng) {
   if (rng() < dropChance) {
     const pool = combat.enemy.isBoss
       ? LOOT_TABLES.boss
-      : combat.corruptionTier !== 'lucid'
-        ? LOOT_TABLES.corrupted
-        : LOOT_TABLES.normal;
+      : combat.corruptionTier === 'abyss'
+        ? LOOT_TABLES.abyss
+        : combat.corruptionTier === 'corrupted'
+          ? LOOT_TABLES.corrupted
+          : LOOT_TABLES.normal;
     dropItemId = pool[Math.floor(rng() * pool.length)];
   }
 
@@ -203,7 +221,20 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     throw new Error(`Acción desconocida: ${actionType}`);
   }
 
-  const effectiveAccuracy = Math.max(25, Math.min(100, (combat.accuracy ?? 100) + accuracyBonus));
+  const weapon = getItemData(player.equipment?.weapon);
+  const weaponTrait = weapon?.weaponTrait || {};
+  const effectiveAccuracy = Math.max(
+    25,
+    Math.min(100, (combat.accuracy ?? 100) + accuracyBonus + (weaponTrait.accuracyBonus || 0))
+  );
+
+  if (weaponTrait.selfHpCostOnAttack > 0 && player.hp > 1) {
+    const bloodCost = Math.min(player.hp - 1, weaponTrait.selfHpCostOnAttack);
+    player.hp -= bloodCost;
+    popups.push({ target: 'player', kind: 'damage', text: `-${bloodCost} HP` });
+    log.push(`${weapon.name} reclama -${bloodCost} HP por la maldición abisal.`);
+  }
+
   const hitSuccess = rng() < effectiveAccuracy / 100;
 
   let playerDidCrit = false;
@@ -226,7 +257,12 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
       playerAttackDamage = Math.round(playerAttackDamage * 1.6);
     }
 
-    const hit = applyDamage(enemy, playerAttackDamage, false);
+    const hit = applyDamage(
+      enemy,
+      playerAttackDamage,
+      Boolean(weaponTrait.ignoreArmor),
+      weaponTrait.armorPierceFlat || 0
+    );
     playerDealt = hit.mitigated;
     enemyAnim = playerDidCrit ? 'crit' : 'hit';
     popups.push({
@@ -235,6 +271,13 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
       text: playerDidCrit ? `¡CRÍTICO! -${hit.mitigated}` : `-${hit.mitigated}`,
     });
     log.push(`${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}.`);
+
+    if (weaponTrait.lifestealOnHit > 0 && player.hp > 0 && player.hp < player.maxHp) {
+      const drained = Math.min(player.maxHp - player.hp, weaponTrait.lifestealOnHit);
+      player.hp += drained;
+      popups.push({ target: 'player', kind: 'heal', text: `+${drained} HP` });
+      log.push(`${weapon.name} drena +${drained} HP.`);
+    }
   }
 
   if (enemy.hp <= 0) {

@@ -1,4 +1,4 @@
-import { ITEMS } from '../data/items.js';
+import { getItemData, getWeaponUpgradeInfo } from '../data/items.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -22,18 +22,22 @@ function isSelected(selected, container, key) {
 }
 
 function renderSlotBox(itemId, tag, container, key, selected, extraAttrs = '') {
-  const item = itemId ? ITEMS[itemId] : null;
+  const item = itemId ? getItemData(itemId) : null;
   const active = isSelected(selected, container, key);
   const content = item ? iconImgHtml(item.icon, 'pixel-icon-lg', item.name) : '';
+  const plusBadge =
+    item && item.upgradeLevel > 0 ? `<span class="inv-slot-plus">+${item.upgradeLevel}</span>` : '';
+  const rarityClass = item ? `rarity-${item.rarityKey}` : '';
   return `
     <button
       type="button"
-      class="inv-slot modal-slot ${item ? 'filled' : ''} ${active ? 'selected' : ''}"
+      class="inv-slot modal-slot ${item ? 'filled' : ''} ${rarityClass} ${active ? 'selected' : ''}"
       data-inv-container="${container}"
       data-inv-key="${key}"
       ${extraAttrs}
       title="${item ? item.name : 'Vacío'}"
     >
+      ${plusBadge}
       ${content}
       <span class="inv-slot-tag">${tag}</span>
     </button>
@@ -52,13 +56,14 @@ function resolveSelectedItemId(state) {
 function buildDetailHtml(state, bagFull) {
   const sel = state.selected;
   const itemId = resolveSelectedItemId(state);
-  const item = itemId ? ITEMS[itemId] : null;
+  const item = itemId ? getItemData(itemId) : null;
   const inValley = state.mode === 'explore' || state.mode === 'combat';
+  const isTavern = state.mode === 'tavern';
 
   if (!sel || !item) {
     return `
       <div class="inv-detail-empty">
-        Selecciona cualquier objeto equipado, poción rápida (P1/P2) o espacio de tu Mochila para ver sus detalles y gestionarlo.
+        Selecciona cualquier objeto equipado, poción rápida (P1/P2) o espacio de tu Mochila para ver sus detalles${isTavern ? ', equiparlo o forjar tus armas con Oro' : ' y gestionarlo'}.
       </div>
     `;
   }
@@ -101,13 +106,25 @@ function buildDetailHtml(state, bagFull) {
     );
   }
 
+  if (isTavern && item.type === 'weapon') {
+    const forge = getWeaponUpgradeInfo(item.ref);
+    if (forge.canUpgrade) {
+      const canAfford = (state.gold ?? 0) >= forge.cost;
+      buttons.push(
+        `<button class="retro-btn forge-btn" data-inv-act="forge" type="button" ${canAfford ? '' : 'disabled title="Oro insuficiente"'}>FORJAR +${forge.nextLevel} (${forge.cost} ORO)</button>`
+      );
+    } else if (forge.reason === 'max_level') {
+      buttons.push(`<span class="forge-max-tag">FORJA MÁX. +${forge.maxLevel}</span>`);
+    }
+  }
+
   return `
     <div class="inv-detail-card">
       <div class="inv-detail-top">
         ${iconImgHtml(item.icon, 'pixel-icon-lg', item.name)}
         <div class="inv-detail-info">
-          <div class="inv-detail-name">${item.name.toUpperCase()}</div>
-          <div class="inv-detail-meta">${typeLabel} · ${item.rarity.toUpperCase()}</div>
+          <div class="inv-detail-name rarity-text-${item.rarityKey}">${item.name.toUpperCase()}</div>
+          <div class="inv-detail-meta">${typeLabel} · <span class="rarity-text-${item.rarityKey}">${item.rarityLabel}</span></div>
         </div>
       </div>
       <div class="inv-detail-desc">${item.description}</div>
@@ -241,5 +258,10 @@ export function renderInventoryModal(overlay, state, handlers) {
   overlay.querySelector('[data-inv-act="discard"]')?.addEventListener('click', () => {
     if (!state.selected) return;
     handlers.onDiscard(state.selected.container, Number(state.selected.key));
+  });
+
+  overlay.querySelector('[data-inv-act="forge"]')?.addEventListener('click', () => {
+    if (!state.selected || !handlers.onForge) return;
+    handlers.onForge(state.selected.container, state.selected.key);
   });
 }

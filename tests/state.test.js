@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_ORDER, getClassVariant, getHeroPortrait } from '../src/data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from '../src/data/events.js';
+import { WEAPON_IDS, getItemData } from '../src/data/items.js';
 import {
   BACKPACK_SIZE,
   addItem,
@@ -19,6 +20,7 @@ import {
   moveQuickSlotToBackpack,
   unequipItem,
   upgradeClass,
+  upgradeWeaponInInventory,
   usePotionOutsideCombat,
 } from '../src/engine/state.js';
 import { advanceCorruption } from '../src/engine/corruption.js';
@@ -189,4 +191,59 @@ test('desequipar falla si los 12 espacios de mochila están llenos', () => {
   const uneq = unequipItem(run.player, 'weapon');
   assert.equal(uneq.unequipped, false);
   assert.equal(uneq.reason, 'backpack_full');
+});
+
+test('catálogo completo de 10 armas y Mandoble de óxido no deja Armadura negativa', () => {
+  assert.equal(WEAPON_IDS.length, 10);
+  for (const id of WEAPON_IDS) {
+    const item = getItemData(id);
+    assert.ok(item, `Arma faltante: ${id}`);
+    assert.equal(item.type, 'weapon');
+    assert.ok(item.rarityKey);
+  }
+
+  // Pícaro base tiene 1 ARM; si ya tiene 0 efectivo tras algún efecto, computePlayerStats nunca baja de 0
+  const stats = computePlayerStats('rogue', {}, { weapon: 'rust_greatsword' });
+  assert.equal(stats.attack, 17); // 11 + 6
+  assert.equal(stats.armor, 0); // 1 - 1 = 0
+});
+
+test('forja de armas +1 a +3 en Taberna cuesta Oro, suma +1 ATQ por nivel y funciona en equipo o mochila', () => {
+  const inv = createInitialInventory();
+  inv.gold = 140; // suficiente para +1 (20) + +2 (40) + +3 (70) = 130 Oro
+
+  const u1 = upgradeWeaponInInventory(inv, 'equipment', 'weapon');
+  assert.equal(u1.upgraded, true);
+  assert.equal(u1.nextRef, 'rusty_sword+1');
+  assert.equal(inv.gold, 120);
+
+  const u2 = upgradeWeaponInInventory(inv, 'equipment', 'weapon');
+  assert.equal(u2.upgraded, true);
+  assert.equal(u2.nextRef, 'rusty_sword+2');
+  assert.equal(inv.gold, 80);
+
+  const u3 = upgradeWeaponInInventory(inv, 'equipment', 'weapon');
+  assert.equal(u3.upgraded, true);
+  assert.equal(u3.nextRef, 'rusty_sword+3');
+  assert.equal(inv.gold, 10);
+
+  const stats = computePlayerStats('berserker', {}, inv.equipment);
+  assert.equal(stats.attack, 16); // 11 base + 2 Espada mellada + 3 Forja
+
+  // Al llegar a +3 rechaza mejoras adicionales
+  const uMax = upgradeWeaponInInventory(inv, 'equipment', 'weapon');
+  assert.equal(uMax.upgraded, false);
+  assert.equal(uMax.reason, 'max_level');
+
+  // Forjar un arma en mochila falla si no alcanza el Oro (cuesta 20, quedan 10)
+  inv.backpack[0] = 'ash_dagger';
+  const noGold = upgradeWeaponInInventory(inv, 'backpack', 0);
+  assert.equal(noGold.upgraded, false);
+  assert.equal(noGold.reason, 'insufficient_gold');
+
+  inv.gold = 25;
+  const bagUpgrade = upgradeWeaponInInventory(inv, 'backpack', 0);
+  assert.equal(bagUpgrade.upgraded, true);
+  assert.equal(inv.backpack[0], 'ash_dagger+1');
+  assert.equal(getItemData('ash_dagger+1').stats.attack, 2); // 1 base + 1 forja
 });

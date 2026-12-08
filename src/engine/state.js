@@ -1,5 +1,5 @@
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
-import { ITEMS } from '../data/items.js';
+import { getItemData, getWeaponUpgradeInfo } from '../data/items.js';
 import {
   createCorruptionState,
   getMaxStepsForAdaptation,
@@ -144,7 +144,7 @@ export function computePlayerStats(classId, allocatedStats = {}, equipment = {})
 
   for (const itemId of Object.values(equipment)) {
     if (!itemId) continue;
-    const item = ITEMS[itemId];
+    const item = getItemData(itemId);
     if (!item || !item.stats) continue;
     if (item.stats.maxHp) stats.maxHp += item.stats.maxHp;
     if (item.stats.armor) stats.armor += item.stats.armor;
@@ -153,6 +153,7 @@ export function computePlayerStats(classId, allocatedStats = {}, equipment = {})
     if (item.stats.adaptation) stats.adaptation += item.stats.adaptation;
   }
 
+  stats.armor = Math.max(0, stats.armor);
   return stats;
 }
 
@@ -195,19 +196,20 @@ export function normalizeInventory(saved) {
   const equipment = {};
   for (const slotName of EQUIPMENT_SLOTS) {
     const candidate = saved.equipment?.[slotName];
-    const item = typeof candidate === 'string' ? ITEMS[candidate] : null;
-    equipment[slotName] = item && item.type === slotName ? candidate : null;
+    const item = typeof candidate === 'string' ? getItemData(candidate) : null;
+    equipment[slotName] = item && item.type === slotName ? item.ref : null;
   }
 
   const backpack = Array.from({ length: BACKPACK_SIZE }, (_, idx) => {
     const candidate = Array.isArray(saved.backpack) ? saved.backpack[idx] : null;
-    return typeof candidate === 'string' && ITEMS[candidate] ? candidate : null;
+    const item = typeof candidate === 'string' ? getItemData(candidate) : null;
+    return item ? item.ref : null;
   });
 
   const potions = Array.from({ length: QUICK_POTION_SLOTS }, (_, idx) => {
     const candidate = Array.isArray(saved.potions) ? saved.potions[idx] : null;
-    const item = typeof candidate === 'string' ? ITEMS[candidate] : null;
-    return item && item.type === 'potion' ? candidate : null;
+    const item = typeof candidate === 'string' ? getItemData(candidate) : null;
+    return item && item.type === 'potion' ? item.ref : null;
   });
 
   return {
@@ -292,20 +294,20 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
 }
 
 export function addItem(player, itemId) {
-  const item = ITEMS[itemId];
+  const item = getItemData(itemId);
   if (!item) return { added: false, reason: 'unknown_item' };
 
   if (item.type === 'potion') {
     const slot = player.potions.findIndex((s) => s === null);
     if (slot !== -1) {
-      player.potions[slot] = itemId;
+      player.potions[slot] = item.ref;
       return { added: true, container: 'potions', slot };
     }
   }
 
   const bagSlot = player.backpack.findIndex((s) => s === null);
   if (bagSlot !== -1) {
-    player.backpack[bagSlot] = itemId;
+    player.backpack[bagSlot] = item.ref;
     return { added: true, container: 'backpack', slot: bagSlot };
   }
 
@@ -318,20 +320,20 @@ export function equipFromBackpack(target, bagIndex) {
   }
   const itemId = target.backpack[bagIndex];
   if (!itemId) return { equipped: false, reason: 'empty_slot' };
-  const item = ITEMS[itemId];
+  const item = getItemData(itemId);
   if (!item || item.type === 'potion') {
     return { equipped: false, reason: 'not_equippable' };
   }
 
   const slotName = item.type;
   const previous = target.equipment[slotName] || null;
-  target.equipment[slotName] = itemId;
+  target.equipment[slotName] = item.ref;
   target.backpack[bagIndex] = previous;
   if (target.classId) {
     syncPlayerDerivedStats(target);
   }
 
-  return { equipped: true, slotName, itemId, swappedOut: previous };
+  return { equipped: true, slotName, itemId: item.ref, swappedOut: previous };
 }
 
 export function unequipItem(target, slotName) {
@@ -371,7 +373,7 @@ export function movePotionToQuickSlot(target, bagIndex, quickSlotIndex) {
 
   const itemId = target.backpack[bagIndex];
   if (!itemId) return { moved: false, reason: 'empty_slot' };
-  const item = ITEMS[itemId];
+  const item = getItemData(itemId);
   if (!item || item.type !== 'potion') {
     return { moved: false, reason: 'not_potion' };
   }
@@ -428,6 +430,54 @@ export function discardQuickPotion(target, quickSlotIndex) {
   return { discarded: true, itemId };
 }
 
+export function upgradeWeaponInInventory(inventory, container, key) {
+  if (!inventory || typeof inventory !== 'object') {
+    return { upgraded: false, reason: 'invalid_inventory' };
+  }
+
+  let ref = null;
+  if (container === 'equipment' && key === 'weapon') {
+    ref = inventory.equipment?.weapon || null;
+  } else if (container === 'backpack') {
+    const idx = Number(key);
+    if (!Number.isInteger(idx) || idx < 0 || !Array.isArray(inventory.backpack) || idx >= inventory.backpack.length) {
+      return { upgraded: false, reason: 'invalid_slot' };
+    }
+    ref = inventory.backpack[idx];
+  } else {
+    return { upgraded: false, reason: 'invalid_slot' };
+  }
+
+  if (!ref) return { upgraded: false, reason: 'empty_slot' };
+  const info = getWeaponUpgradeInfo(ref);
+  if (!info.canUpgrade) {
+    return { upgraded: false, reason: info.reason, info };
+  }
+  if ((inventory.gold || 0) < info.cost) {
+    return { upgraded: false, reason: 'insufficient_gold', cost: info.cost };
+  }
+
+  inventory.gold -= info.cost;
+  if (container === 'equipment') {
+    inventory.equipment.weapon = info.nextRef;
+  } else {
+    inventory.backpack[Number(key)] = info.nextRef;
+  }
+
+  if (inventory.classId) {
+    syncPlayerDerivedStats(inventory);
+  }
+
+  return {
+    upgraded: true,
+    prevRef: ref,
+    nextRef: info.nextRef,
+    newLevel: info.nextLevel,
+    cost: info.cost,
+    itemName: info.nextName,
+  };
+}
+
 export function usePotionOutsideCombat(run, slotIndex, source = 'potions') {
   const container = source === 'backpack' ? run.player.backpack : run.player.potions;
   if (!Array.isArray(container) || slotIndex < 0 || slotIndex >= container.length) {
@@ -435,7 +485,7 @@ export function usePotionOutsideCombat(run, slotIndex, source = 'potions') {
   }
   const itemId = container[slotIndex];
   if (!itemId) return { used: false, reason: 'empty_slot' };
-  const item = ITEMS[itemId];
+  const item = getItemData(itemId);
   if (!item || item.type !== 'potion') return { used: false, reason: 'not_potion' };
 
   if (item.effect.instantHeal) {

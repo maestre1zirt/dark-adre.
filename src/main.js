@@ -8,7 +8,7 @@ import {
 import { createSoundEngine } from './audio/soundEngine.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
-import { ITEMS } from './data/items.js';
+import { getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
 import {
@@ -45,6 +45,7 @@ import {
   syncPlayerDerivedStats,
   unequipItem,
   upgradeClass,
+  upgradeWeaponInInventory,
   usePotionOutsideCombat,
 } from './engine/state.js';
 import {
@@ -186,10 +187,10 @@ const dom = {
 };
 
 function showTooltip(e, itemId) {
-  const item = ITEMS[itemId];
+  const item = getItemData(itemId);
   if (!item) return;
   dom.tooltip.innerHTML = `
-    <div class="tooltip-title">${item.name.toUpperCase()}</div>
+    <div class="tooltip-title rarity-text-${item.rarityKey}">${item.name.toUpperCase()} · ${item.rarityLabel}</div>
     <div class="tooltip-body">${item.description}</div>
   `;
   dom.tooltip.classList.remove('hidden');
@@ -567,11 +568,12 @@ function renderInventoryModalOverlay() {
         }
         soundEngine.playSfx('equip');
         app.inventorySelection = { container: 'equipment', key: res.slotName };
+        const equippedData = getItemData(res.itemId);
         if (app.run) {
-          app.run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
+          app.run.message = `Equipaste ${equippedData.name}.`;
           app.run.emote = 'happy';
         }
-        syncAfterMutation(`Equipado: ${ITEMS[res.itemId].name}.`);
+        syncAfterMutation(`Equipado: ${equippedData.name}.`);
       },
       onUnequip: (slotName) => {
         const res = unequipItem(target, slotName);
@@ -586,10 +588,11 @@ function renderInventoryModalOverlay() {
         }
         soundEngine.playSfx('equip');
         app.inventorySelection = { container: 'backpack', key: res.bagIndex };
+        const unequippedData = getItemData(res.itemId);
         if (app.run) {
-          app.run.message = `Guardaste ${ITEMS[res.itemId].name} en la Mochila.`;
+          app.run.message = `Guardaste ${unequippedData.name} en la Mochila.`;
         }
-        syncAfterMutation(`Desequipado: ${ITEMS[res.itemId].name}.`);
+        syncAfterMutation(`Desequipado: ${unequippedData.name}.`);
       },
       onUsePotion: (container, idx) => {
         if (isTavern || !app.run) {
@@ -615,7 +618,7 @@ function renderInventoryModalOverlay() {
           app.run.emote = 'happy';
           soundEngine.playSfx('potion');
           app.inventorySelection = null;
-          syncAfterMutation(`Usaste ${ITEMS[itemId].name} en combate.`);
+          syncAfterMutation(`Usaste ${getItemData(itemId).name} en combate.`);
           return;
         }
         const res = usePotionOutsideCombat(
@@ -639,7 +642,7 @@ function renderInventoryModalOverlay() {
         }
         soundEngine.playSfx('ui_click');
         app.inventorySelection = { container: 'potions', key: quickSlotIndex };
-        syncAfterMutation(`${ITEMS[res.itemId].name} colocada en P${quickSlotIndex + 1}.`);
+        syncAfterMutation(`${getItemData(res.itemId).name} colocada en P${quickSlotIndex + 1}.`);
       },
       onMoveToBag: (quickSlotIndex) => {
         const res = moveQuickSlotToBackpack(target, quickSlotIndex);
@@ -654,7 +657,7 @@ function renderInventoryModalOverlay() {
         }
         soundEngine.playSfx('ui_click');
         app.inventorySelection = { container: 'backpack', key: res.bagIndex };
-        syncAfterMutation(`${ITEMS[res.itemId].name} guardada en la Mochila.`);
+        syncAfterMutation(`${getItemData(res.itemId).name} guardada en la Mochila.`);
       },
       onDiscard: (container, idx) => {
         const res =
@@ -667,7 +670,28 @@ function renderInventoryModalOverlay() {
         }
         soundEngine.playSfx('blocked');
         app.inventorySelection = null;
-        syncAfterMutation(`Descartaste ${ITEMS[res.itemId].name}.`);
+        syncAfterMutation(`Descartaste ${getItemData(res.itemId).name}.`);
+      },
+      onForge: (container, key) => {
+        if (!isTavern) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg = 'Solo puedes forjar armas en la Taberna.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        const res = upgradeWeaponInInventory(app.inventory, container, key);
+        if (!res.upgraded) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg =
+            res.reason === 'insufficient_gold'
+              ? `Necesitas ${res.cost} de Oro para forjar esta arma.`
+              : 'Esta arma ya alcanzó la forja máxima (+3).';
+          renderInventoryModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('upgrade');
+        app.tavernNotice = `Forjaste ${res.itemName} (-${res.cost} Oro).`;
+        syncAfterMutation(`¡Forja exitosa! ${res.itemName} (+1 ATQ por -${res.cost} Oro).`);
       },
       onClose: () => {
         soundEngine.playSfx('ui_click');
@@ -705,7 +729,7 @@ function openHelpModal() {
       <div class="help-list">
         <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
-        <div><strong>Mochila [I] (12 espacios):</strong> Abre la Mochila en la Taberna, exploración o combate para equipar, desequipar, usar pociones, asignar ranuras rápidas P1/P2 o descartar objetos. Tu equipo, pociones y oro se conservan al volver vivo a la Taberna y al guardar con Varek.</div>
+        <div><strong>Mochila y Forja [I] (12 espacios):</strong> Abre la Mochila para equipar o usar entre 10 armas con rarezas y rasgos únicos. En la <strong>Taberna</strong> puedes gastar <strong>Oro</strong> para forjar tus armas hasta <strong>+3</strong> (+1 ATQ por nivel).</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
         <div><strong>Atajos:</strong> [I] Mochila · [M] Audio · [C] Filtro CRT · [Esc] Cerrar ventanas.</div>
@@ -901,9 +925,9 @@ function handleStepTo(tx, ty) {
     soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
     const added = addItem(run.player, res.chestLoot.itemId);
-    const item = ITEMS[res.chestLoot.itemId];
+    const item = getItemData(res.chestLoot.itemId);
     run.emote = 'happy';
-    run.message = `¡Cofre! +${res.chestLoot.gold} oro y ${item.name}${added.added ? '' : ' (inventario lleno)'}.`;
+    run.message = `¡Cofre! +${res.chestLoot.gold} oro y ${item.name} (${item.rarityLabel})${added.added ? '' : ' (inventario lleno)'}.`;
   } else {
     run.emote = adv.tier.id !== 'lucid' ? 'alert' : 'normal';
     run.message =
@@ -960,13 +984,13 @@ function handleCombatVictory() {
 
   let dropHtml = '';
   if (rewards.itemId) {
-    const item = ITEMS[rewards.itemId];
+    const item = getItemData(rewards.itemId);
     const added = addItem(run.player, rewards.itemId);
     dropHtml = `
       <div class="modal-loot-box">
         ${iconImgHtml(item.icon, 'pixel-icon-lg', item.name)}
         <div style="text-align:left;">
-          <div style="color:var(--border-bright);font-size:18px;">${item.name}</div>
+          <div class="rarity-text-${item.rarityKey}" style="font-size:18px;">${item.name} · ${item.rarityLabel}</div>
           <div style="font-size:16px;">${added.added ? item.description : 'Inventario lleno: no pudiste recogerlo.'}</div>
         </div>
       </div>

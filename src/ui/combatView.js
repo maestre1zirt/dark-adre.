@@ -27,7 +27,7 @@ export function renderCombatView(container, run, combatSpeed, handlers, isFreshA
         <button class="retro-btn ${combatSpeed === 2 ? 'primary' : ''}" data-speed="2">2X</button>
       </div>
       <div class="combat-turn">TURNO ${combat.turn}${combat.corruptionTier !== 'lucid' ? ` · ${combat.corruptionLabel}` : ''}</div>
-      <div class="muted-text" style="font-size:17px;">Precisión ${combat.accuracy}% · Teclas [1-4]</div>
+      <div class="muted-text" style="font-size:17px;">Precisión ${Math.min(100, combat.accuracy + (combat.weaponAccuracyBonus || 0))}% · Teclas [1-4]</div>
     </div>
 
     <div class="combat-middle">

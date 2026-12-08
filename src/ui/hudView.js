@@ -1,5 +1,5 @@
 import { getHeroPortrait } from '../data/classes.js';
-import { ITEMS } from '../data/items.js';
+import { getItemData } from '../data/items.js';
 import { getCorruptionPercent, getCorruptionTier } from '../engine/corruption.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
@@ -42,10 +42,14 @@ export function renderStatsPanel(container, player, tier) {
 }
 
 function slotHtml(itemId, tag, attrs) {
-  const item = itemId ? ITEMS[itemId] : null;
+  const item = itemId ? getItemData(itemId) : null;
   const content = item ? iconImgHtml(item.icon, 'pixel-icon-lg', item.name) : '';
+  const plusBadge =
+    item && item.upgradeLevel > 0 ? `<span class="inv-slot-plus">+${item.upgradeLevel}</span>` : '';
+  const rarityClass = item ? `rarity-${item.rarityKey}` : '';
   return `
-    <div class="inv-slot ${item ? 'filled' : ''}" ${attrs} data-item-id="${itemId || ''}">
+    <div class="inv-slot ${item ? 'filled' : ''} ${rarityClass}" ${attrs} data-item-id="${itemId || ''}">
+      ${plusBadge}
       ${content}
       <span class="inv-slot-tag">${tag}</span>
     </div>

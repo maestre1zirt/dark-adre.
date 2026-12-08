@@ -126,3 +126,39 @@ test('eventos visuales flotantes (FALLO, CRÍTICO, daño, oro, purificación) y 
   assert.equal(potRes.used, true);
   assert.ok(potRes.popups.some((p) => p.target === 'player' && p.kind === 'heal'));
 });
+
+test('rasgos de armas funcionan en combate (perforar, precisión, robo de vida y maldición)', () => {
+  // 1) Maza de hierro: ignora 1 de armadura enemiga (Bandido tiene 1 ARM -> daño completo 11)
+  const maceHero = makeHero({ attack: 11, luck: 0, equipment: { weapon: 'iron_mace' } });
+  const c1 = createCombat(maceHero, 'bandit', createCorruptionState());
+  performPlayerAction(c1, maceHero, 'quick', () => 0.5);
+  assert.equal(c1.enemy.hp, 18); // 29 - 11 = 18
+
+  // 2) Alabarda de ruina: ignora 100% de armadura (Guardián tiene 2 ARM -> daño completo 12)
+  const halberdHero = makeHero({ attack: 12, luck: 0, equipment: { weapon: 'ruin_halberd' } });
+  const c2 = createCombat(halberdHero, 'ruins_guardian', createCorruptionState());
+  performPlayerAction(c2, halberdHero, 'quick', () => 0.5);
+  assert.equal(c2.enemy.hp, 48); // 60 - 12 = 48
+
+  // 3) Lanza del vigía: +5% precisión y badge en combate
+  const spearHero = makeHero({ attack: 10, luck: 0, equipment: { weapon: 'watch_spear' } });
+  const abyss = advanceCorruption(createCorruptionState(), 30).state; // base 70% prec
+  const c3 = createCombat(spearHero, 'snake', abyss);
+  assert.equal(c3.weaponAccuracyBonus, 5);
+  const spearBadges = getCombatStatusBadges(c3);
+  assert.ok(spearBadges.player.some((b) => b.label === '+5% PREC.'));
+
+  // 4) Guadaña de niebla: drena +2 HP al golpear (mata serpiente de 1 golpe y cura de 40 -> 42)
+  const scytheHero = makeHero({ hp: 40, maxHp: 52, attack: 25, luck: 0, equipment: { weapon: 'mist_scythe' } });
+  const c4 = createCombat(scytheHero, 'snake', createCorruptionState());
+  performPlayerAction(c4, scytheHero, 'quick', () => 0.5);
+  assert.equal(c4.status, 'victory');
+  assert.equal(scytheHero.hp, 42);
+
+  // 5) Filo del Abismo: cuesta -2 HP al atacar pero nunca baja de 1 HP por sí solo
+  const abyssHero = makeHero({ hp: 2, maxHp: 52, attack: 30, luck: 0, equipment: { weapon: 'abyss_blade' } });
+  const c5 = createCombat(abyssHero, 'snake', createCorruptionState());
+  performPlayerAction(c5, abyssHero, 'quick', () => 0.5);
+  assert.equal(c5.status, 'victory');
+  assert.equal(abyssHero.hp, 1);
+});

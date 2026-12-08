@@ -235,7 +235,7 @@ export function renderTavern(
             <div class="hero-card-sub">${variant.label} · ${cls.subtitle}</div>
             <p class="hero-card-quote">${cls.quote}</p>
             <div class="tavern-audio-controls" style="margin-top:8px;">
-              <button id="btn-tavern-backpack" class="retro-btn" type="button">MOCHILA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
+              <button id="btn-tavern-backpack" class="retro-btn" type="button">MOCHILA / FORJA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
               <button id="btn-change-char" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>
             </div>
           </div>

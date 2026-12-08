@@ -2121,3 +2121,59 @@ html, body {
   border-top: 1px solid #362025;
   padding-top: 4px;
 }
+
+/* ===========================
+   RAREZAS Y FORJA +1/+2/+3
+   =========================== */
+.inv-slot-plus {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  color: #ffe082;
+  text-shadow: 1px 1px 0 #000;
+  pointer-events: none;
+}
+
+.inv-slot.rarity-common { border-color: #7d6448; }
+.inv-slot.rarity-uncommon { border-color: #5b9950; }
+.inv-slot.rarity-rare { border-color: #5480b3; }
+.inv-slot.rarity-epic { border-color: #a26bc9; }
+.inv-slot.rarity-cursed { border-color: #d93848; }
+
+.inv-slot.selected.rarity-common,
+.inv-slot.selected.rarity-uncommon,
+.inv-slot.selected.rarity-rare,
+.inv-slot.selected.rarity-epic,
+.inv-slot.selected.rarity-cursed {
+  border-color: var(--border-bright);
+}
+
+.rarity-text-common { color: #dec2a6; }
+.rarity-text-uncommon { color: #7ee078; }
+.rarity-text-rare { color: #89c0ef; }
+.rarity-text-epic { color: #c78ff0; }
+.rarity-text-cursed { color: #ff6b78; }
+
+.forge-btn {
+  border-color: #d4a957;
+  background: #3a2315;
+  color: #ffe082;
+}
+
+.forge-btn:hover:not(:disabled) {
+  background: #52321d;
+  border-color: #fff4e3;
+}
+
+.forge-max-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid #7d6448;
+  background: #1a0d12;
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  color: #ffe082;
+}

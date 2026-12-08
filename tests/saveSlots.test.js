@@ -36,9 +36,9 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   });
   const inv1 = createInitialInventory();
   inv1.gold = 77;
-  inv1.equipment.weapon = 'ash_axe';
+  inv1.equipment.weapon = 'ash_axe+2';
   inv1.backpack[0] = 'crimson_elixir';
-  inv1.backpack[11] = 'dawn_ring';
+  inv1.backpack[11] = 'abyss_blade+3';
 
   slots = saveToSlot(
     slots,
@@ -63,10 +63,10 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   assert.equal(loaded.meta.unspentPoints.berserker, 1);
   assert.equal(loaded.meta.statPoints.berserker.adaptation, 1);
   assert.equal(loaded.inventory.gold, 77);
-  assert.equal(loaded.inventory.equipment.weapon, 'ash_axe');
+  assert.equal(loaded.inventory.equipment.weapon, 'ash_axe+2');
   assert.equal(loaded.inventory.backpack.length, BACKPACK_SIZE);
   assert.equal(loaded.inventory.backpack[0], 'crimson_elixir');
-  assert.equal(loaded.inventory.backpack[11], 'dawn_ring');
+  assert.equal(loaded.inventory.backpack[11], 'abyss_blade+3');
   assert.deepEqual(loaded.world.tiles, world1.tiles);
   loaded.meta.knowledge = 999;
   loaded.inventory.gold = 0;
