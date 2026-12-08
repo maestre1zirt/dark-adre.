@@ -546,6 +546,146 @@ export function buyShopItem(inventory, itemId, price) {
   };
 }
 
+function isValidSlotLoc(target, loc) {
+  if (!target || !loc || typeof loc !== 'object') return false;
+  if (loc.container === 'equipment') {
+    return EQUIPMENT_SLOTS.includes(loc.key) && target.equipment && typeof target.equipment === 'object';
+  }
+  if (loc.container === 'backpack') {
+    const idx = Number(loc.key);
+    return Number.isInteger(idx) && Array.isArray(target.backpack) && idx >= 0 && idx < target.backpack.length;
+  }
+  if (loc.container === 'potions') {
+    const idx = Number(loc.key);
+    return Number.isInteger(idx) && Array.isArray(target.potions) && idx >= 0 && idx < target.potions.length;
+  }
+  return false;
+}
+
+function readSlotRef(target, loc) {
+  if (!isValidSlotLoc(target, loc)) return undefined;
+  if (loc.container === 'equipment') return target.equipment[loc.key] || null;
+  return target[loc.container][Number(loc.key)] || null;
+}
+
+function writeSlotRef(target, loc, ref) {
+  if (!isValidSlotLoc(target, loc)) return;
+  if (loc.container === 'equipment') {
+    target.equipment[loc.key] = ref || null;
+  } else {
+    target[loc.container][Number(loc.key)] = ref || null;
+  }
+}
+
+export function canDropInventorySlot(target, from, to) {
+  if (!isValidSlotLoc(target, from) || !isValidSlotLoc(target, to)) {
+    return { ok: false, reason: 'invalid_slot' };
+  }
+  if (from.container === to.container && String(from.key) === String(to.key)) {
+    return { ok: false, reason: 'same_slot' };
+  }
+
+  const sourceRef = readSlotRef(target, from);
+  const sourceItem = sourceRef ? getItemData(sourceRef) : null;
+  if (!sourceItem) {
+    return { ok: false, reason: 'empty_source' };
+  }
+
+  const destRef = readSlotRef(target, to);
+  const destItem = destRef ? getItemData(destRef) : null;
+
+  if (to.container === 'equipment') {
+    if (from.container === 'potions' || sourceItem.type !== to.key) {
+      return { ok: false, reason: 'type_mismatch' };
+    }
+    return { ok: true };
+  }
+
+  if (to.container === 'potions') {
+    if (sourceItem.type !== 'potion') {
+      return { ok: false, reason: 'not_potion' };
+    }
+    return { ok: true };
+  }
+
+  // Destino: backpack
+  if (from.container === 'equipment' && destItem && destItem.type !== from.key) {
+    return { ok: false, reason: 'type_mismatch' };
+  }
+  if (from.container === 'potions' && destItem && destItem.type !== 'potion') {
+    return { ok: false, reason: 'not_potion' };
+  }
+
+  return { ok: true };
+}
+
+export function moveInventorySlot(target, from, to) {
+  const check = canDropInventorySlot(target, from, to);
+  if (!check.ok) {
+    return { moved: false, reason: check.reason };
+  }
+
+  const sourceRef = readSlotRef(target, from);
+  const destRef = readSlotRef(target, to);
+
+  writeSlotRef(target, to, sourceRef);
+  writeSlotRef(target, from, destRef);
+
+  const equipmentChanged = from.container === 'equipment' || to.container === 'equipment';
+  if (equipmentChanged && target.classId) {
+    syncPlayerDerivedStats(target);
+  }
+
+  return {
+    moved: true,
+    from,
+    to,
+    itemId: sourceRef,
+    swappedId: destRef || null,
+    equipmentChanged,
+  };
+}
+
+const SORT_TYPE_ORDER = {
+  weapon: 0,
+  armor: 1,
+  amulet: 2,
+  ring: 3,
+  potion: 4,
+};
+
+const SORT_RARITY_ORDER = {
+  cursed: 0,
+  epic: 1,
+  rare: 2,
+  uncommon: 3,
+  common: 4,
+};
+
+export function sortBackpack(target) {
+  if (!target || !Array.isArray(target.backpack)) {
+    return { sorted: false, reason: 'invalid_inventory' };
+  }
+
+  const items = target.backpack.filter((ref) => Boolean(getItemData(ref)));
+  items.sort((refA, refB) => {
+    const a = getItemData(refA);
+    const b = getItemData(refB);
+    const typeDiff = (SORT_TYPE_ORDER[a.type] ?? 9) - (SORT_TYPE_ORDER[b.type] ?? 9);
+    if (typeDiff !== 0) return typeDiff;
+    const rarityDiff =
+      (SORT_RARITY_ORDER[a.rarityKey] ?? 9) - (SORT_RARITY_ORDER[b.rarityKey] ?? 9);
+    if (rarityDiff !== 0) return rarityDiff;
+    const lvlDiff = (b.upgradeLevel || 0) - (a.upgradeLevel || 0);
+    if (lvlDiff !== 0) return lvlDiff;
+    return a.name.localeCompare(b.name, 'es');
+  });
+
+  const size = target.backpack.length || BACKPACK_SIZE;
+  target.backpack = Array.from({ length: size }, (_, idx) => items[idx] || null);
+  return { sorted: true, count: items.length };
+}
+
 export function usePotionOutsideCombat(run, slotIndex, source = 'potions') {
   const container = source === 'backpack' ? run.player.backpack : run.player.potions;
   if (!Array.isArray(container) || slotIndex < 0 || slotIndex >= container.length) {

@@ -4,8 +4,10 @@ import {
   getItemSellPrice,
   getWeaponUpgradeInfo,
 } from '../data/items.js';
-import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
+import { BACKPACK_SIZE, canDropInventorySlot, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
+
+let activeDrag = null;
 
 export function buildComparisonHtml(candidateRef, equipment, { compact = false } = {}) {
   const item = getItemData(candidateRef);
@@ -73,6 +75,7 @@ function renderSlotBox(itemId, tag, container, key, selected, extraAttrs = '') {
       class="inv-slot modal-slot ${item ? 'filled' : ''} ${rarityClass} ${active ? 'selected' : ''}"
       data-inv-container="${container}"
       data-inv-key="${key}"
+      draggable="${item ? 'true' : 'false'}"
       ${extraAttrs}
       title="${item ? item.name : 'Vacío'}"
     >
@@ -254,7 +257,10 @@ export function renderInventoryModal(overlay, state, handlers) {
           <div class="inv-section-box">
             <div class="inv-bag-head">
               <span class="inv-group-label" style="margin-bottom:0;">Mochila (${usedSlots}/${BACKPACK_SIZE})</span>
-              <span class="muted-text" style="font-size:15px;">Clic para inspeccionar</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="muted-text" style="font-size:14px;">Arrastra o doble clic</span>
+                <button id="inv-sort-btn" class="retro-btn inv-sort-btn" type="button" ${usedSlots < 2 ? 'disabled' : ''} title="Ordenar mochila por tipo y rareza">ORDENAR</button>
+              </div>
             </div>
             <div class="inv-bag-grid-12">
               ${Array.from({ length: BACKPACK_SIZE }, (_, idx) =>
@@ -282,12 +288,80 @@ export function renderInventoryModal(overlay, state, handlers) {
     handlers.onClose();
   });
 
+  overlay.querySelector('#inv-sort-btn')?.addEventListener('click', () => {
+    handlers.onSortBackpack?.();
+  });
+
+  const dragTargetState = {
+    equipment: state.equipment,
+    backpack: state.backpack,
+    potions: state.potions,
+  };
+
+  function clearDragVisuals() {
+    overlay.querySelectorAll('.inv-slot.modal-slot').forEach((node) => {
+      node.classList.remove('is-dragging', 'drop-valid', 'drop-invalid');
+    });
+  }
+
   overlay.querySelectorAll('[data-inv-container]').forEach((el) => {
+    const container = el.dataset.invContainer;
+    const rawKey = el.dataset.invKey;
+    const key = container === 'equipment' ? rawKey : Number(rawKey);
+    const loc = { container, key };
+
     el.addEventListener('click', () => {
-      const container = el.dataset.invContainer;
-      const rawKey = el.dataset.invKey;
-      const key = container === 'equipment' ? rawKey : Number(rawKey);
-      handlers.onSelect({ container, key });
+      handlers.onSelect(loc);
+    });
+
+    el.addEventListener('dblclick', () => {
+      handlers.onQuickAction?.(loc);
+    });
+
+    el.addEventListener('dragstart', (e) => {
+      if (!el.classList.contains('filled')) {
+        e.preventDefault();
+        return;
+      }
+      activeDrag = loc;
+      el.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', `${container}:${key}`);
+      }
+    });
+
+    el.addEventListener('dragend', () => {
+      activeDrag = null;
+      clearDragVisuals();
+    });
+
+    el.addEventListener('dragover', (e) => {
+      if (!activeDrag) return;
+      e.preventDefault();
+      if (activeDrag.container === loc.container && String(activeDrag.key) === String(loc.key)) {
+        return;
+      }
+      const check = canDropInventorySlot(dragTargetState, activeDrag, loc);
+      el.classList.toggle('drop-valid', check.ok);
+      el.classList.toggle('drop-invalid', !check.ok);
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = check.ok ? 'move' : 'none';
+      }
+    });
+
+    el.addEventListener('dragleave', () => {
+      el.classList.remove('drop-valid', 'drop-invalid');
+    });
+
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const from = activeDrag;
+      activeDrag = null;
+      clearDragVisuals();
+      if (!from) return;
+      if (from.container === loc.container && String(from.key) === String(loc.key)) return;
+      handlers.onMoveSlot?.(from, loc);
     });
   });
 

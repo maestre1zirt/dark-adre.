@@ -16,6 +16,7 @@ import {
   addItem,
   allocateStatPoint,
   buyShopItem,
+  canDropInventorySlot,
   computePlayerStats,
   countBackpackItems,
   createInitialInventory,
@@ -25,9 +26,11 @@ import {
   discardQuickPotion,
   equipFromBackpack,
   getUpgradeCost,
+  moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
   sellItemFromInventory,
+  sortBackpack,
   unequipItem,
   upgradeClass,
   upgradeWeaponInInventory,
@@ -390,4 +393,90 @@ test('comparador de equipo calcula deltas frente a ranura vacía, armas forjadas
   const same = compareEquipmentItem('ash_axe+1', 'ash_axe+1');
   assert.equal(same.sameItem, true);
   assert.deepEqual(same.deltas, []);
+});
+
+test('drag and drop en Mochila mueve, intercambia, equipa/desequipa y rechaza destinos inválidos', () => {
+  const meta = createMetaState();
+  const run = createRunState(meta, 'berserker', 321);
+  const p = run.player;
+  p.backpack[0] = 'ash_axe+2';
+  p.backpack[3] = 'dawn_ring';
+  p.backpack[7] = 'crimson_elixir';
+
+  // 1) Mover dentro de mochila (0 -> 11 vacío) e intercambiar (11 <-> 3)
+  const m1 = moveInventorySlot(p, { container: 'backpack', key: 0 }, { container: 'backpack', key: 11 });
+  assert.equal(m1.moved, true);
+  assert.equal(p.backpack[0], null);
+  assert.equal(p.backpack[11], 'ash_axe+2');
+
+  const m2 = moveInventorySlot(p, { container: 'backpack', key: 11 }, { container: 'backpack', key: 3 });
+  assert.equal(m2.moved, true);
+  assert.equal(p.backpack[3], 'ash_axe+2');
+  assert.equal(p.backpack[11], 'dawn_ring');
+
+  // 2) Equipar arrastrando desde mochila a ranura de arma (intercambia con Espada mellada y actualiza ATQ)
+  const eq = moveInventorySlot(p, { container: 'backpack', key: 3 }, { container: 'equipment', key: 'weapon' });
+  assert.equal(eq.moved, true);
+  assert.equal(eq.equipmentChanged, true);
+  assert.equal(p.equipment.weapon, 'ash_axe+2');
+  assert.equal(p.backpack[3], 'rusty_sword');
+  assert.equal(p.attack, 18); // 11 base + 5 Hacha + 2 Forja
+
+  // 3) Rechaza arrastrar arma a ranura de anillo y arma a poción P1
+  assert.equal(
+    canDropInventorySlot(p, { container: 'backpack', key: 3 }, { container: 'equipment', key: 'ring' }).reason,
+    'type_mismatch'
+  );
+  assert.equal(
+    moveInventorySlot(p, { container: 'backpack', key: 3 }, { container: 'potions', key: 0 }).reason,
+    'not_potion'
+  );
+
+  // 4) Desequipar arrastrando a casilla vacía específica (weapon -> backpack[9]) y rechaza intercambio de tipo distinto
+  assert.equal(
+    moveInventorySlot(p, { container: 'equipment', key: 'weapon' }, { container: 'backpack', key: 11 }).reason,
+    'type_mismatch'
+  );
+  const uneq = moveInventorySlot(p, { container: 'equipment', key: 'weapon' }, { container: 'backpack', key: 9 });
+  assert.equal(uneq.moved, true);
+  assert.equal(p.equipment.weapon, null);
+  assert.equal(p.backpack[9], 'ash_axe+2');
+  assert.equal(p.attack, 11);
+
+  // 5) Pociones entre mochila y P1/P2 + intercambio P1 <-> P2
+  const potMove = moveInventorySlot(p, { container: 'backpack', key: 7 }, { container: 'potions', key: 0 });
+  assert.equal(potMove.moved, true);
+  assert.equal(p.potions[0], 'crimson_elixir');
+  assert.equal(p.backpack[7], 'regen_potion');
+
+  const potSwap = moveInventorySlot(p, { container: 'potions', key: 0 }, { container: 'potions', key: 1 });
+  assert.equal(potSwap.moved, true);
+  assert.equal(p.potions[0], 'incense_flask');
+  assert.equal(p.potions[1], 'crimson_elixir');
+});
+
+test('sortBackpack compacta huecos y ordena por tipo, rareza y nivel de forja', () => {
+  const inv = createInitialInventory();
+  inv.backpack[11] = 'regen_potion';
+  inv.backpack[8] = 'mist_scythe';
+  inv.backpack[5] = 'dawn_ring';
+  inv.backpack[2] = 'abyss_blade';
+  inv.backpack[0] = 'ash_axe+2';
+  inv.backpack[4] = 'ash_axe';
+  inv.backpack[9] = 'warden_plate';
+
+  const res = sortBackpack(inv);
+  assert.equal(res.sorted, true);
+  assert.equal(res.count, 7);
+  assert.deepEqual(inv.backpack.slice(0, 7), [
+    'abyss_blade', // weapon cursed
+    'mist_scythe', // weapon epic
+    'ash_axe+2', // weapon rare +2
+    'ash_axe', // weapon rare +0
+    'warden_plate', // armor epic
+    'dawn_ring', // ring uncommon
+    'regen_potion', // potion
+  ]);
+  assert.equal(inv.backpack[7], null);
+  assert.equal(inv.backpack.length, BACKPACK_SIZE);
 });

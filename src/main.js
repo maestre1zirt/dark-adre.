@@ -42,9 +42,11 @@ import {
   discardQuickPotion,
   equipFromBackpack,
   extractInventoryFromPlayer,
+  moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
   sellItemFromInventory,
+  sortBackpack,
   syncPlayerDerivedStats,
   unequipItem,
   upgradeClass,
@@ -727,6 +729,90 @@ function renderInventoryModalOverlay() {
         soundEngine.playSfx('upgrade');
         app.tavernNotice = `Forjaste ${res.itemName} (-${res.cost} Oro).`;
         syncAfterMutation(`¡Forja exitosa! ${res.itemName} (+1 ATQ por -${res.cost} Oro).`);
+      },
+      onMoveSlot: (from, to) => {
+        const res = moveInventorySlot(target, from, to);
+        if (!res.moved) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg =
+            res.reason === 'not_potion'
+              ? 'Solo las pociones pueden ir en las ranuras rápidas P1/P2.'
+              : 'Esa ranura no es compatible con este objeto.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        soundEngine.playSfx(res.equipmentChanged ? 'equip' : 'ui_click');
+        app.inventorySelection = to;
+        const movedItem = getItemData(res.itemId);
+        if (app.run && res.equipmentChanged) {
+          app.run.message =
+            to.container === 'equipment'
+              ? `Equipaste ${movedItem.name}.`
+              : `Guardaste ${movedItem.name} en la Mochila.`;
+          app.run.emote = 'happy';
+        }
+        const verb = to.container === 'equipment' ? 'Equipado' : 'Movido';
+        syncAfterMutation(`${verb}: ${movedItem.name}.`);
+      },
+      onSortBackpack: () => {
+        const res = sortBackpack(target);
+        if (!res.sorted) return;
+        soundEngine.playSfx('ui_click');
+        app.inventorySelection = null;
+        syncAfterMutation('Mochila ordenada por tipo y rareza.');
+      },
+      onQuickAction: (loc) => {
+        if (loc.container === 'backpack') {
+          const item = getItemData(target.backpack?.[loc.key]);
+          if (!item) return;
+          if (item.type === 'potion') {
+            const freeQuick = target.potions.findIndex((p) => p === null);
+            const quickIdx = freeQuick !== -1 ? freeQuick : 0;
+            const res = movePotionToQuickSlot(target, loc.key, quickIdx);
+            if (res.moved) {
+              soundEngine.playSfx('ui_click');
+              app.inventorySelection = { container: 'potions', key: quickIdx };
+              syncAfterMutation(`${item.name} colocada en P${quickIdx + 1}.`);
+            }
+            return;
+          }
+          const eq = equipFromBackpack(target, loc.key);
+          if (eq.equipped) {
+            soundEngine.playSfx('equip');
+            app.inventorySelection = { container: 'equipment', key: eq.slotName };
+            if (app.run) {
+              app.run.message = `Equipaste ${item.name}.`;
+              app.run.emote = 'happy';
+            }
+            syncAfterMutation(`Equipado: ${item.name}.`);
+          }
+          return;
+        }
+        if (loc.container === 'equipment') {
+          const uneq = unequipItem(target, loc.key);
+          if (!uneq.unequipped) {
+            soundEngine.playSfx('blocked');
+            app.inventoryStatusMsg = 'Mochila llena (12/12): libera espacio antes de desequipar.';
+            renderInventoryModalOverlay();
+            return;
+          }
+          soundEngine.playSfx('equip');
+          app.inventorySelection = { container: 'backpack', key: uneq.bagIndex };
+          syncAfterMutation(`Desequipado: ${getItemData(uneq.itemId).name}.`);
+          return;
+        }
+        if (loc.container === 'potions') {
+          const back = moveQuickSlotToBackpack(target, loc.key);
+          if (!back.moved) {
+            soundEngine.playSfx('blocked');
+            app.inventoryStatusMsg = 'Mochila llena (12/12).';
+            renderInventoryModalOverlay();
+            return;
+          }
+          soundEngine.playSfx('ui_click');
+          app.inventorySelection = { container: 'backpack', key: back.bagIndex };
+          syncAfterMutation(`${getItemData(back.itemId).name} guardada en la Mochila.`);
+        }
       },
       onClose: () => {
         soundEngine.playSfx('ui_click');

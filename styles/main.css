@@ -2345,3 +2345,49 @@ html, body {
   border-color: #5a423c;
   background: #1a1014;
 }
+
+/* ===========================
+   DRAG & DROP Y ORDENAR EN MOCHILA
+   =========================== */
+.inv-slot.modal-slot[draggable="true"] {
+  cursor: grab;
+}
+
+.inv-slot.modal-slot[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.inv-slot.modal-slot img,
+.inv-slot.modal-slot span {
+  pointer-events: none;
+}
+
+.inv-slot.is-dragging {
+  opacity: 0.42;
+}
+
+.inv-slot.drop-valid,
+.inv-slot.drop-valid.rarity-common,
+.inv-slot.drop-valid.rarity-uncommon,
+.inv-slot.drop-valid.rarity-rare,
+.inv-slot.drop-valid.rarity-epic,
+.inv-slot.drop-valid.rarity-cursed {
+  border-color: #7ee078;
+  background: #142a18;
+  box-shadow: inset 0 0 0 1px #7ee078;
+}
+
+.inv-slot.drop-invalid,
+.inv-slot.drop-invalid.rarity-common,
+.inv-slot.drop-invalid.rarity-uncommon,
+.inv-slot.drop-invalid.rarity-rare,
+.inv-slot.drop-invalid.rarity-epic,
+.inv-slot.drop-invalid.rarity-cursed {
+  border-color: #d93848;
+  background: #2c1015;
+}
+
+.inv-sort-btn {
+  padding: 3px 7px;
+  font-size: 7px;
+}
