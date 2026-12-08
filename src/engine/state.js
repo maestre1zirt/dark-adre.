@@ -1,7 +1,7 @@
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
-import { createTimeState, isNight } from './time.js';
-import { createWorld } from './world.js';
+import { createCorruptionState, purifyCorruption } from './corruption.js';
+import { createWorld, populateWorldEncounters } from './world.js';
 
 export function createMetaState(saved = null) {
   if (saved && typeof saved === 'object') {
@@ -48,7 +48,7 @@ export function upgradeClass(meta, classId) {
   };
 }
 
-export function computePlayerStats(classId, level, equipment = {}, exhausted = false) {
+export function computePlayerStats(classId, level, equipment = {}) {
   const cls = CLASSES[classId];
   if (!cls) throw new Error(`Clase desconocida: ${classId}`);
 
@@ -70,15 +70,11 @@ export function computePlayerStats(classId, level, equipment = {}, exhausted = f
     if (item.stats.luck) stats.luck += item.stats.luck;
   }
 
-  if (exhausted) {
-    stats.attack = Math.max(1, stats.attack - 2);
-  }
-
   return stats;
 }
 
-export function syncPlayerDerivedStats(player, exhausted = false) {
-  const stats = computePlayerStats(player.classId, player.level, player.equipment, exhausted);
+export function syncPlayerDerivedStats(player) {
+  const stats = computePlayerStats(player.classId, player.level, player.equipment);
   const hpDiff = stats.maxHp - player.maxHp;
   player.maxHp = stats.maxHp;
   player.hp = Math.min(player.maxHp, Math.max(1, player.hp + Math.max(0, hpDiff)));
@@ -88,7 +84,7 @@ export function syncPlayerDerivedStats(player, exhausted = false) {
   return player;
 }
 
-export function createRunState(meta, classId, seed = Date.now(), options = {}) {
+export function createRunState(meta, classId, seedOrWorld = Date.now(), options = {}) {
   if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
   const gender = options.gender === 'male' ? 'male' : 'female';
   const rawName = typeof options.heroName === 'string' ? options.heroName.trim().slice(0, 16) : '';
@@ -101,19 +97,31 @@ export function createRunState(meta, classId, seed = Date.now(), options = {}) {
     weapon: 'rusty_sword',
     ring: null,
   };
-  const stats = computePlayerStats(classId, level, equipment, false);
-  const time = createTimeState();
-  const world = createWorld(seed);
+  const stats = computePlayerStats(classId, level, equipment);
+  const corruption = createCorruptionState();
+
+  let world;
+  if (options.existingWorld) {
+    world = populateWorldEncounters(
+      options.existingWorld,
+      options.encounterSeed ?? Date.now()
+    );
+  } else if (seedOrWorld && typeof seedOrWorld === 'object' && Array.isArray(seedOrWorld.tiles)) {
+    world = populateWorldEncounters(seedOrWorld, options.encounterSeed ?? Date.now());
+  } else {
+    const seed = typeof seedOrWorld === 'number' ? seedOrWorld : Date.now();
+    world = createWorld(seed, options.encounterSeed ?? (seed ^ 0x9e3779b9));
+  }
 
   return {
     classId,
     gender,
     heroName,
     level,
-    mode: 'explore', // 'explore' | 'combat' | 'victory' | 'defeat'
+    mode: 'explore', // 'explore' | 'combat' | 'defeat'
     emote: 'normal', // 'normal' | 'alert' | 'happy' | 'hurt'
-    message: 'Explora el sendero hasta las Ruinas del Norte y derrota al Guardián.',
-    time,
+    message: 'Sales de El Último Rescoldo. Regresa a la Taberna antes de que la niebla consuma tu reloj.',
+    corruption,
     world,
     combat: null,
     player: {
@@ -127,11 +135,9 @@ export function createRunState(meta, classId, seed = Date.now(), options = {}) {
       attack: stats.attack,
       luck: stats.luck,
       gold: 15,
-      energy: time.energy,
-      maxEnergy: time.maxEnergy,
       equipment,
       backpack: [null, null, null],
-      potions: ['regen_potion', null],
+      potions: ['regen_potion', 'incense_flask'],
     },
   };
 }
@@ -157,7 +163,7 @@ export function addItem(player, itemId) {
   return { added: false, reason: 'inventory_full' };
 }
 
-export function equipFromBackpack(player, bagIndex, exhausted = false) {
+export function equipFromBackpack(player, bagIndex) {
   const itemId = player.backpack[bagIndex];
   if (!itemId) return { equipped: false, reason: 'empty_slot' };
   const item = ITEMS[itemId];
@@ -165,11 +171,11 @@ export function equipFromBackpack(player, bagIndex, exhausted = false) {
     return { equipped: false, reason: 'not_equippable' };
   }
 
-  const slotName = item.type; // weapon | armor | amulet | ring
+  const slotName = item.type;
   const previous = player.equipment[slotName] || null;
   player.equipment[slotName] = itemId;
   player.backpack[bagIndex] = previous;
-  syncPlayerDerivedStats(player, exhausted);
+  syncPlayerDerivedStats(player);
 
   return { equipped: true, slotName, itemId, swappedOut: previous };
 }
@@ -189,19 +195,13 @@ export function usePotionOutsideCombat(run, slotIndex) {
     const healed = Math.min(run.player.maxHp - run.player.hp, immediate);
     run.player.hp += healed;
     run.message = `Usaste ${item.name}: recuperas +${healed} HP.`;
-  } else if (item.effect.restoreEnergy) {
-    const before = run.time.energy;
-    run.time.energy = Math.min(run.time.maxEnergy, run.time.energy + item.effect.restoreEnergy);
-    run.player.energy = run.time.energy;
-    syncPlayerDerivedStats(run.player, run.time.energy === 0);
-    run.message = `Usaste ${item.name}: recuperas +${run.time.energy - before} de Energía.`;
+  } else if (item.effect.purifySteps) {
+    const purified = purifyCorruption(run.corruption, item.effect.purifySteps);
+    run.corruption = purified.state;
+    run.message = `Usaste ${item.name}: purificas la niebla (+${purified.stepsRestored} pasos).`;
   }
 
   run.player.potions[slotIndex] = null;
   run.emote = 'happy';
   return { used: true, itemId };
-}
-
-export function isRunNight(run) {
-  return isNight(run.time.hour);
 }

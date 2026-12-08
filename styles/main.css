@@ -382,8 +382,8 @@ html, body {
 }
 
 #minimap-canvas {
-  width: 128px;
-  height: 128px;
+  width: 144px;
+  height: 144px;
   image-rendering: pixelated;
   border: 1px solid #3c262b;
 }
@@ -392,10 +392,27 @@ html, body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 8px;
   padding: 6px 8px;
   min-height: 0;
 }
+
+.stats-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tier-text {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+}
+
+.tier-text.lucid { color: #7db96c; }
+.tier-text.corrupted { color: #e29d4c; }
+.tier-text.abyss,
+.tier-text.consumed { color: #e25a5a; }
 
 .stat-row {
   display: flex;
@@ -1577,4 +1594,135 @@ html, body {
   border: 1px solid var(--border-gold);
   padding: 8px 12px;
   margin-bottom: 12px;
+}
+
+/* ===========================
+   RELOJ DE MANO CORRUPTO
+   =========================== */
+.watch-panel {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.watch-dial-col {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.watch-canvas {
+  width: 84px;
+  height: 84px;
+  image-rendering: pixelated;
+}
+
+.watch-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.watch-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tier-badge {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  padding: 3px 7px;
+  border: 1px solid var(--border-gold);
+  background: var(--bg-well);
+}
+
+.tier-badge.lucid {
+  border-color: #5b9950;
+  color: #8fd47e;
+}
+
+.tier-badge.corrupted {
+  border-color: #d9a74a;
+  color: #f0cf65;
+}
+
+.tier-badge.abyss,
+.tier-badge.consumed {
+  border-color: #b93c3c;
+  color: #ff7e7e;
+}
+
+.watch-steps {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  color: var(--text-main);
+}
+
+.watch-acc {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.corruption-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.corruption-track {
+  position: relative;
+  height: 12px;
+  background: var(--bg-well);
+  border: 1px solid #482e32;
+}
+
+.corruption-fill {
+  height: 100%;
+  background: linear-gradient(to right, #5c2838, #9b263d);
+  transition: width 0.2s ease;
+}
+
+.corruption-fill.abyss,
+.corruption-fill.consumed {
+  background: linear-gradient(to right, #8a1d32, #d43548);
+}
+
+.corruption-marker {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  background: #dec2a6;
+  opacity: 0.7;
+}
+
+.corruption-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: var(--text-muted);
+}
+
+.watch-desc {
+  font-size: 17px;
+  line-height: 1.05;
+  color: var(--text-main);
+}
+
+.event-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.event-choices .retro-btn {
+  width: 100%;
+  padding: 9px 10px;
 }

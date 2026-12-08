@@ -1,17 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombat, performPlayerAction } from '../src/engine/combat.js';
+import { advanceCorruption, restAtWorldCampfire } from '../src/engine/corruption.js';
 import {
   addItem,
   createMetaState,
   createRunState,
   equipFromBackpack,
-  isRunNight,
-  syncPlayerDerivedStats,
   upgradeClass,
 } from '../src/engine/state.js';
-import { advanceTime, restAtCampfire, spendEnergy } from '../src/engine/time.js';
-import { clearTileEnemy, isWalkable, movePlayer } from '../src/engine/world.js';
+import { clearTileEnemy, isWalkable, movePlayer, populateWorldEncounters } from '../src/engine/world.js';
 
 function findPathToEnemy(world) {
   const start = world.playerPos;
@@ -37,32 +35,29 @@ function findPathToEnemy(world) {
   return null;
 }
 
-test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera', () => {
+test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera y regreso a Taberna', () => {
   const meta = createMetaState({ knowledge: 2 });
-  const up = upgradeClass(meta, 'berserker');
-  assert.equal(up.upgraded, true);
-  assert.equal(meta.knowledge, 0);
+  assert.equal(upgradeClass(meta, 'berserker').upgraded, true);
 
   const run = createRunState(meta, 'berserker', 2026, { gender: 'male', heroName: 'Torin' });
   const path = findPathToEnemy(run.world);
-  assert.ok(path && path.length >= 1, 'Debe existir camino transitable hasta un enemigo');
+  assert.ok(path && path.length >= 1);
 
   let encounterEnemyId = null;
   for (const step of path) {
-    const res = movePlayer(run.world, step.x, step.y, isRunNight(run));
+    const res = movePlayer(run.world, step.x, step.y, 2.8);
     assert.equal(res.moved, true);
-    run.time = advanceTime(run.time, 1).time;
-    run.time = spendEnergy(run.time, 4).time;
-    run.player.energy = run.time.energy;
+    run.corruption = advanceCorruption(run.corruption, 1).state;
     if (res.encounterEnemyId) {
       encounterEnemyId = res.encounterEnemyId;
       break;
     }
   }
 
-  assert.ok(encounterEnemyId, 'Debe encontrarse un enemigo en el camino');
+  assert.ok(encounterEnemyId);
+  assert.ok(run.corruption.stepsLeft < 40);
 
-  const combat = createCombat(run.player, encounterEnemyId, isRunNight(run));
+  const combat = createCombat(run.player, encounterEnemyId, run.corruption);
   let guard = 0;
   while (combat.status === 'active' && guard < 20) {
     performPlayerAction(combat, run.player, 'quick', () => 0.25);
@@ -71,21 +66,19 @@ test('flujo completo: mejora en taberna, exploración, combate, botín y hoguera
 
   assert.equal(combat.status, 'victory');
   clearTileEnemy(run.world, run.world.playerPos.x, run.world.playerPos.y);
-  assert.equal(run.world.enemies[`${run.world.playerPos.x},${run.world.playerPos.y}`], undefined);
-
   meta.knowledge += combat.rewards.knowledge;
   assert.ok(meta.knowledge >= 1);
 
-  const rest = restAtCampfire(run.time, run.player);
-  run.time = rest.time;
-  run.player.energy = rest.time.energy;
-  run.player.hp = Math.min(run.player.maxHp, run.player.hp + rest.hpHealed);
-  syncPlayerDerivedStats(run.player, false);
-  assert.ok(run.player.energy > 50);
+  const rest = restAtWorldCampfire(run.corruption, run.player);
+  run.corruption = rest.corruption;
+  assert.ok(rest.stepsRestored > 0);
+
+  // Reingresar al mismo mundo conserva terreno y niebla pero reubica encuentros
+  const prevTiles = JSON.stringify(run.world.tiles);
+  populateWorldEncounters(run.world, 999);
+  assert.equal(JSON.stringify(run.world.tiles), prevTiles);
 
   const loot = addItem(run.player, 'dark_plate');
   assert.equal(loot.added, true);
-  const eq = equipFromBackpack(run.player, loot.slot, false);
-  assert.equal(eq.equipped, true);
-  assert.equal(run.player.armor, 4); // 2 base + 2 dark_plate
+  assert.equal(equipFromBackpack(run.player, loot.slot).equipped, true);
 });

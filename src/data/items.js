@@ -17,14 +17,14 @@ export const ITEMS = {
     effect: { instantHeal: 16 },
     description: 'Cura 16 HP al instante.',
   },
-  vigor_tonic: {
-    id: 'vigor_tonic',
-    name: 'Tónico de vigor',
+  incense_flask: {
+    id: 'incense_flask',
+    name: 'Frasco de incienso',
     type: 'potion',
     icon: 'potion_cyan',
     rarity: 'común',
-    effect: { restoreEnergy: 35 },
-    description: 'Recupera 35 de Energía de inmediato.',
+    effect: { purifySteps: 8 },
+    description: 'Purifica la niebla: recupera +8 pasos en el Reloj Corrupto.',
   },
   rusty_sword: {
     id: 'rusty_sword',
@@ -92,8 +92,8 @@ export const ITEMS = {
 };
 
 export const LOOT_TABLES = {
-  normal: ['regen_potion', 'crimson_elixir', 'vigor_tonic', 'rusty_sword', 'leather_vest', 'dawn_ring'],
-  night: ['crimson_elixir', 'vigor_tonic', 'ash_axe', 'dark_plate', 'frost_medallion', 'blood_amulet'],
-  chest: ['ash_axe', 'dark_plate', 'dawn_ring', 'frost_medallion', 'crimson_elixir', 'regen_potion'],
+  normal: ['regen_potion', 'crimson_elixir', 'incense_flask', 'rusty_sword', 'leather_vest', 'dawn_ring'],
+  corrupted: ['crimson_elixir', 'incense_flask', 'ash_axe', 'dark_plate', 'frost_medallion', 'blood_amulet'],
+  chest: ['ash_axe', 'dark_plate', 'dawn_ring', 'frost_medallion', 'crimson_elixir', 'incense_flask'],
   boss: ['ash_axe', 'dark_plate', 'frost_medallion'],
 };

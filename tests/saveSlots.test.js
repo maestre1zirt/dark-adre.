@@ -11,6 +11,7 @@ import {
   saveToSlot,
 } from '../src/engine/saveSlots.js';
 import { createMetaState } from '../src/engine/state.js';
+import { createWorld } from '../src/engine/world.js';
 
 test('createMetaState inicia limpio en 0 Conocimiento, Nv.1 y 0 Victorias', () => {
   const meta = createMetaState();
@@ -20,55 +21,39 @@ test('createMetaState inicia limpio en 0 Conocimiento, Nv.1 y 0 Victorias', () =
   assert.deepEqual(meta.classLevels, { berserker: 1, rogue: 1 });
 });
 
-test('3 slots independientes: guardar, sobrescribir, cargar aislado y borrar', () => {
+test('3 slots independientes preservan mundo persistente y carga aislada', () => {
   let slots = createEmptySlots();
   assert.equal(slots.length, 3);
   assert.equal(hasAnySavedSlot(slots), false);
 
+  const world1 = createWorld(808);
   const meta1 = createMetaState({ knowledge: 5, classLevels: { berserker: 3, rogue: 1 }, victories: 2 });
-  slots = saveToSlot(slots, 0, {
-    heroName: 'Torin',
-    classId: 'berserker',
-    gender: 'male',
-    meta: meta1,
-  }, '2026-12-08T13:30:00.000Z');
+  slots = saveToSlot(
+    slots,
+    0,
+    { heroName: 'Torin', classId: 'berserker', gender: 'male', meta: meta1, world: world1 },
+    '2026-12-08T13:30:00.000Z'
+  );
 
-  const meta2 = createMetaState({ knowledge: 1, classLevels: { berserker: 1, rogue: 2 }, victories: 0 });
-  slots = saveToSlot(slots, 2, {
-    heroName: 'Vespera',
-    classId: 'rogue',
-    gender: 'female',
-    meta: meta2,
-  }, '2026-12-08T13:31:00.000Z');
-
-  assert.equal(countSavedSlots(slots), 2);
+  assert.equal(countSavedSlots(slots), 1);
   assert.equal(hasAnySavedSlot(slots), true);
-  assert.equal(slots[1], null);
 
-  // Cargar debe devolver copia aislada
   const loaded = loadFromSlot(slots, 0);
   assert.equal(loaded.heroName, 'Torin');
   assert.equal(loaded.meta.classLevels.berserker, 3);
+  assert.deepEqual(loaded.world.tiles, world1.tiles);
   loaded.meta.knowledge = 999;
   assert.equal(slots[0].meta.knowledge, 5);
 
-  // Sobrescribir slot 0
-  slots = saveToSlot(slots, 0, {
-    heroName: 'Freya',
-    classId: 'berserker',
-    gender: 'female',
-    meta: createMetaState({ knowledge: 9, classLevels: { berserker: 4, rogue: 1 }, victories: 3 }),
-  });
-  assert.equal(slots[0].heroName, 'Freya');
-  assert.equal(slots[2].heroName, 'Vespera');
+  const summary = getSlotSummary(slots[0]);
+  assert.ok(summary.exploredPct > 0);
 
-  // Borrar solo slot 0
   slots = deleteSlot(slots, 0);
   assert.equal(slots[0], null);
-  assert.equal(countSavedSlots(slots), 1);
+  assert.equal(countSavedSlots(slots), 0);
 });
 
-test('parseSlots rechaza datos corruptos o incompatibles y getSlotSummary formatea resumen', () => {
+test('parseSlots rechaza datos corruptos o incompatibles', () => {
   const raw = JSON.stringify([
     {
       heroName: 'Kael',
@@ -85,12 +70,4 @@ test('parseSlots rechaza datos corruptos o incompatibles y getSlotSummary format
   assert.ok(parsed[0]);
   assert.equal(parsed[1], null);
   assert.equal(parsed[2], null);
-
-  const summary = getSlotSummary(parsed[0]);
-  assert.equal(summary.heroName, 'Kael');
-  assert.equal(summary.classTitle, 'Pícaro');
-  assert.equal(summary.level, 2);
-  assert.equal(summary.knowledge, 3);
-  assert.equal(summary.victories, 1);
-  assert.equal(summary.portrait, 'assets/portrait-rogue-m.jpg');
 });

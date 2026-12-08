@@ -4,79 +4,127 @@ import { getSpriteCanvas } from './sprites.js';
 
 const TILE_SIZE = 44;
 
+function hash2d(x, y) {
+  return ((x * 73856093) ^ (y * 19349663)) >>> 0;
+}
+
+function drawMossGround(ctx, x, y, px, py) {
+  const h = hash2d(x, y);
+  ctx.fillStyle = '#151214';
+  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+  // Dithering de musgo oscuro y hierba seca PC-98
+  ctx.fillStyle = '#222c1f';
+  for (let i = 0; i < 6; i += 1) {
+    const dx = ((h >> (i * 3)) % 10) * 4 + 2;
+    const dy = ((h >> (i * 5)) % 10) * 4 + 2;
+    ctx.fillRect(px + dx, py + dy, 4, 2);
+  }
+
+  // Matas de pasto oscuras y doradas apagadas
+  const tuftX = px + 6 + (h % 14);
+  const tuftY = py + 8 + ((h >> 4) % 14);
+  ctx.fillStyle = '#334d2c';
+  ctx.fillRect(tuftX, tuftY + 2, 2, 6);
+  ctx.fillRect(tuftX + 4, tuftY, 2, 8);
+  ctx.fillRect(tuftX + 8, tuftY + 3, 2, 5);
+
+  const dryX = px + 24 + ((h >> 8) % 10);
+  const dryY = py + 24 + ((h >> 12) % 10);
+  ctx.fillStyle = '#5c4a32';
+  ctx.fillRect(dryX, dryY + 2, 2, 5);
+  ctx.fillRect(dryX + 4, dryY, 2, 7);
+}
+
+function isRoadNeighbor(world, x, y) {
+  if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
+  const t = world.tiles[y][x];
+  return t === 'road' || t === 'tavern' || t === 'campfire' || t === 'ruins';
+}
+
+function drawRoadTile(ctx, world, x, y, px, py) {
+  // Base de hierba oscura en los bordes
+  ctx.fillStyle = '#151214';
+  ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+  const n = isRoadNeighbor(world, x, y - 1);
+  const s = isRoadNeighbor(world, x, y + 1);
+  const w = isRoadNeighbor(world, x - 1, y);
+  const e = isRoadNeighbor(world, x + 1, y);
+
+  const m = 8;
+  // Cuerpo central del sendero sepia oscuro
+  ctx.fillStyle = '#473026';
+  ctx.fillRect(px + m, py + m, TILE_SIZE - m * 2, TILE_SIZE - m * 2);
+  if (n) ctx.fillRect(px + m, py, TILE_SIZE - m * 2, m);
+  if (s) ctx.fillRect(px + m, py + TILE_SIZE - m, TILE_SIZE - m * 2, m);
+  if (w) ctx.fillRect(px, py + m, m, TILE_SIZE - m * 2);
+  if (e) ctx.fillRect(px + TILE_SIZE - m, py + m, m, TILE_SIZE - m * 2);
+
+  // Bordes desgastados e interior empedrado
+  ctx.fillStyle = '#5e4233';
+  ctx.fillRect(px + m + 3, py + m + 3, TILE_SIZE - (m + 3) * 2, TILE_SIZE - (m + 3) * 2);
+  if (n) ctx.fillRect(px + m + 3, py, TILE_SIZE - (m + 3) * 2, m + 3);
+  if (s) ctx.fillRect(px + m + 3, py + TILE_SIZE - m - 3, TILE_SIZE - (m + 3) * 2, m + 3);
+  if (w) ctx.fillRect(px, py + m + 3, m + 3, TILE_SIZE - (m + 3) * 2);
+  if (e) ctx.fillRect(px + TILE_SIZE - m - 3, py + m + 3, m + 3, TILE_SIZE - (m + 3) * 2);
+
+  // Adoquines rotos y tramado determinista
+  const h = hash2d(x, y);
+  ctx.fillStyle = '#755847';
+  ctx.fillRect(px + 13 + (h % 6), py + 13, 6, 4);
+  ctx.fillRect(px + 22, py + 24 + ((h >> 3) % 5), 7, 4);
+  ctx.fillStyle = '#311f19';
+  ctx.fillRect(px + 15, py + 23, 5, 2);
+  ctx.fillRect(px + 25, py + 15, 4, 2);
+}
+
 function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
-  // Base background
   if (type === 'road') {
-    ctx.fillStyle = '#5c3f2e';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    ctx.fillStyle = '#4a3123';
-    if ((x + y) % 2 === 0) {
-      ctx.fillRect(px + 10, py + 12, 8, 3);
-      ctx.fillRect(px + 24, py + 28, 10, 3);
-    } else {
-      ctx.fillRect(px + 14, py + 22, 12, 3);
-    }
+    drawRoadTile(ctx, world, x, y, px, py);
   } else if (type === 'meadow') {
-    ctx.fillStyle = '#1b1d18';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    ctx.fillStyle = '#2d5830';
-    ctx.fillRect(px + 10, py + 14, 3, 7);
-    ctx.fillRect(px + 15, py + 12, 3, 9);
-    ctx.fillRect(px + 28, py + 26, 3, 7);
-    ctx.fillRect(px + 33, py + 24, 3, 9);
+    drawMossGround(ctx, x, y, px, py);
   } else if (type === 'forest') {
-    ctx.fillStyle = '#141715';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    // Layered pixel pine tree
-    ctx.fillStyle = '#5a3a26';
-    ctx.fillRect(px + 19, py + 31, 6, 8);
-    ctx.fillStyle = '#1f5b2c';
-    ctx.fillRect(px + 14, py + 10, 16, 6);
-    ctx.fillRect(px + 10, py + 17, 24, 7);
-    ctx.fillRect(px + 7, py + 24, 30, 8);
-    ctx.fillStyle = '#33833f';
-    ctx.fillRect(px + 17, py + 7, 10, 5);
-    ctx.fillRect(px + 13, py + 16, 18, 4);
-    ctx.fillRect(px + 10, py + 23, 24, 4);
+    drawMossGround(ctx, x, y, px, py);
+    // Sombra bajo copa
+    ctx.fillStyle = 'rgba(7, 4, 6, 0.55)';
+    ctx.fillRect(px + 8, py + 32, 28, 7);
+    const variant = hash2d(x, y) % 5;
+    const spriteKey = variant === 0 ? 'tree_dead' : variant % 2 === 0 ? 'tree_b' : 'tree_a';
+    ctx.drawImage(getSpriteCanvas(spriteKey), px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
   } else if (type === 'rock') {
-    ctx.fillStyle = '#181417';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    ctx.fillStyle = '#5c5b62';
-    ctx.fillRect(px + 9, py + 16, 26, 18);
-    ctx.fillRect(px + 13, py + 11, 18, 6);
-    ctx.fillStyle = '#85848e';
-    ctx.fillRect(px + 14, py + 12, 12, 5);
-    ctx.fillRect(px + 11, py + 18, 8, 6);
-  } else if (type === 'campfire') {
-    ctx.fillStyle = '#4e3528';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    ctx.drawImage(getSpriteCanvas('campfire'), px + 6, py + 6, TILE_SIZE - 12, TILE_SIZE - 12);
+    drawMossGround(ctx, x, y, px, py);
+    ctx.drawImage(getSpriteCanvas('rock_crag'), px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+  } else if (type === 'tavern') {
+    drawRoadTile(ctx, world, x, y, px, py);
     if (tick % 2 === 0) {
-      ctx.fillStyle = 'rgba(255, 195, 92, 0.25)';
-      ctx.fillRect(px + 14, py + 10, 16, 16);
+      ctx.fillStyle = 'rgba(235, 165, 68, 0.2)';
+      ctx.fillRect(px + 8, py + 14, 28, 24);
     }
-  } else if (type === 'shrine') {
-    ctx.fillStyle = '#3c2a24';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    const key = `${x},${y}`;
-    const chest = world.chests[key];
-    ctx.fillStyle = '#7b747a';
-    ctx.fillRect(px + 6, py + 6, TILE_SIZE - 12, TILE_SIZE - 12);
-    ctx.fillStyle = chest && chest.opened ? '#3f3538' : '#b8883b';
-    ctx.fillRect(px + 12, py + 16, 20, 14);
-    ctx.fillStyle = chest && chest.opened ? '#574a4d' : '#f2c864';
-    ctx.fillRect(px + 19, py + 20, 6, 4);
+    ctx.drawImage(getSpriteCanvas('tavern_tile'), px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+  } else if (type === 'campfire') {
+    drawRoadTile(ctx, world, x, y, px, py);
+    const used = Boolean(world.usedCampfires?.[`${x},${y}`]);
+    if (!used && tick % 2 === 0) {
+      ctx.fillStyle = 'rgba(255, 175, 72, 0.25)';
+      ctx.fillRect(px + 11, py + 9, 22, 22);
+    }
+    ctx.drawImage(
+      getSpriteCanvas(used ? 'campfire_ash' : 'campfire'),
+      px + 5,
+      py + 5,
+      TILE_SIZE - 10,
+      TILE_SIZE - 10
+    );
   } else if (type === 'ruins') {
-    ctx.fillStyle = '#595860';
-    ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-    // Stone fortress entrance with golden doorway & red banners
-    ctx.fillStyle = '#38343a';
+    drawRoadTile(ctx, world, x, y, px, py);
+    ctx.fillStyle = '#332b31';
     ctx.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
-    ctx.fillStyle = '#7e7d88';
+    ctx.fillStyle = '#6c6873';
     ctx.fillRect(px + 6, py + 6, TILE_SIZE - 12, 8);
     ctx.fillRect(px + 6, py + 6, 8, TILE_SIZE - 12);
     ctx.fillRect(px + TILE_SIZE - 14, py + 6, 8, TILE_SIZE - 12);
-    ctx.fillStyle = '#996e2c';
+    ctx.fillStyle = '#8b5e28';
     ctx.fillRect(px + 16, py + 14, 12, 18);
     ctx.fillStyle = '#b93c3c';
     ctx.fillRect(px + 9, py + 31, 4, 7);
@@ -84,17 +132,16 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
     ctx.fillRect(px + 31, py + 31, 4, 7);
   }
 
-  // Subtle tile grid line
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
   ctx.lineWidth = 1;
   ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
 }
 
-export function renderWorldCanvas(canvas, world, night, hoverTile = null, tick = 0) {
+export function renderWorldCanvas(canvas, world, corruptionTierId = 'lucid', hoverTile = null, tick = 0) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  ctx.fillStyle = '#0e070a';
+  ctx.fillStyle = '#0c0608';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const viewCols = Math.ceil(canvas.width / TILE_SIZE);
@@ -116,21 +163,36 @@ export function renderWorldCanvas(canvas, world, night, hoverTile = null, tick =
       const py = y * TILE_SIZE - camY;
       drawTerrainTile(ctx, world.tiles[y][x], x, y, px, py, world, tick);
 
-      const enemyId = world.enemies[`${x},${y}`];
+      const k = `${x},${y}`;
+      const chest = world.chests?.[k];
+      if (chest && fogState >= 1) {
+        ctx.drawImage(
+          getSpriteCanvas(chest.opened ? 'chest_open' : 'chest_closed'),
+          px + 7,
+          py + 8,
+          TILE_SIZE - 14,
+          TILE_SIZE - 14
+        );
+      }
+
+      const ev = world.events?.[k];
+      if (ev && !ev.resolved && fogState === 2) {
+        ctx.drawImage(getSpriteCanvas('event_sigil'), px + 8, py + 8, TILE_SIZE - 16, TILE_SIZE - 16);
+      }
+
+      const enemyId = world.enemies[k];
       if (enemyId && fogState === 2) {
         const spriteKey = ENEMIES[enemyId]?.sprite || 'enemy_snake';
         ctx.drawImage(getSpriteCanvas(spriteKey), px + 6, py + 6, TILE_SIZE - 12, TILE_SIZE - 12);
       }
 
-      // Dim seen-but-not-currently-visible tiles
       if (fogState === 1) {
-        ctx.fillStyle = 'rgba(12, 6, 10, 0.58)';
+        ctx.fillStyle = 'rgba(10, 5, 8, 0.56)';
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
       }
     }
   }
 
-  // Highlight clickable adjacent hover tile
   if (hoverTile && isAdjacent(world.playerPos, hoverTile) && isWalkable(world, hoverTile.x, hoverTile.y)) {
     const hx = hoverTile.x * TILE_SIZE - camX;
     const hy = hoverTile.y * TILE_SIZE - camY;
@@ -139,7 +201,6 @@ export function renderWorldCanvas(canvas, world, night, hoverTile = null, tick =
     ctx.strokeRect(hx + 2, hy + 2, TILE_SIZE - 4, TILE_SIZE - 4);
   }
 
-  // Draw player hero with golden square outline
   const playerPx = world.playerPos.x * TILE_SIZE - camX;
   const playerPy = world.playerPos.y * TILE_SIZE - camY;
   ctx.strokeStyle = '#d9a74a';
@@ -147,8 +208,11 @@ export function renderWorldCanvas(canvas, world, night, hoverTile = null, tick =
   ctx.strokeRect(playerPx + 1, playerPy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
   ctx.drawImage(getSpriteCanvas('hero'), playerPx + 5, playerPy + 5, TILE_SIZE - 10, TILE_SIZE - 10);
 
-  if (night) {
-    ctx.fillStyle = 'rgba(20, 26, 62, 0.22)';
+  if (corruptionTierId === 'corrupted') {
+    ctx.fillStyle = 'rgba(58, 16, 34, 0.18)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else if (corruptionTierId === 'abyss' || corruptionTierId === 'consumed') {
+    ctx.fillStyle = 'rgba(84, 14, 28, 0.28)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 
@@ -185,31 +249,39 @@ export function renderMinimap(canvas, world) {
       if (fog === 0) continue;
 
       const type = world.tiles[y][x];
-      let color = '#2a2224';
-      if (type === 'road') color = '#8d6e5a';
-      else if (type === 'meadow') color = '#394c33';
-      else if (type === 'forest') color = '#1f3622';
+      let color = '#241d20';
+      if (type === 'road') color = '#7e5f4b';
+      else if (type === 'meadow') color = '#2c3d28';
+      else if (type === 'forest') color = '#1a2b1d';
       else if (type === 'rock') color = '#4c4950';
-      else if (type === 'campfire') color = '#d67436';
-      else if (type === 'shrine') color = '#d9b54f';
+      else if (type === 'tavern') color = '#f2b84b';
+      else if (type === 'campfire') color = world.usedCampfires?.[`${x},${y}`] ? '#665b58' : '#e07a34';
       else if (type === 'ruins') color = '#b93c3c';
 
       ctx.fillStyle = color;
       ctx.fillRect(x * cell, y * cell, cell, cell);
 
       if (fog === 1) {
-        ctx.fillStyle = 'rgba(13, 6, 9, 0.45)';
+        ctx.fillStyle = 'rgba(13, 6, 9, 0.35)';
         ctx.fillRect(x * cell, y * cell, cell, cell);
       }
 
-      if (fog === 2 && world.enemies[`${x},${y}`]) {
+      const k = `${x},${y}`;
+      if (world.chests?.[k] && !world.chests[k].opened) {
+        ctx.fillStyle = '#f2d06b';
+        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+      }
+      if (fog === 2 && world.events?.[k] && !world.events[k].resolved) {
+        ctx.fillStyle = '#b87bbd';
+        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+      }
+      if (fog === 2 && world.enemies[k]) {
         ctx.fillStyle = '#e25a5a';
-        ctx.fillRect(x * cell + 2, y * cell + 2, cell - 4, cell - 4);
+        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
       }
     }
   }
 
-  // Player marker
-  ctx.fillStyle = '#ffe58f';
+  ctx.fillStyle = '#fff4d6';
   ctx.fillRect(world.playerPos.x * cell + 1, world.playerPos.y * cell + 1, cell - 2, cell - 2);
 }

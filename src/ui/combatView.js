@@ -16,8 +16,8 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
         <button class="retro-btn ${combatSpeed === 1 ? 'primary' : ''}" data-speed="1">1X</button>
         <button class="retro-btn ${combatSpeed === 2 ? 'primary' : ''}" data-speed="2">2X</button>
       </div>
-      <div class="combat-turn">TURNO ${combat.turn}${combat.night ? ' · NOCHE' : ''}</div>
-      <div class="muted-text" style="font-size:17px;">Teclas [1-4]</div>
+      <div class="combat-turn">TURNO ${combat.turn}${combat.corruptionTier !== 'lucid' ? ` · ${combat.corruptionLabel}` : ''}</div>
+      <div class="muted-text" style="font-size:17px;">Precisión ${combat.accuracy}% · Teclas [1-4]</div>
     </div>
 
     <div class="combat-middle">
@@ -44,11 +44,11 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
     <div class="combat-actions">
       <button class="combat-btn" data-action="quick" ${combat.status !== 'active' ? 'disabled' : ''}>
         <span>[1] ATAQUE RÁPIDO</span>
-        <span class="combat-btn-sub">${run.player.attack} daño · +5% Suerte</span>
+        <span class="combat-btn-sub">${run.player.attack} daño · +10% Prec. · +5% Suerte</span>
       </button>
       <button class="combat-btn" data-action="strong" ${combat.status !== 'active' ? 'disabled' : ''}>
         <span>[2] ATAQUE FUERTE</span>
-        <span class="combat-btn-sub">${Math.round(run.player.attack * 1.45)} daño · -6 Energía</span>
+        <span class="combat-btn-sub">${Math.round(run.player.attack * 1.45)} daño · -10% Precisión</span>
       </button>
       <button class="combat-btn" data-action="potion" ${combat.status !== 'active' ? 'disabled' : ''}>
         <span>[3] POCIÓN</span>

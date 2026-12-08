@@ -1,5 +1,6 @@
 import { CLASSES, getClassVariant, getDefaultHeroName, getHeroPortrait } from '../data/classes.js';
 import { createMetaState } from './state.js';
+import { getExploredPercent, restoreWorldMap, serializeWorldMap } from './world.js';
 
 export const SLOT_COUNT = 3;
 export const SLOTS_STORAGE_KEY = 'dark_adre_slots_v1';
@@ -26,11 +27,14 @@ export function validateSlotEntry(entry) {
       ? entry.savedAt
       : new Date(0).toISOString();
 
+  const world = entry.world ? restoreWorldMap(entry.world) : null;
+
   return {
     heroName,
     classId: entry.classId,
     gender,
     meta,
+    world,
     savedAt,
   };
 }
@@ -49,7 +53,10 @@ export function parseSlots(raw) {
   return Array.from({ length: SLOT_COUNT }, (_, idx) => validateSlotEntry(parsed[idx] || null));
 }
 
-export function buildSlotEntry({ heroName, classId, gender, meta }, nowIso = new Date().toISOString()) {
+export function buildSlotEntry(
+  { heroName, classId, gender, meta, world = null },
+  nowIso = new Date().toISOString()
+) {
   if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
   const safeGender = gender === 'male' ? 'male' : 'female';
   const safeName =
@@ -62,6 +69,7 @@ export function buildSlotEntry({ heroName, classId, gender, meta }, nowIso = new
     classId,
     gender: safeGender,
     meta: createMetaState(meta),
+    world: world ? serializeWorldMap(world) : null,
     savedAt: nowIso,
   };
 }
@@ -122,6 +130,7 @@ export function getSlotSummary(entry) {
     level: valid.meta.classLevels[valid.classId] || 1,
     knowledge: valid.meta.knowledge,
     victories: valid.meta.victories,
+    exploredPct: valid.world ? getExploredPercent(valid.world) : 0,
     savedAtLabel: formatSavedDate(valid.savedAt),
   };
 }

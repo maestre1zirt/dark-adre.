@@ -35,8 +35,8 @@ export const ENEMIES = {
     gold: [5, 9],
     knowledge: 1,
     isBoss: false,
-    passiveType: 'night_ferocity',
-    passive: 'De noche aumenta su ferocidad (+2 de ataque adicional).',
+    passiveType: 'corruption_ferocity',
+    passive: 'En niebla corrupta (≥35%) aumenta su ferocidad (+2 de ataque adicional).',
   },
   wraith: {
     id: 'wraith',

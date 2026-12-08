@@ -7,9 +7,16 @@ import {
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
+import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
 import { ITEMS } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
+import {
+  COMBAT_CORRUPTION_COST,
+  advanceCorruption,
+  getCorruptionTier,
+  restAtWorldCampfire,
+} from './engine/corruption.js';
 import {
   LEGACY_STORAGE_KEYS,
   SLOTS_STORAGE_KEY,
@@ -26,20 +33,24 @@ import {
   createMetaState,
   createRunState,
   equipFromBackpack,
-  isRunNight,
   syncPlayerDerivedStats,
   upgradeClass,
   usePotionOutsideCombat,
 } from './engine/state.js';
-import { advanceTime, isNight, restAtCampfire, spendEnergy } from './engine/time.js';
-import { clearTileEnemy, movePlayer } from './engine/world.js';
+import {
+  clearTileEnemy,
+  markCampfireUsed,
+  markEventResolved,
+  maybeTriggerFogAmbush,
+  movePlayer,
+} from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
 import { renderCombatView } from './ui/combatView.js';
 import {
+  renderCorruptionWatchPanel,
   renderInventoryPanel,
   renderPortraitDock,
   renderStatsPanel,
-  renderTimelinePanel,
 } from './ui/hudView.js';
 import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
@@ -109,6 +120,7 @@ const app = {
   tavernIntroStep: 0,
   tavernNotice: '',
   meta: createMetaState(),
+  world: null,
   slots: initialSlots,
   activeSlotIndex: null,
   audio: loadAudio(),
@@ -144,8 +156,6 @@ const dom = {
   portraitEmote: document.getElementById('portrait-emote'),
   tooltip: document.getElementById('tooltip'),
   modalOverlay: document.getElementById('modal-overlay'),
-  btnCampfire: document.getElementById('btn-campfire'),
-  btnRetreat: document.getElementById('btn-retreat'),
   btnCrt: document.getElementById('btn-crt'),
   btnMute: document.getElementById('btn-mute'),
   btnAudio: document.getElementById('btn-audio'),
@@ -156,8 +166,6 @@ const dom = {
   sliderSfx: document.getElementById('slider-sfx'),
   valMusic: document.getElementById('val-music'),
   valSfx: document.getElementById('val-sfx'),
-  iconCampfire: document.getElementById('icon-campfire'),
-  iconBanner: document.getElementById('icon-banner'),
 };
 
 function showTooltip(e, itemId) {
@@ -204,17 +212,79 @@ function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   });
 }
 
+function triggerPermadeath() {
+  if (app.activeSlotIndex !== null) {
+    app.slots = deleteSlot(app.slots, app.activeSlotIndex);
+    persistSlots(app.slots);
+  }
+  const fallenName = app.heroName;
+  app.activeSlotIndex = null;
+  app.world = null;
+  app.run = null;
+  app.meta = createMetaState();
+  soundEngine.playSfx('defeat');
+
+  showModal(
+    'DEVORADO POR LA NIEBLA',
+    `Tu Reloj de Mano llegó a 0 pasos. La corrupción consumió a <strong>${fallenName}</strong> para siempre${app.slots ? ' y su registro en el libro se desvaneció en cenizas.' : '.'}`,
+    'VOLVER AL MENÚ',
+    returnToTitle
+  );
+}
+
+function openWorldEventModal(eventId) {
+  const event = WORLD_EVENTS[eventId];
+  if (!event) return;
+  const run = app.run;
+  app.modalOpen = true;
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide">
+      <div class="modal-title">${event.title}</div>
+      <div class="modal-body">${event.description}</div>
+      <div class="event-choices">
+        ${event.choices
+          .map(
+            (c, idx) =>
+              `<button class="retro-btn ${idx === 0 ? 'primary' : ''}" data-event-choice="${idx}" type="button">${c.label}</button>`
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelectorAll('[data-event-choice]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const choiceIdx = Number(btn.dataset.eventChoice);
+      const outcome = resolveEventChoice(eventId, choiceIdx, run, app.meta);
+      markEventResolved(run.world, run.world.playerPos.x, run.world.playerPos.y);
+      run.message = outcome;
+      run.emote = 'alert';
+      closeModal();
+
+      if (run.corruption.stepsLeft <= 0) {
+        triggerPermadeath();
+        return;
+      }
+      soundEngine.playSfx('chest_loot');
+      renderAll();
+    });
+  });
+}
+
 function commitSaveToSlot(slotIndex) {
   app.slots = saveToSlot(app.slots, slotIndex, {
     heroName: app.heroName,
     classId: app.selectedClassId,
     gender: app.selectedGender,
     meta: app.meta,
+    world: app.world,
   });
   persistSlots(app.slots);
   app.activeSlotIndex = slotIndex;
   app.tavernMode = 'hub';
-  app.tavernNotice = `✓ Partida guardada en Ranura ${slotIndex + 1}.`;
+  app.tavernNotice = `✓ Partida y mapa guardados en Ranura ${slotIndex + 1}.`;
   closeModal();
   soundEngine.playSfx('upgrade');
   renderAll();
@@ -236,6 +306,7 @@ function openSlotsModal(mode) {
             return;
           }
           app.meta = loaded.meta;
+          app.world = loaded.world || null;
           app.selectedClassId = loaded.classId;
           app.selectedGender = loaded.gender;
           app.heroName = loaded.heroName;
@@ -251,7 +322,6 @@ function openSlotsModal(mode) {
           return;
         }
 
-        // mode === 'save'
         if (app.slots[idx]) {
           soundEngine.playSfx('ui_click');
           renderConfirmSlotActionModal(
@@ -401,11 +471,10 @@ function openHelpModal() {
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
-        <div><strong>Guardado (3 slots):</strong> En la Taberna, habla con <strong>Varek, el Tabernero</strong> para guardar tu progreso en una de las 3 ranuras y cargarla luego desde el Menú Principal.</div>
-        <div><strong>Exploración:</strong> Usa <strong>WASD / Flechas</strong> o haz clic en casillas adyacentes para avanzar hacia las Ruinas del Norte.</div>
-        <div><strong>Ciclo Día/Noche:</strong> Cada paso avanza 1 hora y gasta 4 de Energía. De noche (20:00–06:00) la visión baja y los enemigos pegan más fuerte.</div>
-        <div><strong>Hoguera [R]:</strong> Avanza 4 horas, recupera +45 Energía y sana un 25% de Vida.</div>
-        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción y [4] Habilidad de clase.</div>
+        <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
+        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong>. A mayor corrupción suben tu Daño y las recompensas, pero baja tu Precisión, pierdes Vida al caminar y salen más enemigos. ¡Si llegas a 0 pasos es <strong>muerte permanente</strong>!</div>
+        <div><strong>Curación y Guardado:</strong> Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando físicamente en la <strong>Taberna</strong>. Habla con <strong>Varek</strong> para guardar en 3 ranuras.</div>
+        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
         <div><strong>Atajos:</strong> [M] Silenciar audio · [C] Alternar filtro CRT · [Esc] Cerrar ventanas.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
@@ -429,6 +498,7 @@ function handleTitleActivate(itemId) {
   } else if (itemId === 'new_game') {
     soundEngine.playSfx('ui_click');
     app.meta = createMetaState();
+    app.world = null;
     app.activeSlotIndex = null;
     app.selectedClassId = 'berserker';
     app.selectedGender = 'female';
@@ -449,10 +519,11 @@ function handleTitleActivate(itemId) {
 }
 
 function syncAudioTrack() {
+  const tier = app.run ? getCorruptionTier(app.run.corruption) : null;
   const track = resolveTrackForContext({
     screen: app.screen,
     mode: app.run?.mode,
-    isNight: app.run ? isRunNight(app.run) : false,
+    corruptionTier: tier?.id,
     isBoss: Boolean(app.run?.combat?.enemy?.isBoss),
   });
   soundEngine.setTrack(track);
@@ -488,7 +559,9 @@ function handleToggleAudioPanel() {
   renderAudioControls();
 }
 
-function returnToTavern(notice = 'Regresaste a El Último Rescoldo. Habla con Varek si deseas guardar tu progreso.') {
+function returnToTavern(
+  notice = 'Regresaste a El Último Rescoldo. Habla con Varek si deseas guardar tu progreso y mapa.'
+) {
   app.tavernMode = 'hub';
   app.tavernIntroStep = null;
   app.tavernNotice = notice;
@@ -516,7 +589,15 @@ function startRun(
   app.selectedClassId = classId;
   app.selectedGender = gender;
   app.meta.runs += 1;
-  app.run = createRunState(app.meta, classId, Date.now(), { gender, heroName });
+
+  app.run = createRunState(app.meta, classId, Date.now(), {
+    gender,
+    heroName,
+    existingWorld: app.world,
+    encounterSeed: Date.now() ^ (app.meta.runs * 2654435761),
+  });
+  app.world = app.run.world;
+
   app.screen = 'game';
   app.audioPanelOpen = false;
   closeModal();
@@ -524,33 +605,12 @@ function startRun(
   renderAll();
 }
 
-function applyTimeAndEnergyStep(hours, energyCost) {
-  const run = app.run;
-  const adv = advanceTime(run.time, hours);
-  const spent = spendEnergy(adv.time, energyCost);
-  run.time = spent.time;
-  run.player.energy = run.time.energy;
-  syncPlayerDerivedStats(run.player, spent.exhausted);
-
-  if (adv.expired) {
-    run.mode = 'defeat';
-    showModal(
-      'EL ALBA SE EXTINGUIÓ',
-      'Pasaron 10 días y la oscuridad consumió el valle. Regresas a la taberna con el Conocimiento reunido.',
-      'VOLVER A LA TABERNA',
-      () => returnToTavern('Regresaste agotado tras el décimo día. Habla con Varek para guardar.')
-    );
-    return false;
-  }
-  return true;
-}
-
 function handleStepTo(tx, ty) {
   const run = app.run;
-  if (!run || run.mode !== 'explore') return;
+  if (!run || run.mode !== 'explore' || app.modalOpen) return;
 
-  const night = isRunNight(run);
-  const res = movePlayer(run.world, tx, ty, night);
+  const currentTier = getCorruptionTier(run.corruption);
+  const res = movePlayer(run.world, tx, ty, currentTier.visionRadius);
   if (!res.moved) {
     if (res.reason === 'blocked') {
       soundEngine.playSfx('blocked');
@@ -560,62 +620,78 @@ function handleStepTo(tx, ty) {
     return;
   }
 
-  soundEngine.playSfx('step');
-  if (!applyTimeAndEnergyStep(1, 4)) return;
+  if (res.enteredTavern) {
+    soundEngine.playSfx('campfire');
+    returnToTavern(
+      'Entraste a El Último Rescoldo: tus heridas sanaron y la niebla corrupta abandonó tu reloj.'
+    );
+    return;
+  }
 
-  if (res.chestLoot) {
+  soundEngine.playSfx('step');
+  const adv = advanceCorruption(run.corruption, 1);
+  run.corruption = adv.state;
+
+  if (adv.permadeath) {
+    renderAll();
+    triggerPermadeath();
+    return;
+  }
+
+  if (adv.hpDrain > 0) {
+    run.player.hp = Math.max(1, run.player.hp - adv.hpDrain);
+  }
+
+  if (res.campfireAvailable) {
+    const rest = restAtWorldCampfire(run.corruption, run.player);
+    run.corruption = rest.corruption;
+    run.player.hp = Math.min(run.player.maxHp, run.player.hp + rest.hpHealed);
+    markCampfireUsed(run.world, tx, ty);
+    soundEngine.playSfx('campfire');
+    run.emote = 'happy';
+    run.message = `Hoguera encendida: recuperas +${rest.hpHealed} HP y +${rest.stepsRestored} pasos en tu reloj.`;
+  } else if (res.tile === 'campfire') {
+    run.emote = 'normal';
+    run.message = 'Cenizas frías: esta hoguera ya fue usada en esta salida.';
+  } else if (res.chestLoot) {
     soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
     const added = addItem(run.player, res.chestLoot.itemId);
     const item = ITEMS[res.chestLoot.itemId];
     run.emote = 'happy';
-    run.message = `¡Santuario! +${res.chestLoot.gold} oro y ${item.name}${added.added ? '' : ' (inventario lleno)'}.`;
-  } else if (res.enteredCampfire) {
-    soundEngine.playSfx('campfire');
-    run.emote = 'happy';
-    run.message = 'Llegas a una hoguera encendida. Puedes descansar con [R] o el botón HOGUERA.';
+    run.message = `¡Cofre! +${res.chestLoot.gold} oro y ${item.name}${added.added ? '' : ' (inventario lleno)'}.`;
   } else {
-    const exhaustedWord = getClassVariant(run.classId, run.gender).exhaustedLabel;
-    run.emote = isNight(run.time.hour) ? 'alert' : 'normal';
-    run.message = run.time.energy === 0
-      ? `¡${exhaustedWord}! (-2 ATQ). Descansa en una hoguera o bebe un tónico.`
-      : isNight(run.time.hour)
-        ? 'Cae la noche: la visión se reduce y los enemigos atacan más fuerte.'
-        : 'Avanzas por el valle hacia las Ruinas del Norte.';
+    run.emote = adv.tier.id !== 'lucid' ? 'alert' : 'normal';
+    run.message =
+      adv.tier.id === 'abyss'
+        ? `¡Niebla del Abismo! (-1 HP, Prec. ${adv.tier.accuracy}%). Regresa a la Taberna o busca una hoguera.`
+        : adv.tier.id === 'corrupted'
+          ? `Niebla corrupta (${adv.percent}%): más recompensa, pero tu precisión cae a ${adv.tier.accuracy}%.`
+          : 'Exploras el valle. Regresa a la Taberna para purificar el Reloj y guardar.';
   }
 
   if (res.encounterEnemyId) {
     run.mode = 'combat';
     run.emote = 'alert';
-    run.combat = createCombat(run.player, res.encounterEnemyId, isRunNight(run));
-  }
-
-  renderAll();
-}
-
-function handleCampfireRest() {
-  const run = app.run;
-  if (!run || run.mode !== 'explore') return;
-  const rest = restAtCampfire(run.time, run.player);
-  run.time = rest.time;
-  run.player.energy = rest.time.energy;
-  run.player.hp = Math.min(run.player.maxHp, run.player.hp + rest.hpHealed);
-  syncPlayerDerivedStats(run.player, false);
-
-  if (rest.expired) {
-    run.mode = 'defeat';
-    showModal(
-      'SE ACABÓ EL TIEMPO',
-      'Han pasado los 10 días de plazo.',
-      'VOLVER A LA TABERNA',
-      () => returnToTavern('Se acabó el tiempo de la expedición.')
-    );
+    run.combat = createCombat(run.player, res.encounterEnemyId, run.corruption);
+    renderAll();
     return;
   }
 
-  run.emote = 'happy';
-  run.message = `Descansas junto a la hoguera (+${rest.hpHealed} HP, +${rest.energyRestored} Energía, +4h).`;
-  soundEngine.playSfx('campfire');
+  if (res.eventId) {
+    renderAll();
+    openWorldEventModal(res.eventId);
+    return;
+  }
+
+  const ambushEnemy = maybeTriggerFogAmbush(run.world, adv.tier);
+  if (ambushEnemy) {
+    run.mode = 'combat';
+    run.emote = 'alert';
+    run.combat = createCombat(run.player, ambushEnemy, run.corruption);
+    run.combat.log.unshift('¡La niebla corrupta materializa un enemigo frente a ti!');
+  }
+
   renderAll();
 }
 
@@ -626,6 +702,14 @@ function handleCombatVictory() {
   app.meta.knowledge += rewards.knowledge;
   if (rewards.isBoss) {
     app.meta.victories += 1;
+  }
+
+  const adv = advanceCorruption(run.corruption, COMBAT_CORRUPTION_COST);
+  run.corruption = adv.state;
+  if (adv.permadeath) {
+    renderAll();
+    triggerPermadeath();
+    return;
   }
 
   let dropHtml = '';
@@ -647,6 +731,7 @@ function handleCombatVictory() {
   const title = rewards.isBoss ? '¡RUINAS PURIFICADAS!' : 'VICTORIA';
   const body = `
     <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}</p>
+    <p style="color:var(--text-muted);font-size:17px;">La batalla consumió ${COMBAT_CORRUPTION_COST} pasos de tu Reloj Corrupto.</p>
     ${dropHtml}
     ${rewards.isBoss ? '<p style="color:var(--accent-gold);">Has vencido al Guardián de las Ruinas. Habla con Varek en la taberna para guardar tu hazaña.</p>' : ''}
   `;
@@ -657,11 +742,11 @@ function handleCombatVictory() {
     rewards.isBoss ? 'VOLVER A LA TABERNA' : 'CONTINUAR',
     () => {
       if (rewards.isBoss) {
-        returnToTavern('¡Victoria en las Ruinas! Habla con Varek para guardar tu progreso.');
+        returnToTavern('¡Victoria en las Ruinas! Habla con Varek para guardar tu progreso y mapa.');
       } else {
         run.combat = null;
         run.mode = 'explore';
-        run.message = 'Camino despejado. Sigue avanzando hacia las Ruinas.';
+        run.message = 'Camino despejado. Vigila tu Reloj Corrupto y recuerda dónde está la Taberna.';
         renderAll();
       }
     }
@@ -681,9 +766,9 @@ function handleCombatAction(actionType) {
       return;
     }
     const itemId = run.player.potions[slotIdx];
-    useCombatPotion(run.combat, run.player, itemId);
+    const res = useCombatPotion(run.combat, run.player, itemId, run.corruption);
+    if (res.corruption) run.corruption = res.corruption;
     run.player.potions[slotIdx] = null;
-    run.time.energy = run.player.energy;
     run.emote = 'happy';
     soundEngine.playSfx('potion');
     renderAll();
@@ -692,10 +777,11 @@ function handleCombatAction(actionType) {
 
   const prevHp = run.player.hp;
   performPlayerAction(run.combat, run.player, actionType);
-  run.time.energy = run.player.energy;
-  syncPlayerDerivedStats(run.player, run.time.energy === 0);
+  syncPlayerDerivedStats(run.player);
 
-  if (run.combat.lastResult?.playerDidCrit) {
+  if (run.combat.lastResult?.playerMissed) {
+    soundEngine.playSfx('blocked');
+  } else if (run.combat.lastResult?.playerDidCrit) {
     soundEngine.playSfx('crit');
   } else if (actionType === 'skill') {
     soundEngine.playSfx('skill');
@@ -722,7 +808,7 @@ function handleCombatAction(actionType) {
     setTimeout(() => soundEngine.playSfx('defeat'), 180);
     showModal(
       'DERROTA',
-      `Caíste ante ${run.combat.enemy.name}. Despiertas de nuevo en la taberna con el Conocimiento obtenido.`,
+      `Caíste ante ${run.combat.enemy.name}. Despiertas de nuevo en El Último Rescoldo con el Conocimiento reunido.`,
       'VOLVER A LA TABERNA',
       () => returnToTavern('Has caído en combate. Puedes mejorar o hablar con Varek para guardar.')
     );
@@ -916,16 +1002,16 @@ function renderAll() {
 
   const run = app.run;
   if (!run) return;
-  const night = isRunNight(run);
+  const tier = getCorruptionTier(run.corruption);
 
   dom.zoneCoords.textContent = `${run.world.playerPos.x},${run.world.playerPos.y}`;
   dom.stageBanner.textContent = run.message;
 
   renderMinimap(dom.minimapCanvas, run.world);
-  renderStatsPanel(dom.statsPanel, run.player, night);
+  renderStatsPanel(dom.statsPanel, run.player, tier);
   renderInventoryPanel(dom.inventoryPanel, run.player, {
     onClickBackpack: (idx) => {
-      const res = equipFromBackpack(run.player, idx, run.time.energy === 0);
+      const res = equipFromBackpack(run.player, idx);
       if (res.equipped) {
         soundEngine.playSfx('equip');
         run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
@@ -937,9 +1023,9 @@ function renderAll() {
       if (run.mode === 'combat' && run.combat?.status === 'active') {
         const itemId = run.player.potions[idx];
         if (!itemId) return;
-        useCombatPotion(run.combat, run.player, itemId);
+        const res = useCombatPotion(run.combat, run.player, itemId, run.corruption);
+        if (res.corruption) run.corruption = res.corruption;
         run.player.potions[idx] = null;
-        run.time.energy = run.player.energy;
         soundEngine.playSfx('potion');
         renderAll();
       } else if (run.mode === 'explore') {
@@ -955,7 +1041,7 @@ function renderAll() {
     onHideTooltip: hideTooltip,
   });
 
-  renderTimelinePanel(dom.timelinePanel, run.time);
+  renderCorruptionWatchPanel(dom.timelinePanel, run.corruption);
   renderPortraitDock(
     dom.portraitImg,
     dom.portraitEmote,
@@ -964,8 +1050,6 @@ function renderAll() {
     run.gender,
     run.emote
   );
-
-  dom.btnCampfire.disabled = run.mode !== 'explore';
 
   if (run.mode === 'combat') {
     dom.exploreViewport.classList.remove('active');
@@ -981,7 +1065,7 @@ function renderAll() {
   } else {
     dom.combatViewport.classList.remove('active');
     dom.exploreViewport.classList.add('active');
-    renderWorldCanvas(dom.worldCanvas, run.world, night, app.hoverTile, app.tick);
+    renderWorldCanvas(dom.worldCanvas, run.world, tier.id, app.hoverTile, app.tick);
   }
 }
 
@@ -989,13 +1073,15 @@ function renderAll() {
 dom.worldCanvas.addEventListener('mousemove', (e) => {
   if (!app.run || app.run.mode !== 'explore') return;
   app.hoverTile = screenToTile(dom.worldCanvas, e.clientX, e.clientY, app.run.world);
-  renderWorldCanvas(dom.worldCanvas, app.run.world, isRunNight(app.run), app.hoverTile, app.tick);
+  const tier = getCorruptionTier(app.run.corruption);
+  renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
 });
 
 dom.worldCanvas.addEventListener('mouseleave', () => {
   app.hoverTile = null;
   if (app.run && app.run.mode === 'explore') {
-    renderWorldCanvas(dom.worldCanvas, app.run.world, isRunNight(app.run), null, app.tick);
+    const tier = getCorruptionTier(app.run.corruption);
+    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, null, app.tick);
   }
 });
 
@@ -1005,12 +1091,6 @@ dom.worldCanvas.addEventListener('click', (e) => {
   handleStepTo(tile.x, tile.y);
 });
 
-dom.btnCampfire.addEventListener('click', handleCampfireRest);
-dom.btnRetreat.addEventListener('click', () => {
-  if (!app.run) return;
-  soundEngine.playSfx('ui_click');
-  returnToTavern();
-});
 dom.btnCrt.addEventListener('click', () => {
   app.crtEnabled = !app.crtEnabled;
   soundEngine.playSfx('ui_click');
@@ -1065,7 +1145,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (key === 'escape') {
-    if (app.modalOpen) {
+    if (app.modalOpen && (!app.run || app.run.mode !== 'combat')) {
       closeModal();
       renderAll();
       return;
@@ -1120,7 +1200,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  if (!app.run || app.screen !== 'game') return;
+  if (!app.run || app.screen !== 'game' || app.modalOpen) return;
 
   if (app.run.mode === 'explore') {
     const { x, y } = app.run.world.playerPos;
@@ -1128,7 +1208,6 @@ window.addEventListener('keydown', (e) => {
     else if (key === 's' || key === 'arrowdown') handleStepTo(x, y + 1);
     else if (key === 'a' || key === 'arrowleft') handleStepTo(x - 1, y);
     else if (key === 'd' || key === 'arrowright') handleStepTo(x + 1, y);
-    else if (key === 'r') handleCampfireRest();
   } else if (app.run.mode === 'combat') {
     if (key === '1') handleCombatAction('quick');
     else if (key === '2') handleCombatAction('strong');
@@ -1137,14 +1216,11 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Inicializar iconos del rail y animar hoguera suavemente
-dom.iconCampfire.innerHTML = iconImgHtml('campfire', 'pixel-icon-lg', 'Hoguera');
-dom.iconBanner.innerHTML = iconImgHtml('banner', 'pixel-icon-lg', 'Taberna');
-
 setInterval(() => {
   app.tick = (app.tick + 1) % 2;
   if (app.screen === 'game' && app.run && app.run.mode === 'explore') {
-    renderWorldCanvas(dom.worldCanvas, app.run.world, isRunNight(app.run), app.hoverTile, app.tick);
+    const tier = getCorruptionTier(app.run.corruption);
+    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
   }
 }, 550);
 

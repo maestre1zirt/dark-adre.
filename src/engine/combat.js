@@ -1,5 +1,6 @@
 import { ENEMIES } from '../data/enemies.js';
 import { ITEMS, LOOT_TABLES } from '../data/items.js';
+import { getCorruptionTier, purifyCorruption } from './corruption.js';
 
 function applyDamage(target, rawDamage, ignoreArmor = false) {
   const effectiveArmor = ignoreArmor ? 0 : Math.max(0, target.armor || 0);
@@ -13,26 +14,35 @@ function applyDamage(target, rawDamage, ignoreArmor = false) {
   };
 }
 
-export function computeLootDropChance(luck = 0, night = false, isBoss = false) {
+export function computeLootDropChance(luck = 0, corruptionTier = null, isBoss = false) {
   if (isBoss) return 1;
-  const base = night ? 0.65 : 0.4;
+  const tierId = typeof corruptionTier === 'string' ? corruptionTier : corruptionTier?.id || 'lucid';
+  const base = tierId === 'abyss' ? 0.72 : tierId === 'corrupted' ? 0.56 : 0.4;
   return Math.min(0.95, base + Math.max(0, luck) * 0.004);
 }
 
-export function createCombat(player, enemyId, night = false) {
+export function createCombat(player, enemyId, corruptionState = null) {
   const template = ENEMIES[enemyId];
   if (!template) {
     throw new Error(`Enemigo desconocido: ${enemyId}`);
   }
 
-  let scaledAttack = night ? Math.round(template.attack * 1.3) : template.attack;
-  if (night && template.passiveType === 'night_ferocity') {
+  const tier = getCorruptionTier(corruptionState || { stepsLeft: 40, maxSteps: 40 });
+  const scaledHp = Math.round(template.hp * tier.enemyHpMult);
+  let scaledAttack = Math.round(template.attack * tier.enemyAttackMult);
+
+  if (tier.id !== 'lucid' && template.passiveType === 'corruption_ferocity') {
     scaledAttack += 2;
   }
 
   return {
     turn: 1,
-    night,
+    corruptionTier: tier.id,
+    corruptionLabel: tier.label,
+    accuracy: tier.accuracy,
+    playerDamageMult: tier.playerDamageMult,
+    bonusKnowledge: tier.bonusKnowledge,
+    goldMult: tier.goldMult,
     status: 'active',
     enemyAttackCount: 0,
     skillCooldown: 0,
@@ -41,8 +51,8 @@ export function createCombat(player, enemyId, night = false) {
       id: template.id,
       name: template.name,
       sprite: template.sprite,
-      hp: template.hp,
-      maxHp: template.hp,
+      hp: scaledHp,
+      maxHp: scaledHp,
       attack: scaledAttack,
       armor: template.armor,
       gold: template.gold,
@@ -58,8 +68,8 @@ export function createCombat(player, enemyId, night = false) {
       regenAmount: 0,
     },
     log: [
-      night
-        ? `¡Emboscada nocturna! Aparece ${template.name} (ataque aumentado a ${scaledAttack}).`
+      tier.id !== 'lucid'
+        ? `¡Niebla ${tier.label.toLowerCase()}! Aparece ${template.name} (HP ${scaledHp}, ATQ ${scaledAttack}).`
         : `¡Te enfrentas a ${template.name}!`,
     ],
     rewards: null,
@@ -70,15 +80,19 @@ export function createCombat(player, enemyId, night = false) {
 function buildVictoryRewards(combat, player, rng) {
   const [minGold, maxGold] = combat.enemy.gold;
   const baseGold = minGold + Math.floor(rng() * (maxGold - minGold + 1));
-  const gold = combat.night ? Math.round(baseGold * 1.35) : baseGold;
+  const gold = Math.round(baseGold * (combat.goldMult || 1));
 
   let dropItemId = null;
-  const dropChance = computeLootDropChance(player.luck || 0, combat.night, combat.enemy.isBoss);
+  const dropChance = computeLootDropChance(
+    player.luck || 0,
+    combat.corruptionTier,
+    combat.enemy.isBoss
+  );
   if (rng() < dropChance) {
     const pool = combat.enemy.isBoss
       ? LOOT_TABLES.boss
-      : combat.night
-        ? LOOT_TABLES.night
+      : combat.corruptionTier !== 'lucid'
+        ? LOOT_TABLES.corrupted
         : LOOT_TABLES.normal;
     dropItemId = pool[Math.floor(rng() * pool.length)];
   }
@@ -91,7 +105,7 @@ function buildVictoryRewards(combat, player, rng) {
 
   return {
     gold,
-    knowledge: combat.enemy.knowledge,
+    knowledge: combat.enemy.knowledge + (combat.bonusKnowledge || 0),
     itemId: dropItemId,
     amuletHeal,
     isBoss: combat.enemy.isBoss,
@@ -108,20 +122,16 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   let strongPenalty = false;
   let playerAttackDamage = 0;
   let extraLuck = 0;
+  let accuracyBonus = 0;
 
   if (actionType === 'quick') {
     playerAttackDamage = player.attack;
     extraLuck = 5;
+    accuracyBonus = 10;
   } else if (actionType === 'strong') {
-    if (player.energy >= 6) {
-      player.energy -= 6;
-      playerAttackDamage = Math.round(player.attack * 1.45);
-      strongPenalty = true;
-    } else {
-      playerAttackDamage = Math.round(player.attack * 1.2);
-      strongPenalty = true;
-      log.push('Sin energía suficiente: el golpe fuerte pierde potencia.');
-    }
+    playerAttackDamage = Math.round(player.attack * 1.45);
+    accuracyBonus = -10;
+    strongPenalty = true;
   } else if (actionType === 'skill') {
     if (combat.skillCooldown > 0) {
       log.push(`Habilidad en recarga (${combat.skillCooldown} turno(s) restantes).`);
@@ -138,6 +148,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
       combat.playerBuffs.dodgeNext = true;
       playerAttackDamage = Math.round(player.attack * 1.15);
       extraLuck = 35;
+      accuracyBonus = 10;
       log.push('¡Golpe Sombrío! Te deslizas entre las sombras (+35% Suerte).');
     } else {
       throw new Error(`Clase sin habilidad soportada: ${player.classId}`);
@@ -146,20 +157,30 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     throw new Error(`Acción desconocida: ${actionType}`);
   }
 
-  if (combat.playerBuffs.tauntTurns > 0) {
-    playerAttackDamage = Math.round(playerAttackDamage * 1.4);
-  }
+  const effectiveAccuracy = Math.max(25, Math.min(100, (combat.accuracy ?? 100) + accuracyBonus));
+  const hitSuccess = rng() < effectiveAccuracy / 100;
 
-  const critChance = Math.min(95, (player.luck || 0) + extraLuck) / 100;
   let playerDidCrit = false;
-  if (rng() < critChance) {
-    playerDidCrit = true;
-    playerAttackDamage = Math.round(playerAttackDamage * 1.6);
-  }
+  let playerDealt = 0;
 
-  const hit = applyDamage(enemy, playerAttackDamage, false);
-  const playerDealt = hit.mitigated;
-  log.push(`${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}.`);
+  if (!hitSuccess) {
+    log.push(`¡La niebla nubla tu vista (${effectiveAccuracy}% prec.)! Fallas el ataque.`);
+  } else {
+    playerAttackDamage = Math.round(playerAttackDamage * (combat.playerDamageMult || 1));
+    if (combat.playerBuffs.tauntTurns > 0) {
+      playerAttackDamage = Math.round(playerAttackDamage * 1.4);
+    }
+
+    const critChance = Math.min(95, (player.luck || 0) + extraLuck) / 100;
+    if (rng() < critChance) {
+      playerDidCrit = true;
+      playerAttackDamage = Math.round(playerAttackDamage * 1.6);
+    }
+
+    const hit = applyDamage(enemy, playerAttackDamage, false);
+    playerDealt = hit.mitigated;
+    log.push(`${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}.`);
+  }
 
   if (enemy.hp <= 0) {
     combat.status = 'victory';
@@ -167,7 +188,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     player.gold += combat.rewards.gold;
     log.push(`¡Victoria! Obtienes +${combat.rewards.gold} oro y +${combat.rewards.knowledge} Conocimiento.`);
     combat.log = log.slice(-10);
-    combat.lastResult = { playerDidCrit, playerDealt, enemyDealt: 0, enemyHpLost: 0 };
+    combat.lastResult = { playerDidCrit, playerMissed: !hitSuccess, playerDealt, enemyDealt: 0, enemyHpLost: 0 };
     return combat;
   }
 
@@ -235,6 +256,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   combat.log = log.slice(-10);
   combat.lastResult = {
     playerDidCrit,
+    playerMissed: !hitSuccess,
     playerDealt,
     enemyDealt: enemyHit.mitigated,
     enemyHpLost: enemyHit.hpLost,
@@ -242,12 +264,14 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   return combat;
 }
 
-export function useCombatPotion(combat, player, itemId) {
+export function useCombatPotion(combat, player, itemId, corruptionState = null) {
   if (combat.status !== 'active') return { used: false, reason: 'inactive' };
   const item = ITEMS[itemId];
   if (!item || item.type !== 'potion') return { used: false, reason: 'not_potion' };
 
   const log = [...combat.log];
+  let updatedCorruption = corruptionState;
+
   if (item.effect.regenAmount) {
     combat.playerBuffs.regenAmount = item.effect.regenAmount;
     combat.playerBuffs.regenTurns = item.effect.regenTurns;
@@ -256,13 +280,18 @@ export function useCombatPotion(combat, player, itemId) {
     const healed = Math.min(player.maxHp - player.hp, item.effect.instantHeal);
     player.hp += healed;
     log.push(`Bebes ${item.name}: recuperas +${healed} HP.`);
-  } else if (item.effect.restoreEnergy) {
-    const before = player.energy;
-    player.energy = Math.min(player.maxEnergy, player.energy + item.effect.restoreEnergy);
-    log.push(`Bebes ${item.name}: recuperas +${player.energy - before} de Energía.`);
+  } else if (item.effect.purifySteps && corruptionState) {
+    const purified = purifyCorruption(corruptionState, item.effect.purifySteps);
+    updatedCorruption = purified.state;
+    const tier = getCorruptionTier(updatedCorruption);
+    combat.corruptionTier = tier.id;
+    combat.corruptionLabel = tier.label;
+    combat.accuracy = tier.accuracy;
+    combat.playerDamageMult = tier.playerDamageMult;
+    log.push(`Usas ${item.name}: purificas la niebla (+${purified.stepsRestored} pasos).`);
   }
 
   combat.usedPotionThisTurn = true;
   combat.log = log.slice(-10);
-  return { used: true };
+  return { used: true, corruption: updatedCorruption };
 }

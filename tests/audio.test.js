@@ -54,11 +54,11 @@ test('resolveTrackForContext elige pista correcta por escena', () => {
     'tavern'
   );
   assert.equal(
-    resolveTrackForContext({ screen: 'game', mode: 'explore', isNight: false, isBoss: false }),
+    resolveTrackForContext({ screen: 'game', mode: 'explore', corruptionTier: 'lucid', isBoss: false }),
     'explore_day'
   );
   assert.equal(
-    resolveTrackForContext({ screen: 'game', mode: 'explore', isNight: true, isBoss: false }),
+    resolveTrackForContext({ screen: 'game', mode: 'explore', corruptionTier: 'abyss', isBoss: false }),
     'explore_night'
   );
   assert.equal(
