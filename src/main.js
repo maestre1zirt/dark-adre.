@@ -15,6 +15,7 @@ import {
   COMBAT_CORRUPTION_COST,
   advanceCorruption,
   getCorruptionTier,
+  purifyCorruption,
   restAtWorldCampfire,
   syncCorruptionMaxSteps,
 } from './engine/corruption.js';
@@ -1075,6 +1076,13 @@ function handleCombatVictory() {
     return;
   }
 
+  let purifiedSteps = 0;
+  if (rewards.purifyOnWin > 0) {
+    const pur = purifyCorruption(run.corruption, rewards.purifyOnWin);
+    run.corruption = pur.state;
+    purifiedSteps = pur.stepsRestored;
+  }
+
   let dropHtml = '';
   if (rewards.itemId) {
     const item = getItemData(rewards.itemId);
@@ -1093,7 +1101,7 @@ function handleCombatVictory() {
   run.emote = 'happy';
   const title = rewards.isBoss ? '¡RUINAS PURIFICADAS!' : 'VICTORIA';
   const body = `
-    <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}</p>
+    <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}${rewards.amuletPenalty ? ` · -${rewards.amuletPenalty} HP (Corazón maldito)` : ''}${purifiedSteps ? ` · +${purifiedSteps} pasos (Collar)` : ''}</p>
     <p style="color:var(--text-muted);font-size:17px;">La batalla consumió ${COMBAT_CORRUPTION_COST} pasos de tu Reloj Corrupto.</p>
     ${dropHtml}
     ${rewards.isBoss ? '<p style="color:var(--accent-gold);">Has vencido al Guardián de las Ruinas. Habla con Varek en la taberna para guardar tu hazaña.</p>' : ''}

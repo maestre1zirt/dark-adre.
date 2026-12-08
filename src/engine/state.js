@@ -153,6 +153,7 @@ export function computePlayerStats(classId, allocatedStats = {}, equipment = {})
     if (item.stats.adaptation) stats.adaptation += item.stats.adaptation;
   }
 
+  stats.maxHp = Math.max(10, stats.maxHp);
   stats.armor = Math.max(0, stats.armor);
   return stats;
 }

@@ -162,3 +162,62 @@ test('rasgos de armas funcionan en combate (perforar, precisión, robo de vida y
   assert.equal(c5.status, 'victory');
   assert.equal(abyssHero.hp, 1);
 });
+
+test('pasivas de armaduras, amuletos y anillos en combate', () => {
+  // 1) Placa del Vigía (Espinas 2 daño) + Relicario de ceniza (-40% primer golpe)
+  const tank = makeHero({
+    hp: 50,
+    maxHp: 50,
+    attack: 5,
+    armor: 0,
+    luck: 0,
+    equipment: { armor: 'warden_plate', amulet: 'ash_reliquary' },
+  });
+  const c1 = createCombat(tank, 'ruins_guardian', createCorruptionState());
+  const badges = getCombatStatusBadges(c1);
+  assert.ok(badges.player.some((b) => b.label === 'ESPINAS 2'));
+  assert.ok(badges.player.some((b) => b.label === '1.ER GOLPE -40%'));
+
+  // Guardián pega 11 -> reducido 40% = 7 -> Espinas devuelven 2 (60 - (5-2=3) - 2 = 55 HP)
+  performPlayerAction(c1, tank, 'quick', () => 0.5);
+  assert.equal(tank.hp, 43); // 50 - 7 = 43
+  assert.equal(c1.enemy.hp, 55);
+
+  // 2) Anillo vampírico (+4 HP al conectar crítico) + Sortija del saqueador (+35% Oro)
+  const critHero = makeHero({
+    hp: 30,
+    maxHp: 52,
+    attack: 30,
+    luck: 100,
+    equipment: { ring: 'vampiric_ring' },
+  });
+  const c2 = createCombat(critHero, 'snake', createCorruptionState());
+  performPlayerAction(c2, critHero, 'quick', () => 0.0); // hit + crit -> mata Serpiente y cura +4 HP
+  assert.equal(c2.status, 'victory');
+  assert.equal(critHero.hp, 34);
+
+  const looter = makeHero({
+    hp: 40,
+    maxHp: 52,
+    attack: 30,
+    luck: 0,
+    equipment: { ring: 'looter_ring' },
+  });
+  const cGold = createCombat(looter, 'bandit', createCorruptionState()); // oro base [6..10] -> rng 0.0 = 6 * 1.35 = 8
+  performPlayerAction(cGold, looter, 'quick', () => 0.0);
+  assert.equal(cGold.status, 'victory');
+  assert.equal(cGold.rewards.gold, 8);
+
+  // 3) Collar de incienso (purifyOnWin = 2) y Corazón maldito (-3 HP al ganar, mín. 1 HP)
+  const collarHero = makeHero({ attack: 30, luck: 0, equipment: { amulet: 'incense_collar' } });
+  const cCollar = createCombat(collarHero, 'snake', createCorruptionState());
+  performPlayerAction(cCollar, collarHero, 'quick', () => 0.5);
+  assert.equal(cCollar.rewards.purifyOnWin, 2);
+
+  const cursedHero = makeHero({ hp: 2, maxHp: 52, attack: 30, luck: 0, equipment: { amulet: 'cursed_heart' } });
+  const cCursed = createCombat(cursedHero, 'snake', createCorruptionState());
+  performPlayerAction(cCursed, cursedHero, 'quick', () => 0.5);
+  assert.equal(cCursed.status, 'victory');
+  assert.equal(cCursed.rewards.amuletPenalty, 1);
+  assert.equal(cursedHero.hp, 1);
+});

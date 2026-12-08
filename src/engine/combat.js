@@ -47,6 +47,11 @@ export function getCombatStatusBadges(combat) {
       tone: combat.weaponCursed ? 'danger' : 'buff',
     });
   }
+  if (Array.isArray(combat.gearBadges)) {
+    for (const badge of combat.gearBadges) {
+      playerBadges.push(badge);
+    }
+  }
 
   const enemy = combat.enemy;
   if (enemy) {
@@ -66,6 +71,41 @@ export function getCombatStatusBadges(combat) {
   }
 
   return { player: playerBadges, enemy: enemyBadges };
+}
+
+function getEquippedGearTraits(player) {
+  const result = {
+    thornsDamage: 0,
+    firstHitReduction: 0,
+    healOnCrit: 0,
+    goldBonusMult: 0,
+    purifyOnWin: 0,
+    selfDamageOnWin: 0,
+    badges: [],
+  };
+
+  for (const slot of ['armor', 'amulet', 'ring']) {
+    const item = getItemData(player.equipment?.[slot]);
+    const trait = item?.gearTrait;
+    if (!trait) continue;
+
+    if (trait.thornsDamage) result.thornsDamage += trait.thornsDamage;
+    if (trait.firstHitReduction) {
+      result.firstHitReduction = Math.max(result.firstHitReduction, trait.firstHitReduction);
+    }
+    if (trait.healOnCrit) result.healOnCrit += trait.healOnCrit;
+    if (trait.goldBonusMult) result.goldBonusMult += trait.goldBonusMult;
+    if (trait.purifyOnWin) result.purifyOnWin += trait.purifyOnWin;
+    if (trait.selfDamageOnWin) result.selfDamageOnWin += trait.selfDamageOnWin;
+    if (trait.badge) {
+      result.badges.push({
+        label: trait.badge,
+        tone: trait.cursed ? 'danger' : 'buff',
+      });
+    }
+  }
+
+  return result;
 }
 
 export function createCombat(player, enemyId, corruptionState = null) {
@@ -89,6 +129,7 @@ export function createCombat(player, enemyId, corruptionState = null) {
   const weaponTrait = weapon?.weaponTrait || {};
   const weaponBadge =
     weaponTrait.badge || (weapon?.upgradeLevel > 0 ? `FORJA +${weapon.upgradeLevel}` : null);
+  const gearTraits = getEquippedGearTraits(player);
 
   return {
     turn: 1,
@@ -101,6 +142,7 @@ export function createCombat(player, enemyId, corruptionState = null) {
     weaponAccuracyBonus: weaponTrait.accuracyBonus || 0,
     weaponBadge,
     weaponCursed: Boolean(weaponTrait.cursed),
+    gearBadges: gearTraits.badges,
     playerDamageMult: tier.playerDamageMult,
     bonusKnowledge: tier.bonusKnowledge,
     goldMult: tier.goldMult,
@@ -138,10 +180,10 @@ export function createCombat(player, enemyId, corruptionState = null) {
   };
 }
 
-function buildVictoryRewards(combat, player, rng) {
+function buildVictoryRewards(combat, player, rng, gearTraits = getEquippedGearTraits(player)) {
   const [minGold, maxGold] = combat.enemy.gold;
   const baseGold = minGold + Math.floor(rng() * (maxGold - minGold + 1));
-  const gold = Math.round(baseGold * (combat.goldMult || 1));
+  const gold = Math.round(baseGold * (combat.goldMult || 1) * (1 + gearTraits.goldBonusMult));
 
   let dropItemId = null;
   const dropChance = computeLootDropChance(
@@ -166,13 +208,38 @@ function buildVictoryRewards(combat, player, rng) {
     player.hp += amuletHeal;
   }
 
+  let amuletPenalty = 0;
+  if (gearTraits.selfDamageOnWin > 0 && player.hp > 1) {
+    amuletPenalty = Math.min(player.hp - 1, gearTraits.selfDamageOnWin);
+    player.hp -= amuletPenalty;
+  }
+
   return {
     gold,
     knowledge: combat.enemy.knowledge + (combat.bonusKnowledge || 0),
     itemId: dropItemId,
     amuletHeal,
+    amuletPenalty,
+    purifyOnWin: gearTraits.purifyOnWin || 0,
     isBoss: combat.enemy.isBoss,
   };
+}
+
+function finalizeCombatVictory(combat, player, rng, gearTraits, popups, log) {
+  combat.status = 'victory';
+  combat.rewards = buildVictoryRewards(combat, player, rng, gearTraits);
+  player.gold += combat.rewards.gold;
+  if (combat.rewards.amuletHeal > 0) {
+    popups.push({ target: 'player', kind: 'heal', text: `+${combat.rewards.amuletHeal} HP` });
+  }
+  if (combat.rewards.amuletPenalty > 0) {
+    popups.push({ target: 'player', kind: 'damage', text: `-${combat.rewards.amuletPenalty} HP` });
+    log.push(`Corazón maldito reclama -${combat.rewards.amuletPenalty} HP al vencer.`);
+  }
+  if (combat.rewards.purifyOnWin > 0) {
+    popups.push({ target: 'player', kind: 'purify', text: `+${combat.rewards.purifyOnWin} PASOS` });
+  }
+  log.push(`¡Victoria! Obtienes +${combat.rewards.gold} oro y +${combat.rewards.knowledge} Conocimiento.`);
 }
 
 export function performPlayerAction(combat, player, actionType, rng = Math.random) {
@@ -223,6 +290,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
 
   const weapon = getItemData(player.equipment?.weapon);
   const weaponTrait = weapon?.weaponTrait || {};
+  const gearTraits = getEquippedGearTraits(player);
   const effectiveAccuracy = Math.max(
     25,
     Math.min(100, (combat.accuracy ?? 100) + accuracyBonus + (weaponTrait.accuracyBonus || 0))
@@ -278,16 +346,17 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
       popups.push({ target: 'player', kind: 'heal', text: `+${drained} HP` });
       log.push(`${weapon.name} drena +${drained} HP.`);
     }
+
+    if (playerDidCrit && gearTraits.healOnCrit > 0 && player.hp > 0 && player.hp < player.maxHp) {
+      const critHeal = Math.min(player.maxHp - player.hp, gearTraits.healOnCrit);
+      player.hp += critHeal;
+      popups.push({ target: 'player', kind: 'heal', text: `+${critHeal} HP` });
+      log.push(`Anillo vampírico absorbe +${critHeal} HP con tu crítico.`);
+    }
   }
 
   if (enemy.hp <= 0) {
-    combat.status = 'victory';
-    combat.rewards = buildVictoryRewards(combat, player, rng);
-    player.gold += combat.rewards.gold;
-    if (combat.rewards.amuletHeal > 0) {
-      popups.push({ target: 'player', kind: 'heal', text: `+${combat.rewards.amuletHeal} HP` });
-    }
-    log.push(`¡Victoria! Obtienes +${combat.rewards.gold} oro y +${combat.rewards.knowledge} Conocimiento.`);
+    finalizeCombatVictory(combat, player, rng, gearTraits, popups, log);
     combat.eventSeq += 1;
     combat.lastPopups = popups;
     combat.lastEnemyAnim = enemyAnim;
@@ -327,10 +396,20 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     enemyRaw = Math.max(1, Math.round(enemyRaw * 0.4));
     combat.playerBuffs.dodgeNext = false;
   }
+  if (combat.enemyAttackCount === 1 && gearTraits.firstHitReduction > 0) {
+    enemyRaw = Math.max(1, Math.round(enemyRaw * (1 - gearTraits.firstHitReduction)));
+    log.push('Relicario de ceniza amortigua el primer golpe enemigo (-40%).');
+  }
 
   const enemyHit = applyDamage(player, enemyRaw, ignoreArmor);
   popups.push({ target: 'player', kind: 'damage', text: `-${enemyHit.mitigated}` });
   log.push(`${enemy.name} contraataca por ${enemyHit.mitigated} de daño.`);
+
+  if (gearTraits.thornsDamage > 0 && enemyHit.mitigated > 0 && enemy.hp > 0) {
+    const thornsHit = applyDamage(enemy, gearTraits.thornsDamage, true);
+    popups.push({ target: 'enemy', kind: 'damage', text: `-${thornsHit.mitigated}` });
+    log.push(`Espinas devuelven ${thornsHit.mitigated} de daño a ${enemy.name}.`);
+  }
 
   if (enemy.passiveType === 'steal_gold' && enemyHit.hpLost > 0 && player.gold > 0) {
     const stolen = Math.min(3, player.gold);
@@ -366,6 +445,8 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   if (player.hp <= 0) {
     combat.status = 'defeat';
     log.push('Has caído en combate. La niebla reclama tu destino para siempre...');
+  } else if (enemy.hp <= 0) {
+    finalizeCombatVictory(combat, player, rng, gearTraits, popups, log);
   } else {
     combat.turn += 1;
     combat.usedPotionThisTurn = false;

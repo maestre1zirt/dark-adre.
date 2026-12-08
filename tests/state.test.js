@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_ORDER, getClassVariant, getHeroPortrait } from '../src/data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from '../src/data/events.js';
-import { WEAPON_IDS, getItemData, getItemSellPrice } from '../src/data/items.js';
+import {
+  AMULET_IDS,
+  ARMOR_IDS,
+  RING_IDS,
+  WEAPON_IDS,
+  getItemData,
+  getItemSellPrice,
+} from '../src/data/items.js';
 import {
   BACKPACK_SIZE,
   addItem,
@@ -325,4 +332,27 @@ test('venta en Mochila y P1/P2 (arma, poción, anillo, amuleto) y compra segura 
   assert.equal(bFull.bought, false);
   assert.equal(bFull.reason, 'inventory_full');
   assert.equal(inv.gold, 100);
+});
+
+test('catálogo ampliado de 6 armaduras, 6 amuletos y 6 anillos con límites seguros', () => {
+  assert.equal(ARMOR_IDS.length, 6);
+  assert.equal(AMULET_IDS.length, 6);
+  assert.equal(RING_IDS.length, 6);
+
+  for (const id of [...ARMOR_IDS, ...AMULET_IDS, ...RING_IDS]) {
+    const item = getItemData(id);
+    assert.ok(item, `Equipo faltante: ${id}`);
+    assert.ok(getItemSellPrice(id) >= 8);
+  }
+
+  // Manto del Abismo (-4 HP máx.) y Argolla abisal (-1 ARM) aplican correctamente sin dejar valores inválidos
+  const rogueAbyss = computePlayerStats('rogue', {}, {
+    armor: 'abyss_mantle',
+    ring: 'abyss_band',
+  });
+  assert.equal(rogueAbyss.maxHp, 36); // 40 - 4
+  assert.equal(rogueAbyss.armor, 1); // 1 + 1 - 1 = 1
+  assert.equal(rogueAbyss.attack, 17); // 11 + 3 + 3
+  assert.equal(rogueAbyss.luck, 45); // 30 + 15
+  assert.equal(rogueAbyss.adaptation, 2);
 });
