@@ -174,9 +174,18 @@ export function renderTavern(
           <div class="tavern-title">DARK ADRE</div>
           <p class="tavern-subtitle">El fuego de El Último Rescoldo crepita antes de cruzar el valle maldito.</p>
           <div class="tavern-meta-row">
-            <span>CONOCIMIENTO: ${meta.knowledge}</span>
-            <span>VICTORIAS: ${meta.victories}</span>
-            <span>ORO: ${gold}</span>
+            <div class="tavern-meta-card">
+              <span class="tavern-meta-label">CONOC.</span>
+              <span class="tavern-meta-val">${meta.knowledge}</span>
+            </div>
+            <div class="tavern-meta-card">
+              <span class="tavern-meta-label">VICTORIAS</span>
+              <span class="tavern-meta-val">${meta.victories}</span>
+            </div>
+            <div class="tavern-meta-card">
+              <span class="tavern-meta-label">ORO</span>
+              <span class="tavern-meta-val gold">${iconImgHtml('gold')}<span>${gold}</span></span>
+            </div>
           </div>
           ${topControlsHtml}
           ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
