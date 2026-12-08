@@ -37,6 +37,24 @@ const NOTE = {
 
 // Secuencias estilo PC-98 FM (16 pasos por bucle)
 const TRACKS = {
+  title: {
+    stepMs: 360,
+    lead: [
+      NOTE.D4, 0, NOTE.A4, 0,
+      NOTE.Bb4, 0, NOTE.A4, 0,
+      NOTE.G4, 0, NOTE.F4, 0,
+      NOTE.E4, 0, NOTE.Cs4, 0,
+    ],
+    bass: [
+      NOTE.D2, 0, 0, 0,
+      NOTE.Bb2, 0, 0, 0,
+      NOTE.G2, 0, 0, 0,
+      NOTE.A2, 0, 0, 0,
+    ],
+    leadOpts: { carrierType: 'sine', modRatio: 2, modIndex: 1.8, gain: 0.28, decay: 0.65 },
+    bassOpts: { carrierType: 'triangle', modRatio: 1, modIndex: 1.3, gain: 0.4, decay: 0.85 },
+    percussion: null,
+  },
   tavern: {
     stepMs: 285,
     lead: [

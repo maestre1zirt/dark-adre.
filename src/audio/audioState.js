@@ -42,6 +42,7 @@ export function getEffectiveGain(volume, muted, maxGain = 1) {
 }
 
 export function resolveTrackForContext({ screen, mode, isNight, isBoss }) {
+  if (screen === 'title') return 'title';
   if (screen === 'tavern') return 'tavern';
   if (mode === 'combat' && isBoss) return 'boss';
   if (mode === 'combat') return 'combat';

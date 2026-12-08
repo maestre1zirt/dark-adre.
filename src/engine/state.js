@@ -1,6 +1,6 @@
 import { CLASSES } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
-import { createTimeState, isNight } from './time.js';
+import { createTimeState, formatHour, isNight } from './time.js';
 import { createWorld } from './world.js';
 
 export function createMetaState(saved = null) {
@@ -203,4 +203,54 @@ export function usePotionOutsideCombat(run, slotIndex) {
 
 export function isRunNight(run) {
   return isNight(run.time.hour);
+}
+
+export function serializeRunState(run) {
+  if (!run || (run.mode !== 'explore' && run.mode !== 'combat')) {
+    return null;
+  }
+  return JSON.parse(JSON.stringify(run));
+}
+
+export function restoreRunState(saved) {
+  if (!saved || typeof saved !== 'object') return null;
+  if (!CLASSES[saved.classId]) return null;
+  if (saved.mode !== 'explore' && saved.mode !== 'combat') return null;
+  if (
+    !saved.world ||
+    !Array.isArray(saved.world.tiles) ||
+    !Array.isArray(saved.world.fog) ||
+    !saved.world.playerPos ||
+    typeof saved.world.playerPos.x !== 'number' ||
+    typeof saved.world.playerPos.y !== 'number'
+  ) {
+    return null;
+  }
+  if (!saved.time || typeof saved.time.day !== 'number' || typeof saved.time.hour !== 'number') {
+    return null;
+  }
+  if (!saved.player || typeof saved.player.hp !== 'number' || saved.player.hp <= 0) {
+    return null;
+  }
+  if (saved.mode === 'combat' && (!saved.combat || saved.combat.status !== 'active')) {
+    return null;
+  }
+
+  const restored = JSON.parse(JSON.stringify(saved));
+  syncPlayerDerivedStats(restored.player, restored.time.energy === 0);
+  return restored;
+}
+
+export function getRunSummary(run) {
+  if (!run || !CLASSES[run.classId] || !run.time || !run.player) return null;
+  return {
+    classId: run.classId,
+    className: CLASSES[run.classId].name,
+    level: run.level || run.player.level || 1,
+    day: run.time.day,
+    maxDays: run.time.maxDays,
+    hourFormatted: formatHour(run.time.hour),
+    hp: run.player.hp,
+    maxHp: run.player.maxHp,
+  };
 }

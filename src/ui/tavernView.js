@@ -22,6 +22,7 @@ export function renderTavern(container, meta, selectedClassId, audioState, handl
             <span>VICTORIAS: ${meta.victories}</span>
           </div>
           <div class="tavern-audio-controls">
+            <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
             <button id="tavern-btn-mute" class="retro-btn" type="button">
               ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
             </button>
@@ -107,6 +108,10 @@ export function renderTavern(container, meta, selectedClassId, audioState, handl
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {
     handlers.onStartRun(selectedClassId);
+  });
+
+  container.querySelector('#tavern-btn-menu')?.addEventListener('click', () => {
+    handlers.onBackToTitle();
   });
 
   container.querySelector('#tavern-btn-mute')?.addEventListener('click', () => {

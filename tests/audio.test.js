@@ -42,6 +42,10 @@ test('toggleMute, volumen de música/SFX y ganancia efectiva', () => {
 
 test('resolveTrackForContext elige pista correcta por escena', () => {
   assert.equal(
+    resolveTrackForContext({ screen: 'title', mode: 'explore', isNight: false, isBoss: false }),
+    'title'
+  );
+  assert.equal(
     resolveTrackForContext({ screen: 'tavern', mode: 'explore', isNight: false, isBoss: false }),
     'tavern'
   );
