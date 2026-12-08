@@ -2,12 +2,13 @@ import { CLASS_ORDER, CLASSES } from '../data/classes.js';
 import { computePlayerStats, getUpgradeCost } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
-export function renderTavern(container, meta, selectedClassId, handlers) {
+export function renderTavern(container, meta, selectedClassId, audioState, handlers) {
   const cls = CLASSES[selectedClassId];
   const level = meta.classLevels[selectedClassId] || 1;
   const stats = computePlayerStats(selectedClassId, level, {}, false);
   const upgradeCost = getUpgradeCost(level);
   const canUpgrade = meta.knowledge >= upgradeCost;
+  const muted = Boolean(audioState?.muted);
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
@@ -19,6 +20,12 @@ export function renderTavern(container, meta, selectedClassId, handlers) {
           <div class="tavern-meta-row">
             <span>CONOCIMIENTO: ${meta.knowledge}</span>
             <span>VICTORIAS: ${meta.victories}</span>
+          </div>
+          <div class="tavern-audio-controls">
+            <button id="tavern-btn-mute" class="retro-btn" type="button">
+              ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
+            </button>
+            <button id="tavern-btn-audio" class="retro-btn" type="button">VOLUMEN</button>
           </div>
         </div>
 
@@ -100,5 +107,13 @@ export function renderTavern(container, meta, selectedClassId, handlers) {
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {
     handlers.onStartRun(selectedClassId);
+  });
+
+  container.querySelector('#tavern-btn-mute')?.addEventListener('click', () => {
+    handlers.onToggleMute();
+  });
+
+  container.querySelector('#tavern-btn-audio')?.addEventListener('click', () => {
+    handlers.onToggleAudioPanel();
   });
 }

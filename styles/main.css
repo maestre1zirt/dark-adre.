@@ -891,9 +891,72 @@ html, body {
 }
 
 .rail-btn-small {
-  flex: 0 0 22px;
+  flex: 0 0 21px;
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+}
+
+.rail-btn-row {
+  display: flex;
+  gap: 4px;
+  flex: 0 0 21px;
+}
+
+.rail-btn-row .rail-btn-small {
+  flex: 1;
+}
+
+.rail-btn.is-muted {
+  border-color: var(--accent-red);
+  color: #e47878;
+}
+
+.tavern-audio-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tavern-audio-controls .retro-btn {
+  padding: 5px 8px;
+  font-size: 8px;
+}
+
+.audio-popover {
+  position: absolute;
+  right: 14px;
+  bottom: 152px;
+  width: 268px;
+  z-index: 85;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.92);
+}
+
+.popover-close-btn {
+  padding: 2px 6px;
+  font-size: 8px;
+}
+
+.audio-popover-body {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-slider-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 38px;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-pixel);
   font-size: 8px;
+  color: var(--text-main);
+}
+
+.audio-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--border-bright);
+  cursor: pointer;
 }
 
 .rail-label {

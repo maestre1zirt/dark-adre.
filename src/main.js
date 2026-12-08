@@ -1,3 +1,11 @@
+import {
+  createAudioState,
+  resolveTrackForContext,
+  setMusicVolume,
+  setSfxVolume,
+  toggleMute,
+} from './audio/audioState.js';
+import { createSoundEngine } from './audio/soundEngine.js';
 import { CLASSES } from './data/classes.js';
 import { ITEMS } from './data/items.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
@@ -25,6 +33,7 @@ import { iconImgHtml } from './ui/sprites.js';
 import { renderTavern } from './ui/tavernView.js';
 
 const STORAGE_KEY = 'dark_adre_meta_v1';
+const AUDIO_STORAGE_KEY = 'dark_adre_audio_v1';
 
 function loadMeta() {
   try {
@@ -43,16 +52,37 @@ function saveMeta(meta) {
   }
 }
 
+function loadAudio() {
+  try {
+    const raw = localStorage.getItem(AUDIO_STORAGE_KEY);
+    return createAudioState(raw ? JSON.parse(raw) : null);
+  } catch {
+    return createAudioState(null);
+  }
+}
+
+function saveAudio(audio) {
+  try {
+    localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(audio));
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
 const app = {
   screen: 'tavern', // 'tavern' | 'game'
   selectedClassId: 'berserker',
   meta: loadMeta(),
+  audio: loadAudio(),
+  audioPanelOpen: false,
   run: null,
   combatSpeed: 1,
   crtEnabled: true,
   hoverTile: null,
   tick: 0,
 };
+
+const soundEngine = createSoundEngine(app.audio);
 
 const dom = {
   crtScreen: document.getElementById('crt-screen'),
@@ -75,6 +105,15 @@ const dom = {
   btnCampfire: document.getElementById('btn-campfire'),
   btnRetreat: document.getElementById('btn-retreat'),
   btnCrt: document.getElementById('btn-crt'),
+  btnMute: document.getElementById('btn-mute'),
+  btnAudio: document.getElementById('btn-audio'),
+  audioPopover: document.getElementById('audio-popover'),
+  popoverCloseBtn: document.getElementById('popover-close-btn'),
+  popoverMuteBtn: document.getElementById('popover-mute-btn'),
+  sliderMusic: document.getElementById('slider-music'),
+  sliderSfx: document.getElementById('slider-sfx'),
+  valMusic: document.getElementById('val-music'),
+  valSfx: document.getElementById('val-sfx'),
   iconCampfire: document.getElementById('icon-campfire'),
   iconBanner: document.getElementById('icon-banner'),
 };
@@ -111,9 +150,50 @@ function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   `;
   dom.modalOverlay.classList.remove('hidden');
   document.getElementById('modal-confirm-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
     dom.modalOverlay.classList.add('hidden');
     onConfirm();
   });
+}
+
+function syncAudioTrack() {
+  const track = resolveTrackForContext({
+    screen: app.screen,
+    mode: app.run?.mode,
+    isNight: app.run ? isRunNight(app.run) : false,
+    isBoss: Boolean(app.run?.combat?.enemy?.isBoss),
+  });
+  soundEngine.setTrack(track);
+}
+
+function renderAudioControls() {
+  dom.btnMute.textContent = app.audio.muted ? 'MUTE' : 'SON';
+  dom.btnMute.classList.toggle('is-muted', app.audio.muted);
+  dom.popoverMuteBtn.textContent = app.audio.muted ? 'ACTIVAR AUDIO [M]' : 'SILENCIAR TODO [M]';
+  dom.sliderMusic.value = String(app.audio.musicVolume);
+  dom.sliderSfx.value = String(app.audio.sfxVolume);
+  dom.valMusic.textContent = `${app.audio.musicVolume}%`;
+  dom.valSfx.textContent = `${app.audio.sfxVolume}%`;
+  dom.audioPopover.classList.toggle('hidden', !app.audioPanelOpen);
+}
+
+function handleToggleMute() {
+  toggleMute(app.audio);
+  saveAudio(app.audio);
+  soundEngine.applyVolumes(app.audio);
+  if (!app.audio.muted) {
+    soundEngine.unlock().then(() => {
+      syncAudioTrack();
+      soundEngine.playSfx('ui_click');
+    });
+  }
+  renderAll();
+}
+
+function handleToggleAudioPanel() {
+  app.audioPanelOpen = !app.audioPanelOpen;
+  soundEngine.playSfx('ui_click');
+  renderAudioControls();
 }
 
 function returnToTavern() {
@@ -130,7 +210,9 @@ function startRun(classId) {
   saveMeta(app.meta);
   app.run = createRunState(app.meta, classId);
   app.screen = 'game';
+  app.audioPanelOpen = false;
   dom.modalOverlay.classList.add('hidden');
+  soundEngine.playSfx('ui_click');
   renderAll();
 }
 
@@ -163,21 +245,25 @@ function handleStepTo(tx, ty) {
   const res = movePlayer(run.world, tx, ty, night);
   if (!res.moved) {
     if (res.reason === 'blocked') {
+      soundEngine.playSfx('blocked');
       run.message = 'Terreno intransitable: rodea los árboles y rocas.';
       renderAll();
     }
     return;
   }
 
+  soundEngine.playSfx('step');
   if (!applyTimeAndEnergyStep(1, 4)) return;
 
   if (res.chestLoot) {
+    soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
     const added = addItem(run.player, res.chestLoot.itemId);
     const item = ITEMS[res.chestLoot.itemId];
     run.emote = 'happy';
     run.message = `¡Santuario! +${res.chestLoot.gold} oro y ${item.name}${added.added ? '' : ' (inventario lleno)'}.`;
   } else if (res.enteredCampfire) {
+    soundEngine.playSfx('campfire');
     run.emote = 'happy';
     run.message = 'Llegas a una hoguera encendida. Puedes descansar con [R] o el botón HOGUERA.';
   } else {
@@ -221,6 +307,7 @@ function handleCampfireRest() {
 
   run.emote = 'happy';
   run.message = `Descansas junto a la hoguera (+${rest.hpHealed} HP, +${rest.energyRestored} Energía, +4h).`;
+  soundEngine.playSfx('campfire');
   renderAll();
 }
 
@@ -281,6 +368,7 @@ function handleCombatAction(actionType) {
   if (actionType === 'potion') {
     const slotIdx = run.player.potions.findIndex((id) => id !== null);
     if (slotIdx === -1) {
+      soundEngine.playSfx('blocked');
       run.combat.log.push('No te quedan pociones en los espacios rápidos.');
       renderAll();
       return;
@@ -290,6 +378,7 @@ function handleCombatAction(actionType) {
     run.player.potions[slotIdx] = null;
     run.time.energy = run.player.energy;
     run.emote = 'happy';
+    soundEngine.playSfx('potion');
     renderAll();
     return;
   }
@@ -299,8 +388,19 @@ function handleCombatAction(actionType) {
   run.time.energy = run.player.energy;
   syncPlayerDerivedStats(run.player, run.time.energy === 0);
 
+  if (run.combat.lastResult?.playerDidCrit) {
+    soundEngine.playSfx('crit');
+  } else if (actionType === 'skill') {
+    soundEngine.playSfx('skill');
+  } else if (actionType === 'strong') {
+    soundEngine.playSfx('attack_strong');
+  } else {
+    soundEngine.playSfx('attack_quick');
+  }
+
   if (run.player.hp < prevHp) {
     run.emote = 'hurt';
+    setTimeout(() => soundEngine.playSfx('player_hit'), 110);
   } else if (run.combat.lastResult?.playerDidCrit) {
     run.emote = 'happy';
   }
@@ -308,9 +408,11 @@ function handleCombatAction(actionType) {
   renderAll();
 
   if (run.combat.status === 'victory') {
+    setTimeout(() => soundEngine.playSfx('victory'), 180);
     handleCombatVictory();
   } else if (run.combat.status === 'defeat') {
     run.mode = 'defeat';
+    setTimeout(() => soundEngine.playSfx('defeat'), 180);
     showModal(
       'DERROTA',
       `Caíste ante ${run.combat.enemy.name}. Tu progreso de Conocimiento en la taberna permanece intacto.`,
@@ -322,21 +424,27 @@ function handleCombatAction(actionType) {
 
 function renderAll() {
   dom.crtScreen.classList.toggle('crt-enabled', app.crtEnabled);
+  renderAudioControls();
+  syncAudioTrack();
 
   if (app.screen === 'tavern') {
     dom.tavernScreen.classList.add('active');
     dom.gameScreen.classList.remove('active');
-    renderTavern(dom.tavernScreen, app.meta, app.selectedClassId, {
+    renderTavern(dom.tavernScreen, app.meta, app.selectedClassId, app.audio, {
       onSelectClass: (id) => {
         app.selectedClassId = id;
+        soundEngine.playSfx('class_select');
         renderAll();
       },
       onUpgradeClass: (id) => {
-        upgradeClass(app.meta, id);
+        const up = upgradeClass(app.meta, id);
+        soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
         saveMeta(app.meta);
         renderAll();
       },
       onStartRun: startRun,
+      onToggleMute: handleToggleMute,
+      onToggleAudioPanel: handleToggleAudioPanel,
     });
     return;
   }
@@ -357,6 +465,7 @@ function renderAll() {
     onClickBackpack: (idx) => {
       const res = equipFromBackpack(run.player, idx, run.time.energy === 0);
       if (res.equipped) {
+        soundEngine.playSfx('equip');
         run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
         run.emote = 'happy';
         renderAll();
@@ -369,9 +478,11 @@ function renderAll() {
         useCombatPotion(run.combat, run.player, itemId);
         run.player.potions[idx] = null;
         run.time.energy = run.player.energy;
+        soundEngine.playSfx('potion');
         renderAll();
       } else if (run.mode === 'explore') {
-        usePotionOutsideCombat(run, idx);
+        const res = usePotionOutsideCombat(run, idx);
+        if (res.used) soundEngine.playSfx('potion');
         renderAll();
       }
     },
@@ -391,6 +502,7 @@ function renderAll() {
     renderCombatView(dom.combatViewport, run, app.combatSpeed, {
       onSpeedChange: (spd) => {
         app.combatSpeed = spd;
+        soundEngine.playSfx('ui_click');
         renderAll();
       },
       onCombatAction: handleCombatAction,
@@ -425,18 +537,62 @@ dom.worldCanvas.addEventListener('click', (e) => {
 dom.btnCampfire.addEventListener('click', handleCampfireRest);
 dom.btnRetreat.addEventListener('click', () => {
   if (!app.run) return;
+  soundEngine.playSfx('ui_click');
   returnToTavern();
 });
 dom.btnCrt.addEventListener('click', () => {
   app.crtEnabled = !app.crtEnabled;
+  soundEngine.playSfx('ui_click');
   renderAll();
 });
+dom.btnMute.addEventListener('click', handleToggleMute);
+dom.btnAudio.addEventListener('click', handleToggleAudioPanel);
+dom.popoverCloseBtn.addEventListener('click', () => {
+  app.audioPanelOpen = false;
+  soundEngine.playSfx('ui_click');
+  renderAudioControls();
+});
+dom.popoverMuteBtn.addEventListener('click', handleToggleMute);
+dom.sliderMusic.addEventListener('input', (e) => {
+  setMusicVolume(app.audio, e.target.value);
+  saveAudio(app.audio);
+  soundEngine.applyVolumes(app.audio);
+  dom.valMusic.textContent = `${app.audio.musicVolume}%`;
+});
+dom.sliderSfx.addEventListener('input', (e) => {
+  setSfxVolume(app.audio, e.target.value);
+  saveAudio(app.audio);
+  soundEngine.applyVolumes(app.audio);
+  dom.valSfx.textContent = `${app.audio.sfxVolume}%`;
+});
+dom.sliderSfx.addEventListener('change', () => {
+  soundEngine.playSfx('ui_click');
+});
+
+function handleFirstAudioUnlock() {
+  soundEngine.unlock().then((ok) => {
+    if (ok) syncAudioTrack();
+  });
+}
+
+window.addEventListener('pointerdown', handleFirstAudioUnlock, { once: true });
+window.addEventListener('keydown', handleFirstAudioUnlock, { once: true });
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
   if (key === 'c') {
     app.crtEnabled = !app.crtEnabled;
+    soundEngine.playSfx('ui_click');
     renderAll();
+    return;
+  }
+  if (key === 'm') {
+    handleToggleMute();
+    return;
+  }
+  if (key === 'escape' && app.audioPanelOpen) {
+    app.audioPanelOpen = false;
+    renderAudioControls();
     return;
   }
 

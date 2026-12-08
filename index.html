@@ -64,13 +64,42 @@
                 <span id="icon-banner"></span>
                 <span class="rail-label">TABERNA</span>
               </button>
-              <button id="btn-crt" class="rail-btn rail-btn-small panel" title="Alternar filtro CRT [C]">
-                CRT
+              <div class="rail-btn-row">
+                <button id="btn-crt" class="rail-btn rail-btn-small panel" title="Alternar filtro CRT [C]">
+                  CRT
+                </button>
+                <button id="btn-mute" class="rail-btn rail-btn-small panel" title="Silenciar / Activar audio [M]">
+                  SON
+                </button>
+              </div>
+              <button id="btn-audio" class="rail-btn rail-btn-small panel" title="Ajustar volumen de música y efectos">
+                VOLUMEN
               </button>
             </div>
           </footer>
         </div>
       </section>
+
+      <!-- PANEL FLOTANTE DE AUDIO -->
+      <div id="audio-popover" class="audio-popover panel hidden" role="dialog" aria-label="Control de audio">
+        <div class="panel-header">
+          <span>AUDIO PC-98 (FM)</span>
+          <button id="popover-close-btn" class="retro-btn popover-close-btn" type="button">X</button>
+        </div>
+        <div class="audio-popover-body">
+          <div class="audio-slider-row">
+            <label for="slider-music">MÚSICA</label>
+            <input id="slider-music" type="range" min="0" max="100" value="45">
+            <span id="val-music">45%</span>
+          </div>
+          <div class="audio-slider-row">
+            <label for="slider-sfx">EFECTOS</label>
+            <input id="slider-sfx" type="range" min="0" max="100" value="75">
+            <span id="val-sfx">75%</span>
+          </div>
+          <button id="popover-mute-btn" class="retro-btn" type="button">SILENCIAR TODO [M]</button>
+        </div>
+      </div>
 
       <!-- OVERLAY DE TOOLTIP Y AYUDA -->
       <div id="tooltip" class="tooltip hidden" role="tooltip"></div>
