@@ -32,10 +32,18 @@ import {
 import {
   addItem,
   allocateStatPoint,
+  computePlayerStats,
+  createInitialInventory,
   createMetaState,
   createRunState,
+  discardBackpackItem,
+  discardQuickPotion,
   equipFromBackpack,
+  extractInventoryFromPlayer,
+  movePotionToQuickSlot,
+  moveQuickSlotToBackpack,
   syncPlayerDerivedStats,
+  unequipItem,
   upgradeClass,
   usePotionOutsideCombat,
 } from './engine/state.js';
@@ -55,6 +63,7 @@ import {
   renderStatsPanel,
 } from './ui/hudView.js';
 import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
+import { renderInventoryModal } from './ui/inventoryModalView.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { iconImgHtml } from './ui/sprites.js';
 import { renderTavern } from './ui/tavernView.js';
@@ -122,6 +131,7 @@ const app = {
   tavernIntroStep: 0,
   tavernNotice: '',
   meta: createMetaState(),
+  inventory: createInitialInventory(),
   world: null,
   slots: initialSlots,
   activeSlotIndex: null,
@@ -129,6 +139,9 @@ const app = {
   titleIndex: hasAnySavedSlot(initialSlots) ? 0 : 1,
   audioPanelOpen: false,
   modalOpen: false,
+  inventoryModalOpen: false,
+  inventorySelection: null,
+  inventoryStatusMsg: '',
   run: null,
   combatSpeed: 1,
   crtEnabled: true,
@@ -211,11 +224,13 @@ function spawnPortraitPopups(popups, combatSpeed) {
 
 function closeModal() {
   app.modalOpen = false;
+  app.inventoryModalOpen = false;
   dom.modalOverlay.classList.add('hidden');
 }
 
 function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   app.modalOpen = true;
+  app.inventoryModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card">
       <div class="modal-title">${title}</div>
@@ -231,8 +246,9 @@ function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   });
 }
 
-function triggerPermadeath() {
-  if (app.activeSlotIndex !== null) {
+function triggerPermadeath(cause = 'corruption', enemyName = '') {
+  const hadSavedSlot = app.activeSlotIndex !== null;
+  if (hadSavedSlot) {
     app.slots = deleteSlot(app.slots, app.activeSlotIndex);
     persistSlots(app.slots);
   }
@@ -241,14 +257,19 @@ function triggerPermadeath() {
   app.world = null;
   app.run = null;
   app.meta = createMetaState();
+  app.inventory = createInitialInventory();
+  app.inventoryModalOpen = false;
+  app.inventorySelection = null;
+  app.inventoryStatusMsg = '';
   soundEngine.playSfx('defeat');
 
-  showModal(
-    'DEVORADO POR LA NIEBLA',
-    `Tu Reloj de Mano llegó a 0 pasos. La corrupción consumió a <strong>${fallenName}</strong> para siempre${app.slots ? ' y su registro en el libro se desvaneció en cenizas.' : '.'}`,
-    'VOLVER AL MENÚ',
-    returnToTitle
-  );
+  const isCombat = cause === 'combat';
+  const title = isCombat ? 'CAÍDO EN COMBATE' : 'DEVORADO POR LA NIEBLA';
+  const body = isCombat
+    ? `Caíste ante <strong>${enemyName || 'las criaturas del valle'}</strong>. En Dark Adre la muerte es definitiva: <strong>${fallenName}</strong> pereció para siempre${hadSavedSlot ? ' y su registro en el libro se desvaneció en cenizas.' : '.'}`
+    : `Tu Reloj de Mano llegó a 0 pasos. La corrupción consumió a <strong>${fallenName}</strong> para siempre${hadSavedSlot ? ' y su registro en el libro se desvaneció en cenizas.' : '.'}`;
+
+  showModal(title, body, 'VOLVER AL MENÚ', returnToTitle);
 }
 
 function openWorldEventModal(eventId) {
@@ -299,11 +320,12 @@ function commitSaveToSlot(slotIndex) {
     gender: app.selectedGender,
     meta: app.meta,
     world: app.world,
+    inventory: app.inventory,
   });
   persistSlots(app.slots);
   app.activeSlotIndex = slotIndex;
   app.tavernMode = 'hub';
-  app.tavernNotice = `✓ Partida y mapa guardados en Ranura ${slotIndex + 1}.`;
+  app.tavernNotice = `✓ Partida, equipo y mapa guardados en Ranura ${slotIndex + 1}.`;
   closeModal();
   soundEngine.playSfx('upgrade');
   renderAll();
@@ -311,6 +333,7 @@ function commitSaveToSlot(slotIndex) {
 
 function openSlotsModal(mode) {
   app.modalOpen = true;
+  app.inventoryModalOpen = false;
   app.audioPanelOpen = false;
 
   renderSaveSlotsModal(
@@ -325,6 +348,7 @@ function openSlotsModal(mode) {
             return;
           }
           app.meta = loaded.meta;
+          app.inventory = loaded.inventory || createInitialInventory();
           app.world = loaded.world || null;
           app.selectedClassId = loaded.classId;
           app.selectedGender = loaded.gender;
@@ -484,18 +508,207 @@ function openOptionsModal() {
   });
 }
 
+function renderInventoryModalOverlay() {
+  if (!app.inventoryModalOpen) return;
+
+  const isTavern = app.screen === 'tavern';
+  const mode = isTavern ? 'tavern' : app.run?.mode === 'combat' ? 'combat' : 'explore';
+  const target = isTavern ? app.inventory : app.run?.player;
+  if (!target) return;
+
+  const variant = getClassVariant(app.selectedClassId, app.selectedGender);
+  const stats = isTavern
+    ? computePlayerStats(app.selectedClassId, app.meta.statPoints?.[app.selectedClassId], target.equipment)
+    : {
+        hp: target.hp,
+        maxHp: target.maxHp,
+        armor: target.armor,
+        attack: target.attack,
+        luck: target.luck,
+        adaptation: target.adaptation,
+      };
+
+  const syncAfterMutation = (statusMsg = '') => {
+    app.inventoryStatusMsg = statusMsg;
+    if (app.run) {
+      app.run.corruption = syncCorruptionMaxSteps(app.run.corruption, app.run.player.adaptation);
+      app.inventory = extractInventoryFromPlayer(app.run.player);
+    }
+    renderAll();
+    renderInventoryModalOverlay();
+  };
+
+  renderInventoryModal(
+    dom.modalOverlay,
+    {
+      mode,
+      heroName: app.heroName,
+      classTitle: variant.classTitle,
+      stats,
+      gold: target.gold,
+      equipment: target.equipment,
+      backpack: target.backpack,
+      potions: target.potions,
+      selected: app.inventorySelection,
+      statusMsg: app.inventoryStatusMsg,
+    },
+    {
+      onSelect: (sel) => {
+        app.inventorySelection = sel;
+        app.inventoryStatusMsg = '';
+        soundEngine.playSfx('ui_click');
+        renderInventoryModalOverlay();
+      },
+      onEquip: (bagIndex) => {
+        const res = equipFromBackpack(target, bagIndex);
+        if (!res.equipped) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        soundEngine.playSfx('equip');
+        app.inventorySelection = { container: 'equipment', key: res.slotName };
+        if (app.run) {
+          app.run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
+          app.run.emote = 'happy';
+        }
+        syncAfterMutation(`Equipado: ${ITEMS[res.itemId].name}.`);
+      },
+      onUnequip: (slotName) => {
+        const res = unequipItem(target, slotName);
+        if (!res.unequipped) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg =
+            res.reason === 'backpack_full'
+              ? 'Mochila llena (12/12): libera espacio antes de desequipar.'
+              : 'No se pudo desequipar.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('equip');
+        app.inventorySelection = { container: 'backpack', key: res.bagIndex };
+        if (app.run) {
+          app.run.message = `Guardaste ${ITEMS[res.itemId].name} en la Mochila.`;
+        }
+        syncAfterMutation(`Desequipado: ${ITEMS[res.itemId].name}.`);
+      },
+      onUsePotion: (container, idx) => {
+        if (isTavern || !app.run) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg = 'Las pociones solo se usan al explorar el valle o en combate.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        if (mode === 'combat' && app.run.combat?.status === 'active') {
+          const itemId = container === 'backpack' ? app.run.player.backpack[idx] : app.run.player.potions[idx];
+          if (!itemId) return;
+          const res = useCombatPotion(app.run.combat, app.run.player, itemId, app.run.corruption);
+          if (!res.used) {
+            soundEngine.playSfx('blocked');
+            return;
+          }
+          if (res.corruption) app.run.corruption = res.corruption;
+          if (container === 'backpack') {
+            app.run.player.backpack[idx] = null;
+          } else {
+            app.run.player.potions[idx] = null;
+          }
+          app.run.emote = 'happy';
+          soundEngine.playSfx('potion');
+          app.inventorySelection = null;
+          syncAfterMutation(`Usaste ${ITEMS[itemId].name} en combate.`);
+          return;
+        }
+        const res = usePotionOutsideCombat(
+          app.run,
+          idx,
+          container === 'backpack' ? 'backpack' : 'potions'
+        );
+        if (!res.used) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        soundEngine.playSfx('potion');
+        app.inventorySelection = null;
+        syncAfterMutation(app.run.message);
+      },
+      onMoveToQuick: (bagIndex, quickSlotIndex) => {
+        const res = movePotionToQuickSlot(target, bagIndex, quickSlotIndex);
+        if (!res.moved) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        soundEngine.playSfx('ui_click');
+        app.inventorySelection = { container: 'potions', key: quickSlotIndex };
+        syncAfterMutation(`${ITEMS[res.itemId].name} colocada en P${quickSlotIndex + 1}.`);
+      },
+      onMoveToBag: (quickSlotIndex) => {
+        const res = moveQuickSlotToBackpack(target, quickSlotIndex);
+        if (!res.moved) {
+          soundEngine.playSfx('blocked');
+          app.inventoryStatusMsg =
+            res.reason === 'backpack_full'
+              ? 'Mochila llena (12/12): usa o tira algo primero.'
+              : 'No se pudo mover la poción.';
+          renderInventoryModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('ui_click');
+        app.inventorySelection = { container: 'backpack', key: res.bagIndex };
+        syncAfterMutation(`${ITEMS[res.itemId].name} guardada en la Mochila.`);
+      },
+      onDiscard: (container, idx) => {
+        const res =
+          container === 'backpack'
+            ? discardBackpackItem(target, idx)
+            : discardQuickPotion(target, idx);
+        if (!res.discarded) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        soundEngine.playSfx('blocked');
+        app.inventorySelection = null;
+        syncAfterMutation(`Descartaste ${ITEMS[res.itemId].name}.`);
+      },
+      onClose: () => {
+        soundEngine.playSfx('ui_click');
+        closeInventoryModal();
+        renderAll();
+      },
+    }
+  );
+}
+
+function openInventoryModal(initialSelection = null) {
+  app.modalOpen = true;
+  app.inventoryModalOpen = true;
+  app.audioPanelOpen = false;
+  app.inventorySelection = initialSelection;
+  app.inventoryStatusMsg = '';
+  hideTooltip();
+  soundEngine.playSfx('ui_click');
+  renderInventoryModalOverlay();
+}
+
+function closeInventoryModal() {
+  app.inventoryModalOpen = false;
+  app.inventorySelection = null;
+  app.inventoryStatusMsg = '';
+  closeModal();
+}
+
 function openHelpModal() {
   app.modalOpen = true;
+  app.inventoryModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
         <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
-        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡0 pasos = <strong>muerte permanente</strong>!</div>
-        <div><strong>Subida de Nivel:</strong> Gasta Conocimiento con Varek/Taberna para ganar <strong>+1 punto definitivo</strong> a elegir entre Vida, Armadura, Ataque, Suerte o Adaptación.</div>
-        <div><strong>Curación y Guardado:</strong> Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando físicamente en la <strong>Taberna</strong>. Habla con <strong>Varek</strong> para guardar en 3 ranuras.</div>
+        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
+        <div><strong>Mochila [I] (12 espacios):</strong> Abre la Mochila en la Taberna, exploración o combate para equipar, desequipar, usar pociones, asignar ranuras rápidas P1/P2 o descartar objetos. Tu equipo, pociones y oro se conservan al volver vivo a la Taberna y al guardar con Varek.</div>
+        <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
-        <div><strong>Atajos:</strong> [M] Silenciar audio · [C] Alternar filtro CRT · [Esc] Cerrar ventanas.</div>
+        <div><strong>Atajos:</strong> [I] Mochila · [M] Audio · [C] Filtro CRT · [Esc] Cerrar ventanas.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -518,6 +731,7 @@ function handleTitleActivate(itemId) {
   } else if (itemId === 'new_game') {
     soundEngine.playSfx('ui_click');
     app.meta = createMetaState();
+    app.inventory = createInitialInventory();
     app.world = null;
     app.activeSlotIndex = null;
     app.selectedClassId = 'berserker';
@@ -584,6 +798,9 @@ function handleToggleAudioPanel() {
 function returnToTavern(
   notice = 'Regresaste a El Último Rescoldo. Habla con Varek si deseas guardar tu progreso y mapa.'
 ) {
+  if (app.run?.player) {
+    app.inventory = extractInventoryFromPlayer(app.run.player);
+  }
   app.tavernMode = 'hub';
   app.tavernIntroStep = null;
   app.tavernNotice = notice;
@@ -620,6 +837,7 @@ function startRun(
     gender,
     heroName,
     existingWorld: app.world,
+    inventory: app.inventory,
     encounterSeed: Date.now() ^ (app.meta.runs * 2654435761),
   });
   app.world = app.run.world;
@@ -833,13 +1051,7 @@ function handleCombatAction(actionType) {
     handleCombatVictory();
   } else if (run.combat.status === 'defeat') {
     run.mode = 'defeat';
-    setTimeout(() => soundEngine.playSfx('defeat'), Math.round(180 / app.combatSpeed));
-    showModal(
-      'DERROTA',
-      `Caíste ante ${run.combat.enemy.name}. Despiertas de nuevo en El Último Rescoldo con el Conocimiento reunido.`,
-      'VOLVER A LA TABERNA',
-      () => returnToTavern('Has caído en combate. Puedes mejorar o hablar con Varek para guardar.')
-    );
+    triggerPermadeath('combat', run.combat.enemy.name);
   }
 }
 
@@ -956,9 +1168,11 @@ function renderAll() {
         tavernMode: app.tavernMode,
         introStep: app.tavernIntroStep,
         tavernNotice: app.tavernNotice,
+        inventory: app.inventory,
       },
       app.audio,
       {
+        onOpenInventory: () => openInventoryModal(null),
         onUpgradeClass: (id) => {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
@@ -1046,16 +1260,7 @@ function renderAll() {
   renderMinimap(dom.minimapCanvas, run.world);
   renderStatsPanel(dom.statsPanel, run.player, tier);
   renderInventoryPanel(dom.inventoryPanel, run.player, {
-    onClickBackpack: (idx) => {
-      const res = equipFromBackpack(run.player, idx);
-      if (res.equipped) {
-        run.corruption = syncCorruptionMaxSteps(run.corruption, run.player.adaptation);
-        soundEngine.playSfx('equip');
-        run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
-        run.emote = 'happy';
-        renderAll();
-      }
-    },
+    onOpenInventory: (sel = null) => openInventoryModal(sel),
     onClickPotion: (idx) => {
       if (run.mode === 'combat' && run.combat?.status === 'active') {
         const itemId = run.player.potions[idx];
@@ -1193,7 +1398,33 @@ window.addEventListener('keydown', (e) => {
     handleToggleMute();
     return;
   }
+  if (key === 'i') {
+    if (app.inventoryModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeInventoryModal();
+      renderAll();
+      return;
+    }
+    if (!app.modalOpen) {
+      const canOpenInTavern = app.screen === 'tavern' && app.tavernMode === 'hub';
+      const canOpenInGame =
+        app.screen === 'game' &&
+        app.run &&
+        (app.run.mode === 'explore' ||
+          (app.run.mode === 'combat' && app.run.combat?.status === 'active'));
+      if (canOpenInTavern || canOpenInGame) {
+        openInventoryModal(null);
+      }
+    }
+    return;
+  }
   if (key === 'escape') {
+    if (app.inventoryModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeInventoryModal();
+      renderAll();
+      return;
+    }
     if (app.modalOpen && (!app.run || app.run.mode !== 'combat')) {
       closeModal();
       renderAll();

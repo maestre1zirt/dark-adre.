@@ -10,7 +10,7 @@ import {
   parseSlots,
   saveToSlot,
 } from '../src/engine/saveSlots.js';
-import { createMetaState } from '../src/engine/state.js';
+import { BACKPACK_SIZE, createInitialInventory, createMetaState } from '../src/engine/state.js';
 import { createWorld } from '../src/engine/world.js';
 
 test('createMetaState inicia limpio en 0 Conocimiento, Nv.1 y 0 Victorias', () => {
@@ -34,10 +34,23 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
     statPoints: { berserker: { maxHp: 0, armor: 0, attack: 0, luck: 0, adaptation: 1 } },
     victories: 2,
   });
+  const inv1 = createInitialInventory();
+  inv1.gold = 77;
+  inv1.equipment.weapon = 'ash_axe';
+  inv1.backpack[0] = 'crimson_elixir';
+  inv1.backpack[11] = 'dawn_ring';
+
   slots = saveToSlot(
     slots,
     0,
-    { heroName: 'Torin', classId: 'berserker', gender: 'male', meta: meta1, world: world1 },
+    {
+      heroName: 'Torin',
+      classId: 'berserker',
+      gender: 'male',
+      meta: meta1,
+      world: world1,
+      inventory: inv1,
+    },
     '2026-12-08T13:30:00.000Z'
   );
 
@@ -49,12 +62,20 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   assert.equal(loaded.meta.classLevels.berserker, 3);
   assert.equal(loaded.meta.unspentPoints.berserker, 1);
   assert.equal(loaded.meta.statPoints.berserker.adaptation, 1);
+  assert.equal(loaded.inventory.gold, 77);
+  assert.equal(loaded.inventory.equipment.weapon, 'ash_axe');
+  assert.equal(loaded.inventory.backpack.length, BACKPACK_SIZE);
+  assert.equal(loaded.inventory.backpack[0], 'crimson_elixir');
+  assert.equal(loaded.inventory.backpack[11], 'dawn_ring');
   assert.deepEqual(loaded.world.tiles, world1.tiles);
   loaded.meta.knowledge = 999;
+  loaded.inventory.gold = 0;
   assert.equal(slots[0].meta.knowledge, 5);
+  assert.equal(slots[0].inventory.gold, 77);
 
   const summary = getSlotSummary(slots[0]);
   assert.ok(summary.exploredPct > 0);
+  assert.equal(summary.gold, 77);
 
   slots = deleteSlot(slots, 0);
   assert.equal(slots[0], null);
@@ -76,6 +97,8 @@ test('parseSlots rechaza datos corruptos o incompatibles', () => {
 
   const parsed = parseSlots(raw);
   assert.ok(parsed[0]);
+  assert.equal(parsed[0].inventory.backpack.length, BACKPACK_SIZE);
+  assert.equal(parsed[0].inventory.gold, 15);
   assert.equal(parsed[1], null);
   assert.equal(parsed[2], null);
 });

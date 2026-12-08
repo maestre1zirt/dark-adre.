@@ -7,6 +7,10 @@ import {
 } from './corruption.js';
 import { createWorld, populateWorldEncounters } from './world.js';
 
+export const BACKPACK_SIZE = 12;
+export const QUICK_POTION_SLOTS = 2;
+export const EQUIPMENT_SLOTS = ['amulet', 'armor', 'weapon', 'ring'];
+
 export const STAT_POINT_GAINS = {
   maxHp: 4,
   armor: 1,
@@ -164,6 +168,73 @@ export function syncPlayerDerivedStats(player) {
   return player;
 }
 
+export function createInitialInventory() {
+  return {
+    gold: 15,
+    equipment: {
+      amulet: 'blood_amulet',
+      armor: null,
+      weapon: 'rusty_sword',
+      ring: null,
+    },
+    backpack: Array.from({ length: BACKPACK_SIZE }, () => null),
+    potions: ['regen_potion', 'incense_flask'],
+  };
+}
+
+export function normalizeInventory(saved) {
+  if (!saved || typeof saved !== 'object') {
+    return createInitialInventory();
+  }
+
+  const gold =
+    typeof saved.gold === 'number' && Number.isFinite(saved.gold) && saved.gold >= 0
+      ? Math.floor(saved.gold)
+      : 15;
+
+  const equipment = {};
+  for (const slotName of EQUIPMENT_SLOTS) {
+    const candidate = saved.equipment?.[slotName];
+    const item = typeof candidate === 'string' ? ITEMS[candidate] : null;
+    equipment[slotName] = item && item.type === slotName ? candidate : null;
+  }
+
+  const backpack = Array.from({ length: BACKPACK_SIZE }, (_, idx) => {
+    const candidate = Array.isArray(saved.backpack) ? saved.backpack[idx] : null;
+    return typeof candidate === 'string' && ITEMS[candidate] ? candidate : null;
+  });
+
+  const potions = Array.from({ length: QUICK_POTION_SLOTS }, (_, idx) => {
+    const candidate = Array.isArray(saved.potions) ? saved.potions[idx] : null;
+    const item = typeof candidate === 'string' ? ITEMS[candidate] : null;
+    return item && item.type === 'potion' ? candidate : null;
+  });
+
+  return {
+    gold,
+    equipment,
+    backpack,
+    potions,
+  };
+}
+
+export function extractInventoryFromPlayer(player) {
+  if (!player || typeof player !== 'object') {
+    return createInitialInventory();
+  }
+  return normalizeInventory({
+    gold: player.gold,
+    equipment: player.equipment,
+    backpack: player.backpack,
+    potions: player.potions,
+  });
+}
+
+export function countBackpackItems(backpack) {
+  if (!Array.isArray(backpack)) return 0;
+  return backpack.filter((id) => Boolean(id)).length;
+}
+
 export function createRunState(meta, classId, seedOrWorld = Date.now(), options = {}) {
   if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
   const gender = options.gender === 'male' ? 'male' : 'female';
@@ -172,13 +243,8 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
 
   const level = meta.classLevels[classId] || 1;
   const statPoints = normalizeStatPoints(meta.statPoints?.[classId]);
-  const equipment = {
-    amulet: 'blood_amulet',
-    armor: null,
-    weapon: 'rusty_sword',
-    ring: null,
-  };
-  const stats = computePlayerStats(classId, statPoints, equipment);
+  const inv = options.inventory ? normalizeInventory(options.inventory) : createInitialInventory();
+  const stats = computePlayerStats(classId, statPoints, inv.equipment);
   const corruption = createCorruptionState(getMaxStepsForAdaptation(stats.adaptation));
 
   let world;
@@ -217,10 +283,10 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
       attack: stats.attack,
       luck: stats.luck,
       adaptation: stats.adaptation,
-      gold: 15,
-      equipment,
-      backpack: [null, null, null],
-      potions: ['regen_potion', 'incense_flask'],
+      gold: inv.gold,
+      equipment: inv.equipment,
+      backpack: inv.backpack,
+      potions: inv.potions,
     },
   };
 }
@@ -246,8 +312,11 @@ export function addItem(player, itemId) {
   return { added: false, reason: 'inventory_full' };
 }
 
-export function equipFromBackpack(player, bagIndex) {
-  const itemId = player.backpack[bagIndex];
+export function equipFromBackpack(target, bagIndex) {
+  if (!target || !Array.isArray(target.backpack) || bagIndex < 0 || bagIndex >= target.backpack.length) {
+    return { equipped: false, reason: 'invalid_slot' };
+  }
+  const itemId = target.backpack[bagIndex];
   if (!itemId) return { equipped: false, reason: 'empty_slot' };
   const item = ITEMS[itemId];
   if (!item || item.type === 'potion') {
@@ -255,16 +324,116 @@ export function equipFromBackpack(player, bagIndex) {
   }
 
   const slotName = item.type;
-  const previous = player.equipment[slotName] || null;
-  player.equipment[slotName] = itemId;
-  player.backpack[bagIndex] = previous;
-  syncPlayerDerivedStats(player);
+  const previous = target.equipment[slotName] || null;
+  target.equipment[slotName] = itemId;
+  target.backpack[bagIndex] = previous;
+  if (target.classId) {
+    syncPlayerDerivedStats(target);
+  }
 
   return { equipped: true, slotName, itemId, swappedOut: previous };
 }
 
-export function usePotionOutsideCombat(run, slotIndex) {
-  const itemId = run.player.potions[slotIndex];
+export function unequipItem(target, slotName) {
+  if (!target || !EQUIPMENT_SLOTS.includes(slotName)) {
+    return { unequipped: false, reason: 'invalid_slot' };
+  }
+  const itemId = target.equipment?.[slotName];
+  if (!itemId) {
+    return { unequipped: false, reason: 'empty_slot' };
+  }
+  const bagIndex = target.backpack.findIndex((s) => s === null);
+  if (bagIndex === -1) {
+    return { unequipped: false, reason: 'backpack_full' };
+  }
+
+  target.equipment[slotName] = null;
+  target.backpack[bagIndex] = itemId;
+  if (target.classId) {
+    syncPlayerDerivedStats(target);
+  }
+
+  return { unequipped: true, slotName, itemId, bagIndex };
+}
+
+export function movePotionToQuickSlot(target, bagIndex, quickSlotIndex) {
+  if (
+    !target ||
+    !Array.isArray(target.backpack) ||
+    !Array.isArray(target.potions) ||
+    bagIndex < 0 ||
+    bagIndex >= target.backpack.length ||
+    quickSlotIndex < 0 ||
+    quickSlotIndex >= target.potions.length
+  ) {
+    return { moved: false, reason: 'invalid_slot' };
+  }
+
+  const itemId = target.backpack[bagIndex];
+  if (!itemId) return { moved: false, reason: 'empty_slot' };
+  const item = ITEMS[itemId];
+  if (!item || item.type !== 'potion') {
+    return { moved: false, reason: 'not_potion' };
+  }
+
+  const swappedOut = target.potions[quickSlotIndex] || null;
+  target.potions[quickSlotIndex] = itemId;
+  target.backpack[bagIndex] = swappedOut;
+
+  return { moved: true, itemId, swappedOut, quickSlotIndex, bagIndex };
+}
+
+export function moveQuickSlotToBackpack(target, quickSlotIndex) {
+  if (
+    !target ||
+    !Array.isArray(target.backpack) ||
+    !Array.isArray(target.potions) ||
+    quickSlotIndex < 0 ||
+    quickSlotIndex >= target.potions.length
+  ) {
+    return { moved: false, reason: 'invalid_slot' };
+  }
+
+  const itemId = target.potions[quickSlotIndex];
+  if (!itemId) return { moved: false, reason: 'empty_slot' };
+
+  const emptyIdx = target.backpack.findIndex((s) => s === null);
+  if (emptyIdx === -1) {
+    return { moved: false, reason: 'backpack_full' };
+  }
+
+  target.backpack[emptyIdx] = itemId;
+  target.potions[quickSlotIndex] = null;
+
+  return { moved: true, itemId, bagIndex: emptyIdx, quickSlotIndex };
+}
+
+export function discardBackpackItem(target, bagIndex) {
+  if (!target || !Array.isArray(target.backpack) || bagIndex < 0 || bagIndex >= target.backpack.length) {
+    return { discarded: false, reason: 'invalid_slot' };
+  }
+  const itemId = target.backpack[bagIndex];
+  if (!itemId) return { discarded: false, reason: 'empty_slot' };
+  target.backpack[bagIndex] = null;
+  return { discarded: true, itemId };
+}
+
+export function discardQuickPotion(target, quickSlotIndex) {
+  if (!target || !Array.isArray(target.potions) || quickSlotIndex < 0 || quickSlotIndex >= target.potions.length) {
+    return { discarded: false, reason: 'invalid_slot' };
+  }
+  const itemId = target.potions[quickSlotIndex];
+  if (!itemId) return { discarded: false, reason: 'empty_slot' };
+  target.potions[quickSlotIndex] = null;
+  return { discarded: true, itemId };
+}
+
+export function usePotionOutsideCombat(run, slotIndex, source = 'potions') {
+  const container = source === 'backpack' ? run.player.backpack : run.player.potions;
+  if (!Array.isArray(container) || slotIndex < 0 || slotIndex >= container.length) {
+    return { used: false, reason: 'invalid_slot' };
+  }
+  const itemId = container[slotIndex];
   if (!itemId) return { used: false, reason: 'empty_slot' };
   const item = ITEMS[itemId];
   if (!item || item.type !== 'potion') return { used: false, reason: 'not_potion' };
@@ -284,7 +453,7 @@ export function usePotionOutsideCombat(run, slotIndex) {
     run.message = `Usaste ${item.name}: purificas la niebla (+${purified.stepsRestored} pasos).`;
   }
 
-  run.player.potions[slotIndex] = null;
+  container[slotIndex] = null;
   run.emote = 'happy';
   return { used: true, itemId };
 }

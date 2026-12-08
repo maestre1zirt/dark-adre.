@@ -39,7 +39,7 @@ export function renderSaveSlotsModal(overlay, { mode, slots, activeSlotIndex }, 
                   <img class="slot-portrait" src="${summary.portrait}" alt="${summary.heroName}">
                   <div class="slot-details">
                     <div class="slot-name">${summary.heroName} · ${summary.classTitle} Nv.${summary.level}</div>
-                    <div class="slot-meta">Conocimiento: ${summary.knowledge} · Victorias: ${summary.victories}${summary.exploredPct ? ` · Mapa: ${summary.exploredPct}%` : ''} · ${summary.savedAtLabel}</div>
+                    <div class="slot-meta">Conocimiento: ${summary.knowledge} · Victorias: ${summary.victories} · Oro: ${summary.gold}${summary.exploredPct ? ` · Mapa: ${summary.exploredPct}%` : ''} · ${summary.savedAtLabel}</div>
                   </div>
                 </div>
                 <div class="slot-actions">

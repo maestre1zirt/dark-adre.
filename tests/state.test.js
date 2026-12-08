@@ -3,13 +3,21 @@ import assert from 'node:assert/strict';
 import { CLASS_ORDER, getClassVariant, getHeroPortrait } from '../src/data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from '../src/data/events.js';
 import {
+  BACKPACK_SIZE,
   addItem,
   allocateStatPoint,
   computePlayerStats,
+  countBackpackItems,
+  createInitialInventory,
   createMetaState,
   createRunState,
+  discardBackpackItem,
+  discardQuickPotion,
   equipFromBackpack,
   getUpgradeCost,
+  movePotionToQuickSlot,
+  moveQuickSlotToBackpack,
+  unequipItem,
   upgradeClass,
   usePotionOutsideCombat,
 } from '../src/engine/state.js';
@@ -99,4 +107,86 @@ test('eventos aleatorios del valle aplican sus consecuencias correctamente', () 
   assert.ok(msg.includes('+12 Oro'));
   assert.equal(meta.knowledge, 1);
   assert.equal(run.player.hp, 46);
+});
+
+test('mochila de 12 espacios: equipar, desequipar, mover pociones, usar desde mochila y descartar', () => {
+  assert.equal(BACKPACK_SIZE, 12);
+  const meta = createMetaState();
+  const inv = createInitialInventory();
+  inv.gold = 99;
+  const run = createRunState(meta, 'rogue', 123, { inventory: inv });
+
+  assert.equal(run.player.backpack.length, 12);
+  assert.equal(run.player.gold, 99);
+  assert.equal(countBackpackItems(run.player.backpack), 0);
+
+  // Añadir equipo (Medallón glacial) y una poción (va a mochila porque P1/P2 ya están ocupados)
+  const a1 = addItem(run.player, 'frost_medallion');
+  assert.equal(a1.added, true);
+  assert.equal(a1.container, 'backpack');
+  assert.equal(a1.slot, 0);
+
+  const a2 = addItem(run.player, 'crimson_elixir');
+  assert.equal(a2.added, true);
+  assert.equal(a2.container, 'backpack');
+  assert.equal(a2.slot, 1);
+  assert.equal(countBackpackItems(run.player.backpack), 2);
+
+  // Equipar desde mochila intercambia con Amuleto de sangre y actualiza Adaptación
+  const eq = equipFromBackpack(run.player, 0);
+  assert.equal(eq.equipped, true);
+  assert.equal(run.player.equipment.amulet, 'frost_medallion');
+  assert.equal(run.player.backpack[0], 'blood_amulet');
+  assert.equal(run.player.adaptation, 1);
+
+  // Desequipar mueve al primer hueco libre de la mochila y recalcula stats
+  const uneq = unequipItem(run.player, 'amulet');
+  assert.equal(uneq.unequipped, true);
+  assert.equal(uneq.bagIndex, 2);
+  assert.equal(run.player.equipment.amulet, null);
+  assert.equal(run.player.backpack[2], 'frost_medallion');
+  assert.equal(run.player.adaptation, 0);
+
+  // Mover poción de mochila (idx 1) a P1 (intercambia con regen_potion)
+  const moved = movePotionToQuickSlot(run.player, 1, 0);
+  assert.equal(moved.moved, true);
+  assert.equal(run.player.potions[0], 'crimson_elixir');
+  assert.equal(run.player.backpack[1], 'regen_potion');
+
+  // Usar poción directamente desde la mochila en exploración
+  run.player.hp = 20;
+  const usedBag = usePotionOutsideCombat(run, 1, 'backpack');
+  assert.equal(usedBag.used, true);
+  assert.equal(run.player.hp, 32); // +12 HP de regen_potion
+  assert.equal(run.player.backpack[1], null);
+
+  // Mover P1 de vuelta a la mochila y descartar en mochila y P2
+  const back = moveQuickSlotToBackpack(run.player, 0);
+  assert.equal(back.moved, true);
+  assert.equal(run.player.potions[0], null);
+  assert.equal(run.player.backpack[back.bagIndex], 'crimson_elixir');
+
+  const dBag = discardBackpackItem(run.player, back.bagIndex);
+  assert.equal(dBag.discarded, true);
+  assert.equal(run.player.backpack[back.bagIndex], null);
+
+  const dQuick = discardQuickPotion(run.player, 1);
+  assert.equal(dQuick.discarded, true);
+  assert.equal(run.player.potions[1], null);
+});
+
+test('desequipar falla si los 12 espacios de mochila están llenos', () => {
+  const meta = createMetaState();
+  const run = createRunState(meta, 'berserker', 55);
+  for (let i = 0; i < BACKPACK_SIZE; i += 1) {
+    const res = addItem(run.player, 'ash_axe');
+    assert.equal(res.added, true);
+  }
+  const extra = addItem(run.player, 'dawn_ring');
+  assert.equal(extra.added, false);
+  assert.equal(extra.reason, 'inventory_full');
+
+  const uneq = unequipItem(run.player, 'weapon');
+  assert.equal(uneq.unequipped, false);
+  assert.equal(uneq.reason, 'backpack_full');
 });

@@ -5,13 +5,26 @@ import {
   getInnkeeperIntroLines,
 } from '../data/tavernLore.js';
 import { getMaxStepsForAdaptation } from '../engine/corruption.js';
-import { computePlayerStats, getUpgradeCost } from '../engine/state.js';
+import {
+  BACKPACK_SIZE,
+  computePlayerStats,
+  countBackpackItems,
+  getUpgradeCost,
+} from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
 export function renderTavern(
   container,
   meta,
-  { selectedClassId, selectedGender, heroName, tavernMode = 'hub', introStep = 0, tavernNotice = '' },
+  {
+    selectedClassId,
+    selectedGender,
+    heroName,
+    tavernMode = 'hub',
+    introStep = 0,
+    tavernNotice = '',
+    inventory = null,
+  },
   audioState,
   handlers
 ) {
@@ -20,11 +33,13 @@ export function renderTavern(
   const displayName = heroName?.trim() || variant.defaultName;
   const level = meta.classLevels[cls.id] || 1;
   const unspent = meta.unspentPoints?.[cls.id] || 0;
-  const stats = computePlayerStats(cls.id, meta.statPoints?.[cls.id], {});
+  const stats = computePlayerStats(cls.id, meta.statPoints?.[cls.id], inventory?.equipment || {});
   const upgradeCost = getUpgradeCost(level);
   const canUpgrade = meta.knowledge >= upgradeCost;
   const muted = Boolean(audioState?.muted);
   const maxSteps = getMaxStepsForAdaptation(stats.adaptation);
+  const bagUsed = countBackpackItems(inventory?.backpack);
+  const gold = inventory?.gold ?? 15;
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
 
@@ -159,6 +174,7 @@ export function renderTavern(
           <div class="tavern-meta-row">
             <span>CONOCIMIENTO: ${meta.knowledge}</span>
             <span>VICTORIAS: ${meta.victories}</span>
+            <span>ORO: ${gold}</span>
           </div>
           ${topControlsHtml}
           ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
@@ -219,6 +235,7 @@ export function renderTavern(
             <div class="hero-card-sub">${variant.label} · ${cls.subtitle}</div>
             <p class="hero-card-quote">${cls.quote}</p>
             <div class="tavern-audio-controls" style="margin-top:8px;">
+              <button id="btn-tavern-backpack" class="retro-btn" type="button">MOCHILA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
               <button id="btn-change-char" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>
             </div>
           </div>
@@ -263,6 +280,10 @@ export function renderTavern(
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {
     handlers.onStartRun();
+  });
+
+  container.querySelector('#btn-tavern-backpack')?.addEventListener('click', () => {
+    handlers.onOpenInventory();
   });
 
   container.querySelector('#btn-change-char')?.addEventListener('click', () => {

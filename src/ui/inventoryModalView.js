@@ -1,0 +1,245 @@
+import { ITEMS } from '../data/items.js';
+import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
+import { iconImgHtml } from './sprites.js';
+
+const TYPE_LABELS = {
+  amulet: 'AMULETO',
+  armor: 'ARMADURA',
+  weapon: 'ARMA',
+  ring: 'ANILLO',
+  potion: 'POCIÓN',
+};
+
+const EQUIP_LAYOUT = [
+  { key: 'amulet', tag: 'AMU', label: 'Amuleto' },
+  { key: 'armor', tag: 'COR', label: 'Armadura' },
+  { key: 'weapon', tag: 'ARM', label: 'Arma' },
+  { key: 'ring', tag: 'ANI', label: 'Anillo' },
+];
+
+function isSelected(selected, container, key) {
+  return Boolean(selected && selected.container === container && selected.key === key);
+}
+
+function renderSlotBox(itemId, tag, container, key, selected, extraAttrs = '') {
+  const item = itemId ? ITEMS[itemId] : null;
+  const active = isSelected(selected, container, key);
+  const content = item ? iconImgHtml(item.icon, 'pixel-icon-lg', item.name) : '';
+  return `
+    <button
+      type="button"
+      class="inv-slot modal-slot ${item ? 'filled' : ''} ${active ? 'selected' : ''}"
+      data-inv-container="${container}"
+      data-inv-key="${key}"
+      ${extraAttrs}
+      title="${item ? item.name : 'Vacío'}"
+    >
+      ${content}
+      <span class="inv-slot-tag">${tag}</span>
+    </button>
+  `;
+}
+
+function resolveSelectedItemId(state) {
+  const sel = state.selected;
+  if (!sel) return null;
+  if (sel.container === 'equipment') return state.equipment?.[sel.key] || null;
+  if (sel.container === 'potions') return state.potions?.[Number(sel.key)] || null;
+  if (sel.container === 'backpack') return state.backpack?.[Number(sel.key)] || null;
+  return null;
+}
+
+function buildDetailHtml(state, bagFull) {
+  const sel = state.selected;
+  const itemId = resolveSelectedItemId(state);
+  const item = itemId ? ITEMS[itemId] : null;
+  const inValley = state.mode === 'explore' || state.mode === 'combat';
+
+  if (!sel || !item) {
+    return `
+      <div class="inv-detail-empty">
+        Selecciona cualquier objeto equipado, poción rápida (P1/P2) o espacio de tu Mochila para ver sus detalles y gestionarlo.
+      </div>
+    `;
+  }
+
+  const typeLabel = TYPE_LABELS[item.type] || item.type.toUpperCase();
+  const buttons = [];
+
+  if (sel.container === 'backpack') {
+    if (item.type === 'potion') {
+      buttons.push(
+        `<button class="retro-btn primary" data-inv-act="use" type="button" ${inValley ? '' : 'disabled title="Solo usable al explorar o combatir"'}>${inValley ? 'USAR' : 'USAR (VALLE)'}</button>`
+      );
+      buttons.push(
+        `<button class="retro-btn" data-inv-act="to-quick" data-quick-slot="0" type="button">PONER EN P1</button>`
+      );
+      buttons.push(
+        `<button class="retro-btn" data-inv-act="to-quick" data-quick-slot="1" type="button">PONER EN P2</button>`
+      );
+    } else {
+      buttons.push(
+        `<button class="retro-btn primary" data-inv-act="equip" type="button">EQUIPAR</button>`
+      );
+    }
+    buttons.push(
+      `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
+    );
+  } else if (sel.container === 'equipment') {
+    buttons.push(
+      `<button class="retro-btn primary" data-inv-act="unequip" type="button" ${bagFull ? 'disabled title="Mochila llena (12/12)"' : ''}>DESEQUIPAR</button>`
+    );
+  } else if (sel.container === 'potions') {
+    buttons.push(
+      `<button class="retro-btn primary" data-inv-act="use" type="button" ${inValley ? '' : 'disabled title="Solo usable al explorar o combatir"'}>${inValley ? 'USAR' : 'USAR (VALLE)'}</button>`
+    );
+    buttons.push(
+      `<button class="retro-btn" data-inv-act="to-bag" type="button" ${bagFull ? 'disabled title="Mochila llena (12/12)"' : ''}>A MOCHILA</button>`
+    );
+    buttons.push(
+      `<button class="retro-btn danger" data-inv-act="discard" type="button">TIRAR</button>`
+    );
+  }
+
+  return `
+    <div class="inv-detail-card">
+      <div class="inv-detail-top">
+        ${iconImgHtml(item.icon, 'pixel-icon-lg', item.name)}
+        <div class="inv-detail-info">
+          <div class="inv-detail-name">${item.name.toUpperCase()}</div>
+          <div class="inv-detail-meta">${typeLabel} · ${item.rarity.toUpperCase()}</div>
+        </div>
+      </div>
+      <div class="inv-detail-desc">${item.description}</div>
+      <div class="inv-action-row">
+        ${buttons.join('')}
+      </div>
+    </div>
+  `;
+}
+
+export function renderInventoryModal(overlay, state, handlers) {
+  const usedSlots = countBackpackItems(state.backpack);
+  const bagFull = usedSlots >= BACKPACK_SIZE;
+  const stats = state.stats || {};
+  const hpDisplay =
+    typeof stats.hp === 'number' ? `${stats.hp}/${stats.maxHp}` : `${stats.maxHp || 0}`;
+
+  overlay.innerHTML = `
+    <div class="modal-card inventory-modal">
+      <div class="inv-modal-header">
+        <div>
+          <div class="modal-title" style="margin-bottom:2px;text-align:left;">MOCHILA Y EQUIPO — ${(state.heroName || 'HÉROE').toUpperCase()}</div>
+          <div class="inv-modal-sub">${state.classTitle || ''} · ESPACIOS ${usedSlots}/${BACKPACK_SIZE} · ${state.gold ?? 0} ORO</div>
+        </div>
+        <button id="inv-modal-close-btn" class="retro-btn" type="button">CERRAR [I]</button>
+      </div>
+
+      <div class="inv-modal-body">
+        <div class="inv-modal-left">
+          <div class="inv-section-box">
+            <div class="inv-group-label">Equipo Puesto</div>
+            <div class="equip-grid modal-equip-grid">
+              ${EQUIP_LAYOUT.map(({ key, tag }) =>
+                renderSlotBox(state.equipment?.[key], tag, 'equipment', key, state.selected)
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="inv-section-box">
+            <div class="inv-group-label">Ranuras Rápidas</div>
+            <div class="inv-quick-row">
+              ${(state.potions || [null, null])
+                .map((id, idx) => renderSlotBox(id, `P${idx + 1}`, 'potions', idx, state.selected))
+                .join('')}
+            </div>
+          </div>
+
+          <div class="inv-section-box inv-mini-stats">
+            <div class="inv-group-label">Atributos Reales</div>
+            <div class="inv-mini-stat-grid">
+              <span>HP <b>${hpDisplay}</b></span>
+              <span>ARM <b>${stats.armor ?? 0}</b></span>
+              <span>ATQ <b>${stats.attack ?? 0}</b></span>
+              <span>SUE <b>${stats.luck ?? 0}%</b></span>
+              <span>ADAPT <b>${stats.adaptation ?? 0}</b></span>
+              <span>ORO <b>${state.gold ?? 0}</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="inv-modal-right">
+          <div class="inv-section-box">
+            <div class="inv-bag-head">
+              <span class="inv-group-label" style="margin-bottom:0;">Mochila (${usedSlots}/${BACKPACK_SIZE})</span>
+              <span class="muted-text" style="font-size:15px;">Clic para inspeccionar</span>
+            </div>
+            <div class="inv-bag-grid-12">
+              ${Array.from({ length: BACKPACK_SIZE }, (_, idx) =>
+                renderSlotBox(state.backpack?.[idx], `${idx + 1}`, 'backpack', idx, state.selected)
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="inv-detail-panel">
+            ${buildDetailHtml(state, bagFull)}
+            ${state.statusMsg ? `<div class="inv-modal-status">${state.statusMsg}</div>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  overlay.classList.remove('hidden');
+
+  overlay.querySelector('#inv-modal-close-btn')?.addEventListener('click', () => {
+    handlers.onClose();
+  });
+
+  overlay.querySelectorAll('[data-inv-container]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const container = el.dataset.invContainer;
+      const rawKey = el.dataset.invKey;
+      const key = container === 'equipment' ? rawKey : Number(rawKey);
+      handlers.onSelect({ container, key });
+    });
+  });
+
+  overlay.querySelector('[data-inv-act="equip"]')?.addEventListener('click', () => {
+    if (state.selected?.container === 'backpack') {
+      handlers.onEquip(Number(state.selected.key));
+    }
+  });
+
+  overlay.querySelector('[data-inv-act="unequip"]')?.addEventListener('click', () => {
+    if (state.selected?.container === 'equipment') {
+      handlers.onUnequip(state.selected.key);
+    }
+  });
+
+  overlay.querySelector('[data-inv-act="use"]')?.addEventListener('click', () => {
+    if (!state.selected) return;
+    if (state.selected.container === 'backpack' || state.selected.container === 'potions') {
+      handlers.onUsePotion(state.selected.container, Number(state.selected.key));
+    }
+  });
+
+  overlay.querySelectorAll('[data-inv-act="to-quick"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.selected?.container === 'backpack') {
+        handlers.onMoveToQuick(Number(state.selected.key), Number(btn.dataset.quickSlot));
+      }
+    });
+  });
+
+  overlay.querySelector('[data-inv-act="to-bag"]')?.addEventListener('click', () => {
+    if (state.selected?.container === 'potions') {
+      handlers.onMoveToBag(Number(state.selected.key));
+    }
+  });
+
+  overlay.querySelector('[data-inv-act="discard"]')?.addEventListener('click', () => {
+    if (!state.selected) return;
+    handlers.onDiscard(state.selected.container, Number(state.selected.key));
+  });
+}

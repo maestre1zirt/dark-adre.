@@ -322,7 +322,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
 
   if (player.hp <= 0) {
     combat.status = 'defeat';
-    log.push('Has caído en combate. Tus cenizas regresan a la taberna...');
+    log.push('Has caído en combate. La niebla reclama tu destino para siempre...');
   } else {
     combat.turn += 1;
     combat.usedPotionThisTurn = false;

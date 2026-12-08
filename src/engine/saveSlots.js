@@ -1,5 +1,5 @@
 import { CLASSES, getClassVariant, getDefaultHeroName, getHeroPortrait } from '../data/classes.js';
-import { createMetaState } from './state.js';
+import { createMetaState, normalizeInventory } from './state.js';
 import { getExploredPercent, restoreWorldMap, serializeWorldMap } from './world.js';
 
 export const SLOT_COUNT = 3;
@@ -28,6 +28,7 @@ export function validateSlotEntry(entry) {
       : new Date(0).toISOString();
 
   const world = entry.world ? restoreWorldMap(entry.world) : null;
+  const inventory = normalizeInventory(entry.inventory);
 
   return {
     heroName,
@@ -35,6 +36,7 @@ export function validateSlotEntry(entry) {
     gender,
     meta,
     world,
+    inventory,
     savedAt,
   };
 }
@@ -54,7 +56,7 @@ export function parseSlots(raw) {
 }
 
 export function buildSlotEntry(
-  { heroName, classId, gender, meta, world = null },
+  { heroName, classId, gender, meta, world = null, inventory = null },
   nowIso = new Date().toISOString()
 ) {
   if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
@@ -70,6 +72,7 @@ export function buildSlotEntry(
     gender: safeGender,
     meta: createMetaState(meta),
     world: world ? serializeWorldMap(world) : null,
+    inventory: normalizeInventory(inventory),
     savedAt: nowIso,
   };
 }
@@ -130,6 +133,7 @@ export function getSlotSummary(entry) {
     level: valid.meta.classLevels[valid.classId] || 1,
     knowledge: valid.meta.knowledge,
     victories: valid.meta.victories,
+    gold: valid.inventory.gold,
     exploredPct: valid.world ? getExploredPercent(valid.world) : 0,
     savedAtLabel: formatSavedDate(valid.savedAt),
   };

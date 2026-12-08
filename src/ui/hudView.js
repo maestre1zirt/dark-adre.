@@ -1,6 +1,7 @@
 import { getHeroPortrait } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
 import { getCorruptionPercent, getCorruptionTier } from '../engine/corruption.js';
+import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
 export function renderStatsPanel(container, player, tier) {
@@ -58,6 +59,8 @@ export function renderInventoryPanel(container, player, handlers) {
     ['weapon', 'ARM'],
     ['ring', 'ANI'],
   ];
+  const bagUsed = countBackpackItems(player.backpack);
+  const bagFull = bagUsed >= BACKPACK_SIZE;
 
   container.innerHTML = `
     <div>
@@ -66,11 +69,13 @@ export function renderInventoryPanel(container, player, handlers) {
         ${equipOrder.map(([slotKey, label]) => slotHtml(player.equipment[slotKey], label, `data-equip-slot="${slotKey}"`)).join('')}
       </div>
     </div>
-    <div>
-      <div class="inv-group-label">Mochila</div>
-      <div class="bag-row">
-        ${player.backpack.map((id, i) => slotHtml(id, `${i + 1}`, `data-bag-index="${i}"`)).join('')}
-      </div>
+    <div class="hud-backpack-col">
+      <div class="inv-group-label">Inventario</div>
+      <button id="btn-open-backpack" class="hud-backpack-btn ${bagFull ? 'is-full' : ''}" type="button" title="Abrir Mochila y Equipo [I]">
+        ${iconImgHtml('backpack', 'pixel-icon-lg', 'Mochila')}
+        <span class="hud-bag-title">MOCHILA [I]</span>
+        <span class="hud-bag-count">${bagUsed}/${BACKPACK_SIZE}</span>
+      </button>
     </div>
     <div>
       <div class="inv-group-label">Pociones</div>
@@ -80,8 +85,14 @@ export function renderInventoryPanel(container, player, handlers) {
     </div>
   `;
 
-  container.querySelectorAll('[data-bag-index]').forEach((el) => {
-    el.addEventListener('click', () => handlers.onClickBackpack(Number(el.dataset.bagIndex)));
+  container.querySelector('#btn-open-backpack')?.addEventListener('click', () => {
+    handlers.onOpenInventory(null);
+  });
+
+  container.querySelectorAll('[data-equip-slot]').forEach((el) => {
+    el.addEventListener('click', () =>
+      handlers.onOpenInventory({ container: 'equipment', key: el.dataset.equipSlot })
+    );
   });
 
   container.querySelectorAll('[data-potion-index]').forEach((el) => {
