@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dark Adre — Roguelite Táctico PC-98</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/main.css">
+</head>
+<body>
+  <div id="app-shell">
+    <main id="crt-screen" class="crt-enabled">
+      <!-- PANTALLA TABERNA -->
+      <section id="tavern-screen" class="screen active" aria-label="Taberna de Dark Adre"></section>
+
+      <!-- PANTALLA PRINCIPAL MULTIPANEL -->
+      <section id="game-screen" class="screen" aria-label="Interfaz de expedición">
+        <div class="multipanel-grid">
+          <!-- COLUMNA IZQUIERDA: MINIMAPA + STATS -->
+          <aside class="left-sidebar">
+            <div class="panel minimap-panel">
+              <div class="panel-header">
+                <span>MAPA</span>
+                <span id="zone-coords" class="muted-text">2,13</span>
+              </div>
+              <div class="minimap-wrap">
+                <canvas id="minimap-canvas" width="128" height="128"></canvas>
+              </div>
+            </div>
+
+            <div class="panel stats-panel" id="stats-panel"></div>
+          </aside>
+
+          <!-- ÁREA CENTRAL + DERECHA -->
+          <section class="main-stage panel">
+            <div id="explore-viewport" class="viewport-layer active">
+              <canvas id="world-canvas" width="640" height="440"></canvas>
+              <div class="stage-banner" id="stage-banner"></div>
+            </div>
+
+            <div id="combat-viewport" class="viewport-layer"></div>
+
+            <!-- RETRATO REACTIVO EN ESQUINA INFERIOR DERECHA DEL ESCENARIO -->
+            <div id="portrait-dock" class="portrait-dock">
+              <div id="portrait-emote" class="portrait-emote"></div>
+              <img id="reactive-portrait" src="assets/portrait-berserker.jpg" alt="Retrato del personaje">
+            </div>
+          </section>
+
+          <!-- BARRA INFERIOR: INVENTARIO + RELOJ/ENERGÍA + ACCIONES -->
+          <footer class="bottom-hud">
+            <div class="panel inventory-panel" id="inventory-panel"></div>
+
+            <div class="panel timeline-panel" id="timeline-panel"></div>
+
+            <div class="action-rail">
+              <button id="btn-campfire" class="rail-btn panel" title="Descansar en hoguera (+4h, +45 Energía, +HP) [R]">
+                <span id="icon-campfire"></span>
+                <span class="rail-label">HOGUERA</span>
+              </button>
+              <button id="btn-retreat" class="rail-btn panel" title="Volver a la taberna">
+                <span id="icon-banner"></span>
+                <span class="rail-label">TABERNA</span>
+              </button>
+              <button id="btn-crt" class="rail-btn rail-btn-small panel" title="Alternar filtro CRT [C]">
+                CRT
+              </button>
+            </div>
+          </footer>
+        </div>
+      </section>
+
+      <!-- OVERLAY DE TOOLTIP Y AYUDA -->
+      <div id="tooltip" class="tooltip hidden" role="tooltip"></div>
+      <div id="modal-overlay" class="modal-overlay hidden"></div>
+      <div class="crt-overlay" aria-hidden="true"></div>
+    </main>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

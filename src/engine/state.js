@@ -1,0 +1,206 @@
+import { CLASSES } from '../data/classes.js';
+import { ITEMS } from '../data/items.js';
+import { createTimeState, isNight } from './time.js';
+import { createWorld } from './world.js';
+
+export function createMetaState(saved = null) {
+  if (saved && typeof saved === 'object') {
+    return {
+      knowledge: typeof saved.knowledge === 'number' ? saved.knowledge : 2,
+      classLevels: {
+        berserker: saved.classLevels?.berserker || 1,
+        rogue: saved.classLevels?.rogue || 1,
+        guardian: saved.classLevels?.guardian || 1,
+      },
+      victories: saved.victories || 0,
+      runs: saved.runs || 0,
+    };
+  }
+  return {
+    knowledge: 2,
+    classLevels: {
+      berserker: 1,
+      rogue: 1,
+      guardian: 1,
+    },
+    victories: 0,
+    runs: 0,
+  };
+}
+
+export function getUpgradeCost(level) {
+  return level * 2;
+}
+
+export function upgradeClass(meta, classId) {
+  const currentLevel = meta.classLevels[classId];
+  if (!currentLevel || !CLASSES[classId]) {
+    return { upgraded: false, reason: 'invalid_class' };
+  }
+  const cost = getUpgradeCost(currentLevel);
+  if (meta.knowledge < cost) {
+    return { upgraded: false, reason: 'insufficient_knowledge', cost };
+  }
+  meta.knowledge -= cost;
+  meta.classLevels[classId] = currentLevel + 1;
+  return {
+    upgraded: true,
+    newLevel: meta.classLevels[classId],
+    cost,
+  };
+}
+
+export function computePlayerStats(classId, level, equipment = {}, exhausted = false) {
+  const cls = CLASSES[classId];
+  if (!cls) throw new Error(`Clase desconocida: ${classId}`);
+
+  const extraLevels = Math.max(0, level - 1);
+  const stats = {
+    maxHp: cls.baseStats.maxHp + cls.perLevel.maxHp * extraLevels,
+    maxShield: cls.baseStats.maxShield + cls.perLevel.maxShield * extraLevels,
+    attack: cls.baseStats.attack + cls.perLevel.attack * extraLevels,
+    armor: cls.baseStats.armor + cls.perLevel.armor * extraLevels,
+    crit: cls.baseStats.crit + cls.perLevel.crit * extraLevels,
+  };
+
+  for (const itemId of Object.values(equipment)) {
+    if (!itemId) continue;
+    const item = ITEMS[itemId];
+    if (!item || !item.stats) continue;
+    if (item.stats.maxHp) stats.maxHp += item.stats.maxHp;
+    if (item.stats.maxShield) stats.maxShield += item.stats.maxShield;
+    if (item.stats.attack) stats.attack += item.stats.attack;
+    if (item.stats.armor) stats.armor += item.stats.armor;
+    if (item.stats.crit) stats.crit += item.stats.crit;
+  }
+
+  if (exhausted) {
+    stats.attack = Math.max(1, stats.attack - 2);
+  }
+
+  return stats;
+}
+
+export function syncPlayerDerivedStats(player, exhausted = false) {
+  const stats = computePlayerStats(player.classId, player.level, player.equipment, exhausted);
+  const hpDiff = stats.maxHp - player.maxHp;
+  player.maxHp = stats.maxHp;
+  player.hp = Math.min(player.maxHp, Math.max(1, player.hp + Math.max(0, hpDiff)));
+  player.maxShield = stats.maxShield;
+  player.shield = Math.min(player.maxShield, player.shield);
+  player.attack = stats.attack;
+  player.armor = stats.armor;
+  player.crit = stats.crit;
+  return player;
+}
+
+export function createRunState(meta, classId, seed = Date.now()) {
+  const level = meta.classLevels[classId] || 1;
+  const equipment = {
+    amulet: 'blood_amulet',
+    armor: null,
+    weapon: 'rusty_sword',
+    ring: null,
+  };
+  const stats = computePlayerStats(classId, level, equipment, false);
+  const time = createTimeState();
+  const world = createWorld(seed);
+
+  return {
+    classId,
+    level,
+    mode: 'explore', // 'explore' | 'combat' | 'victory' | 'defeat' | 'run_complete'
+    emote: 'normal', // 'normal' | 'alert' | 'happy' | 'hurt'
+    message: 'Explora el sendero hasta las Ruinas del Norte y derrota al Guardián.',
+    time,
+    world,
+    combat: null,
+    player: {
+      classId,
+      level,
+      hp: stats.maxHp,
+      maxHp: stats.maxHp,
+      shield: stats.maxShield,
+      maxShield: stats.maxShield,
+      attack: stats.attack,
+      armor: stats.armor,
+      crit: stats.crit,
+      gold: 15,
+      energy: time.energy,
+      maxEnergy: time.maxEnergy,
+      equipment,
+      backpack: [null, null, null],
+      potions: ['regen_potion', null],
+    },
+  };
+}
+
+export function addItem(player, itemId) {
+  const item = ITEMS[itemId];
+  if (!item) return { added: false, reason: 'unknown_item' };
+
+  if (item.type === 'potion') {
+    const slot = player.potions.findIndex((s) => s === null);
+    if (slot !== -1) {
+      player.potions[slot] = itemId;
+      return { added: true, container: 'potions', slot };
+    }
+  }
+
+  const bagSlot = player.backpack.findIndex((s) => s === null);
+  if (bagSlot !== -1) {
+    player.backpack[bagSlot] = itemId;
+    return { added: true, container: 'backpack', slot: bagSlot };
+  }
+
+  return { added: false, reason: 'inventory_full' };
+}
+
+export function equipFromBackpack(player, bagIndex, exhausted = false) {
+  const itemId = player.backpack[bagIndex];
+  if (!itemId) return { equipped: false, reason: 'empty_slot' };
+  const item = ITEMS[itemId];
+  if (!item || item.type === 'potion') {
+    return { equipped: false, reason: 'not_equippable' };
+  }
+
+  const slotName = item.type; // weapon | armor | amulet | ring
+  const previous = player.equipment[slotName] || null;
+  player.equipment[slotName] = itemId;
+  player.backpack[bagIndex] = previous;
+  syncPlayerDerivedStats(player, exhausted);
+
+  return { equipped: true, slotName, itemId, swappedOut: previous };
+}
+
+export function usePotionOutsideCombat(run, slotIndex) {
+  const itemId = run.player.potions[slotIndex];
+  if (!itemId) return { used: false, reason: 'empty_slot' };
+  const item = ITEMS[itemId];
+  if (!item || item.type !== 'potion') return { used: false, reason: 'not_potion' };
+
+  if (item.effect.instantHeal) {
+    const healed = Math.min(run.player.maxHp - run.player.hp, item.effect.instantHeal);
+    run.player.hp += healed;
+    run.message = `Usaste ${item.name}: recuperas +${healed} HP.`;
+  } else if (item.effect.regenAmount) {
+    const immediate = item.effect.regenAmount * item.effect.regenTurns;
+    const healed = Math.min(run.player.maxHp - run.player.hp, immediate);
+    run.player.hp += healed;
+    run.message = `Usaste ${item.name}: recuperas +${healed} HP.`;
+  } else if (item.effect.restoreEnergy) {
+    const before = run.time.energy;
+    run.time.energy = Math.min(run.time.maxEnergy, run.time.energy + item.effect.restoreEnergy);
+    run.player.energy = run.time.energy;
+    syncPlayerDerivedStats(run.player, run.time.energy === 0);
+    run.message = `Usaste ${item.name}: recuperas +${run.time.energy - before} de Energía.`;
+  }
+
+  run.player.potions[slotIndex] = null;
+  run.emote = 'happy';
+  return { used: true, itemId };
+}
+
+export function isRunNight(run) {
+  return isNight(run.time.hour);
+}
