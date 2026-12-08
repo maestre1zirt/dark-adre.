@@ -21,6 +21,45 @@ export function computeLootDropChance(luck = 0, corruptionTier = null, isBoss = 
   return Math.min(0.95, base + Math.max(0, luck) * 0.004);
 }
 
+export function getCombatStatusBadges(combat) {
+  if (!combat) return { player: [], enemy: [] };
+
+  const playerBadges = [];
+  const enemyBadges = [];
+
+  if (combat.playerBuffs?.tauntTurns > 0) {
+    playerBadges.push({ label: `FURIA ${combat.playerBuffs.tauntTurns}T`, tone: 'warn' });
+  }
+  if (combat.playerBuffs?.regenTurns > 0) {
+    playerBadges.push({
+      label: `REGEN +${combat.playerBuffs.regenAmount} (${combat.playerBuffs.regenTurns}T)`,
+      tone: 'heal',
+    });
+  }
+  if (combat.playerBuffs?.dodgeNext) {
+    playerBadges.push({ label: 'EVASIÓN 60%', tone: 'buff' });
+  }
+
+  const enemy = combat.enemy;
+  if (enemy) {
+    const nextAttack = (combat.enemyAttackCount || 0) + 1;
+    if (enemy.passiveType === 'pierce_every_2' && nextAttack % 2 === 0) {
+      enemyBadges.push({ label: 'PRÓX. PERFORA', tone: 'danger' });
+    }
+    if (enemy.passiveType === 'heavy_every_3' && nextAttack % 3 === 0) {
+      enemyBadges.push({ label: 'PRÓX. BRUTAL', tone: 'danger' });
+    }
+    if (enemy.passiveType === 'drain_life') {
+      enemyBadges.push({ label: 'DRENA +3 HP', tone: 'warn' });
+    }
+    if (enemy.passiveType === 'steal_gold') {
+      enemyBadges.push({ label: 'ROBA ORO', tone: 'warn' });
+    }
+  }
+
+  return { player: playerBadges, enemy: enemyBadges };
+}
+
 export function createCombat(player, enemyId, corruptionState = null) {
   const template = ENEMIES[enemyId];
   if (!template) {
@@ -37,6 +76,9 @@ export function createCombat(player, enemyId, corruptionState = null) {
 
   return {
     turn: 1,
+    eventSeq: 0,
+    lastPopups: [],
+    lastEnemyAnim: null,
     corruptionTier: tier.id,
     corruptionLabel: tier.label,
     accuracy: tier.accuracy,
@@ -118,6 +160,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   }
 
   const log = [...combat.log];
+  const popups = [];
   const enemy = combat.enemy;
   let strongPenalty = false;
   let playerAttackDamage = 0;
@@ -162,8 +205,11 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
 
   let playerDidCrit = false;
   let playerDealt = 0;
+  let enemyAnim = 'hit';
 
   if (!hitSuccess) {
+    enemyAnim = 'miss';
+    popups.push({ target: 'enemy', kind: 'miss', text: 'FALLO' });
     log.push(`¡La niebla nubla tu vista (${effectiveAccuracy}% prec.)! Fallas el ataque.`);
   } else {
     playerAttackDamage = Math.round(playerAttackDamage * (combat.playerDamageMult || 1));
@@ -179,6 +225,12 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
 
     const hit = applyDamage(enemy, playerAttackDamage, false);
     playerDealt = hit.mitigated;
+    enemyAnim = playerDidCrit ? 'crit' : 'hit';
+    popups.push({
+      target: 'enemy',
+      kind: playerDidCrit ? 'crit' : 'damage',
+      text: playerDidCrit ? `¡CRÍTICO! -${hit.mitigated}` : `-${hit.mitigated}`,
+    });
     log.push(`${playerDidCrit ? '¡CRÍTICO! ' : ''}Infliges ${hit.mitigated} de daño a ${enemy.name}.`);
   }
 
@@ -186,9 +238,23 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     combat.status = 'victory';
     combat.rewards = buildVictoryRewards(combat, player, rng);
     player.gold += combat.rewards.gold;
+    if (combat.rewards.amuletHeal > 0) {
+      popups.push({ target: 'player', kind: 'heal', text: `+${combat.rewards.amuletHeal} HP` });
+    }
     log.push(`¡Victoria! Obtienes +${combat.rewards.gold} oro y +${combat.rewards.knowledge} Conocimiento.`);
+    combat.eventSeq += 1;
+    combat.lastPopups = popups;
+    combat.lastEnemyAnim = enemyAnim;
     combat.log = log.slice(-10);
-    combat.lastResult = { playerDidCrit, playerMissed: !hitSuccess, playerDealt, enemyDealt: 0, enemyHpLost: 0 };
+    combat.lastResult = {
+      playerDidCrit,
+      playerMissed: !hitSuccess,
+      playerDealt,
+      enemyDealt: 0,
+      enemyHpLost: 0,
+      enemyAnim,
+      popups,
+    };
     return combat;
   }
 
@@ -217,17 +283,20 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
   }
 
   const enemyHit = applyDamage(player, enemyRaw, ignoreArmor);
+  popups.push({ target: 'player', kind: 'damage', text: `-${enemyHit.mitigated}` });
   log.push(`${enemy.name} contraataca por ${enemyHit.mitigated} de daño.`);
 
   if (enemy.passiveType === 'steal_gold' && enemyHit.hpLost > 0 && player.gold > 0) {
     const stolen = Math.min(3, player.gold);
     player.gold -= stolen;
+    popups.push({ target: 'player', kind: 'gold', text: `-${stolen} ORO` });
     log.push(`${enemy.name} te roba ${stolen} de oro al herirte.`);
   }
 
   if (enemy.passiveType === 'drain_life' && enemy.hp > 0 && enemy.hp < enemy.maxHp) {
     const drained = Math.min(enemy.maxHp - enemy.hp, 3);
     enemy.hp += drained;
+    popups.push({ target: 'enemy', kind: 'heal', text: `+${drained} HP` });
     log.push(`${enemy.name} absorbe vitalidad y recupera +${drained} HP.`);
   }
 
@@ -235,6 +304,9 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     const healed = Math.min(player.maxHp - player.hp, combat.playerBuffs.regenAmount);
     player.hp += healed;
     combat.playerBuffs.regenTurns -= 1;
+    if (healed > 0) {
+      popups.push({ target: 'player', kind: 'heal', text: `+${healed} HP` });
+    }
     log.push(`Regeneración: recuperas +${healed} HP.`);
   }
 
@@ -253,6 +325,9 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     combat.usedPotionThisTurn = false;
   }
 
+  combat.eventSeq += 1;
+  combat.lastPopups = popups;
+  combat.lastEnemyAnim = enemyAnim;
   combat.log = log.slice(-10);
   combat.lastResult = {
     playerDidCrit,
@@ -260,6 +335,8 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     playerDealt,
     enemyDealt: enemyHit.mitigated,
     enemyHpLost: enemyHit.hpLost,
+    enemyAnim,
+    popups,
   };
   return combat;
 }
@@ -270,15 +347,18 @@ export function useCombatPotion(combat, player, itemId, corruptionState = null) 
   if (!item || item.type !== 'potion') return { used: false, reason: 'not_potion' };
 
   const log = [...combat.log];
+  const popups = [];
   let updatedCorruption = corruptionState;
 
   if (item.effect.regenAmount) {
     combat.playerBuffs.regenAmount = item.effect.regenAmount;
     combat.playerBuffs.regenTurns = item.effect.regenTurns;
+    popups.push({ target: 'player', kind: 'heal', text: `REGEN ${item.effect.regenTurns}T` });
     log.push(`Bebes ${item.name}: curarás ${item.effect.regenAmount} HP por ${item.effect.regenTurns} turnos.`);
   } else if (item.effect.instantHeal) {
     const healed = Math.min(player.maxHp - player.hp, item.effect.instantHeal);
     player.hp += healed;
+    popups.push({ target: 'player', kind: 'heal', text: `+${healed} HP` });
     log.push(`Bebes ${item.name}: recuperas +${healed} HP.`);
   } else if (item.effect.purifySteps && corruptionState) {
     const purified = purifyCorruption(corruptionState, item.effect.purifySteps);
@@ -288,10 +368,14 @@ export function useCombatPotion(combat, player, itemId, corruptionState = null) 
     combat.corruptionLabel = tier.label;
     combat.accuracy = tier.accuracy;
     combat.playerDamageMult = tier.playerDamageMult;
+    popups.push({ target: 'player', kind: 'purify', text: `+${purified.stepsRestored} PASOS` });
     log.push(`Usas ${item.name}: purificas la niebla (+${purified.stepsRestored} pasos).`);
   }
 
   combat.usedPotionThisTurn = true;
+  combat.eventSeq += 1;
+  combat.lastPopups = popups;
+  combat.lastEnemyAnim = null;
   combat.log = log.slice(-10);
-  return { used: true, corruption: updatedCorruption };
+  return { used: true, corruption: updatedCorruption, popups };
 }

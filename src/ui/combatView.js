@@ -1,14 +1,24 @@
 import { CLASSES } from '../data/classes.js';
+import { getCombatStatusBadges } from '../engine/combat.js';
 import { getSpriteDataUrl, iconImgHtml } from './sprites.js';
 
-export function renderCombatView(container, run, combatSpeed, handlers) {
+export function renderCombatView(container, run, combatSpeed, handlers, isFreshAction = false) {
   const combat = run.combat;
   if (!combat) return;
 
   const cls = CLASSES[run.classId];
   const enemy = combat.enemy;
   const skillCd = combat.skillCooldown;
+  const badges = getCombatStatusBadges(combat);
+  const animMult = combatSpeed === 2 ? 0.52 : 1;
 
+  const enemyPopups = isFreshAction
+    ? (combat.lastPopups || []).filter((p) => p.target === 'enemy')
+    : [];
+  const enemyAnimClass =
+    isFreshAction && combat.lastEnemyAnim ? `anim-${combat.lastEnemyAnim}` : '';
+
+  container.style.setProperty('--anim-mult', String(animMult));
   container.style.backgroundImage = "url('assets/combat-bg-forest.jpg')";
   container.innerHTML = `
     <div class="combat-top-bar">
@@ -23,7 +33,15 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
     <div class="combat-middle">
       <div class="combat-arena">
         <div class="enemy-sprite-stage">
-          <img class="enemy-sprite-canvas" src="${getSpriteDataUrl(enemy.sprite)}" alt="${enemy.name}">
+          <div class="enemy-float-layer" aria-hidden="true">
+            ${enemyPopups
+              .map(
+                (p, idx) =>
+                  `<span class="float-text ${p.kind}" style="animation-delay:${Math.round(idx * 120 * animMult)}ms">${p.text}</span>`
+              )
+              .join('')}
+          </div>
+          <img class="enemy-sprite-canvas ${enemyAnimClass}" src="${getSpriteDataUrl(enemy.sprite)}" alt="${enemy.name}">
         </div>
         <div class="combat-log" id="combat-log">
           ${combat.log.map((line) => `<div>&gt; ${line}</div>`).join('')}
@@ -37,9 +55,24 @@ export function renderCombatView(container, run, combatSpeed, handlers) {
           <div>${iconImgHtml('armor_heavy')} ARM ${enemy.armor}</div>
           <div>${iconImgHtml('sword')} ATQ ${enemy.attack}</div>
         </div>
+        ${
+          badges.enemy.length > 0
+            ? `<div class="status-chips enemy-chips">${badges.enemy
+                .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
+                .join('')}</div>`
+            : ''
+        }
         <div class="enemy-passive">${enemy.passive}</div>
       </div>
     </div>
+
+    ${
+      badges.player.length > 0
+        ? `<div class="status-chips player-status-strip">${badges.player
+            .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
+            .join('')}</div>`
+        : ''
+    }
 
     <div class="combat-actions">
       <button class="combat-btn" data-action="quick" ${combat.status !== 'active' ? 'disabled' : ''}>

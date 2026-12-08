@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeLootDropChance,
   createCombat,
+  getCombatStatusBadges,
   performPlayerAction,
   useCombatPotion,
 } from '../src/engine/combat.js';
@@ -89,4 +90,39 @@ test('Frasco de incienso purifica la niebla en combate y victoria suma bonus de 
   }
   assert.equal(combat.status, 'victory');
   assert.equal(combat.rewards.knowledge, 2); // 1 base + 1 por tier corrupted al iniciar combate
+});
+
+test('eventos visuales flotantes (FALLO, CRÍTICO, daño, oro, purificación) y badges de estado', () => {
+  const hero = makeHero({ luck: 100, armor: 0 });
+  const combat = createCombat(hero, 'bandit', createCorruptionState());
+  assert.equal(combat.eventSeq, 0);
+
+  // Crítico contra bandido + contraataque con robo de oro
+  performPlayerAction(combat, hero, 'quick', () => 0.0);
+  assert.equal(combat.eventSeq, 1);
+  assert.equal(combat.lastEnemyAnim, 'crit');
+  assert.ok(combat.lastPopups.some((p) => p.target === 'enemy' && p.kind === 'crit' && p.text.includes('¡CRÍTICO!')));
+  assert.ok(combat.lastPopups.some((p) => p.target === 'player' && p.kind === 'damage'));
+  assert.ok(combat.lastPopups.some((p) => p.target === 'player' && p.kind === 'gold' && p.text === '-3 ORO'));
+
+  // Fallo en alta corrupción
+  const abyss = advanceCorruption(createCorruptionState(), 30).state;
+  const missCombat = createCombat(hero, 'snake', abyss);
+  performPlayerAction(missCombat, hero, 'strong', () => 0.99);
+  assert.equal(missCombat.lastEnemyAnim, 'miss');
+  assert.ok(missCombat.lastPopups.some((p) => p.target === 'enemy' && p.kind === 'miss' && p.text === 'FALLO'));
+
+  // Badges: Serpiente tras 1 ataque anuncia PRÓX. PERFORA; Berserker con Provocar muestra FURIA
+  const snakeBadges = getCombatStatusBadges(missCombat);
+  assert.ok(snakeBadges.enemy.some((b) => b.label === 'PRÓX. PERFORA'));
+
+  performPlayerAction(missCombat, hero, 'skill', () => 0.1);
+  const furyBadges = getCombatStatusBadges(missCombat);
+  assert.ok(furyBadges.player.some((b) => b.label.startsWith('FURIA')));
+
+  // Poción incrementa eventSeq y genera popup de curación en combate activo contra Jefe
+  const bossCombat = createCombat(makeHero({ luck: 0 }), 'ruins_guardian', abyss);
+  const potRes = useCombatPotion(bossCombat, hero, 'crimson_elixir', abyss);
+  assert.equal(potRes.used, true);
+  assert.ok(potRes.popups.some((p) => p.target === 'player' && p.kind === 'heal'));
 });

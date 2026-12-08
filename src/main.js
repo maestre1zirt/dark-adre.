@@ -131,6 +131,7 @@ const app = {
   combatSpeed: 1,
   crtEnabled: true,
   hoverTile: null,
+  lastRenderedCombatSeq: 0,
   tick: 0,
 };
 
@@ -152,6 +153,7 @@ const dom = {
   inventoryPanel: document.getElementById('inventory-panel'),
   timelinePanel: document.getElementById('timeline-panel'),
   portraitDock: document.getElementById('portrait-dock'),
+  portraitFloatLayer: document.getElementById('portrait-float-layer'),
   portraitImg: document.getElementById('reactive-portrait'),
   portraitEmote: document.getElementById('portrait-emote'),
   tooltip: document.getElementById('tooltip'),
@@ -188,6 +190,21 @@ function moveTooltip(e) {
 
 function hideTooltip() {
   dom.tooltip.classList.add('hidden');
+}
+
+function spawnPortraitPopups(popups, combatSpeed) {
+  if (!dom.portraitFloatLayer || !Array.isArray(popups) || popups.length === 0) return;
+  const animMult = combatSpeed === 2 ? 0.52 : 1;
+  dom.portraitFloatLayer.style.setProperty('--anim-mult', String(animMult));
+
+  popups.forEach((p, idx) => {
+    const el = document.createElement('span');
+    el.className = `float-text ${p.kind}`;
+    el.textContent = p.text;
+    el.style.animationDelay = `${Math.round(idx * 110 * animMult)}ms`;
+    dom.portraitFloatLayer.appendChild(el);
+    setTimeout(() => el.remove(), Math.round((920 + idx * 120) * animMult));
+  });
 }
 
 function closeModal() {
@@ -567,6 +584,8 @@ function returnToTavern(
   app.tavernNotice = notice;
   app.screen = 'tavern';
   app.run = null;
+  app.lastRenderedCombatSeq = 0;
+  if (dom.portraitFloatLayer) dom.portraitFloatLayer.innerHTML = '';
   closeModal();
   hideTooltip();
   renderAll();
@@ -576,6 +595,8 @@ function returnToTitle() {
   app.screen = 'title';
   app.audioPanelOpen = false;
   app.titleIndex = hasAnySavedSlot(app.slots) ? 0 : 1;
+  app.lastRenderedCombatSeq = 0;
+  if (dom.portraitFloatLayer) dom.portraitFloatLayer.innerHTML = '';
   closeModal();
   hideTooltip();
   renderAll();
@@ -674,6 +695,7 @@ function handleStepTo(tx, ty) {
     run.mode = 'combat';
     run.emote = 'alert';
     run.combat = createCombat(run.player, res.encounterEnemyId, run.corruption);
+    app.lastRenderedCombatSeq = 0;
     renderAll();
     return;
   }
@@ -689,6 +711,7 @@ function handleStepTo(tx, ty) {
     run.mode = 'combat';
     run.emote = 'alert';
     run.combat = createCombat(run.player, ambushEnemy, run.corruption);
+    app.lastRenderedCombatSeq = 0;
     run.combat.log.unshift('¡La niebla corrupta materializa un enemigo frente a ti!');
   }
 
@@ -793,7 +816,7 @@ function handleCombatAction(actionType) {
 
   if (run.player.hp < prevHp) {
     run.emote = 'hurt';
-    setTimeout(() => soundEngine.playSfx('player_hit'), 110);
+    setTimeout(() => soundEngine.playSfx('player_hit'), Math.round(110 / app.combatSpeed));
   } else if (run.combat.lastResult?.playerDidCrit) {
     run.emote = 'happy';
   }
@@ -801,11 +824,11 @@ function handleCombatAction(actionType) {
   renderAll();
 
   if (run.combat.status === 'victory') {
-    setTimeout(() => soundEngine.playSfx('victory'), 180);
+    setTimeout(() => soundEngine.playSfx('victory'), Math.round(180 / app.combatSpeed));
     handleCombatVictory();
   } else if (run.combat.status === 'defeat') {
     run.mode = 'defeat';
-    setTimeout(() => soundEngine.playSfx('defeat'), 180);
+    setTimeout(() => soundEngine.playSfx('defeat'), Math.round(180 / app.combatSpeed));
     showModal(
       'DERROTA',
       `Caíste ante ${run.combat.enemy.name}. Despiertas de nuevo en El Último Rescoldo con el Conocimiento reunido.`,
@@ -1054,14 +1077,26 @@ function renderAll() {
   if (run.mode === 'combat') {
     dom.exploreViewport.classList.remove('active');
     dom.combatViewport.classList.add('active');
-    renderCombatView(dom.combatViewport, run, app.combatSpeed, {
-      onSpeedChange: (spd) => {
-        app.combatSpeed = spd;
-        soundEngine.playSfx('ui_click');
-        renderAll();
+    const isFreshAction = run.combat.eventSeq > app.lastRenderedCombatSeq;
+    renderCombatView(
+      dom.combatViewport,
+      run,
+      app.combatSpeed,
+      {
+        onSpeedChange: (spd) => {
+          app.combatSpeed = spd;
+          soundEngine.playSfx('ui_click');
+          renderAll();
+        },
+        onCombatAction: handleCombatAction,
       },
-      onCombatAction: handleCombatAction,
-    });
+      isFreshAction
+    );
+    if (isFreshAction) {
+      const playerPopups = (run.combat.lastPopups || []).filter((p) => p.target === 'player');
+      spawnPortraitPopups(playerPopups, app.combatSpeed);
+      app.lastRenderedCombatSeq = run.combat.eventSeq;
+    }
   } else {
     dom.combatViewport.classList.remove('active');
     dom.exploreViewport.classList.add('active');
