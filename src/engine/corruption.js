@@ -2,6 +2,12 @@ export const MAX_CORRUPTION_STEPS = 40;
 export const CAMPFIRE_PURIFY_STEPS = 12;
 export const COMBAT_CORRUPTION_COST = 2;
 export const INCENSE_PURIFY_STEPS = 8;
+export const ADAPTATION_STEPS_PER_POINT = 3;
+export const ADAPTATION_ACCURACY_PER_POINT = 2;
+
+export function getMaxStepsForAdaptation(adaptation = 0) {
+  return MAX_CORRUPTION_STEPS + Math.max(0, adaptation) * ADAPTATION_STEPS_PER_POINT;
+}
 
 export function createCorruptionState(maxSteps = MAX_CORRUPTION_STEPS) {
   return {
@@ -11,13 +17,45 @@ export function createCorruptionState(maxSteps = MAX_CORRUPTION_STEPS) {
   };
 }
 
+export function syncCorruptionMaxSteps(state, adaptation = 0) {
+  const targetMax = getMaxStepsForAdaptation(adaptation);
+  const diff = targetMax - state.maxSteps;
+  const nextStepsLeft = Math.max(
+    1,
+    Math.min(targetMax, diff > 0 ? state.stepsLeft + diff : state.stepsLeft)
+  );
+  return {
+    ...state,
+    maxSteps: targetMax,
+    stepsLeft: nextStepsLeft,
+  };
+}
+
 export function getCorruptionPercent(state) {
   if (!state || !state.maxSteps) return 0;
   const used = state.maxSteps - Math.max(0, state.stepsLeft);
   return Math.max(0, Math.min(100, Math.round((used / state.maxSteps) * 100)));
 }
 
-export function getCorruptionTier(state) {
+function getDrainInterval(tierId, adaptation = 0) {
+  const adapt = Math.max(0, adaptation);
+  if (tierId === 'corrupted') {
+    if (adapt >= 6) return 0; // Inmune al drenaje en niebla corrompida
+    if (adapt >= 3) return 3;
+    return 2;
+  }
+  if (tierId === 'abyss' || tierId === 'consumed') {
+    if (adapt >= 6) return 3;
+    if (adapt >= 3) return 2;
+    return 1;
+  }
+  return 0;
+}
+
+export function getCorruptionTier(state, adaptation = 0) {
+  const adapt = Math.max(0, adaptation);
+  const accBonus = adapt * ADAPTATION_ACCURACY_PER_POINT;
+
   if (!state || state.stepsLeft <= 0) {
     return {
       id: 'consumed',
@@ -28,7 +66,7 @@ export function getCorruptionTier(state) {
       enemyHpMult: 1.3,
       bonusKnowledge: 2,
       goldMult: 1.75,
-      stepHpDrain: 1,
+      drainInterval: 1,
       extraSpawnChance: 0,
       visionRadius: 1.5,
     };
@@ -39,13 +77,13 @@ export function getCorruptionTier(state) {
     return {
       id: 'abyss',
       label: 'ABISMO',
-      accuracy: 70,
+      accuracy: Math.min(100, 70 + accBonus),
       playerDamageMult: 1.25,
       enemyAttackMult: 1.4,
       enemyHpMult: 1.3,
       bonusKnowledge: 2,
       goldMult: 1.75,
-      stepHpDrain: 1,
+      drainInterval: getDrainInterval('abyss', adapt),
       extraSpawnChance: 0.22,
       visionRadius: 2.0,
     };
@@ -54,13 +92,13 @@ export function getCorruptionTier(state) {
     return {
       id: 'corrupted',
       label: 'CORROMPIDO',
-      accuracy: 85,
+      accuracy: Math.min(100, 85 + accBonus),
       playerDamageMult: 1.15,
       enemyAttackMult: 1.2,
       enemyHpMult: 1.15,
       bonusKnowledge: 1,
       goldMult: 1.35,
-      stepHpDrain: 0.5,
+      drainInterval: getDrainInterval('corrupted', adapt),
       extraSpawnChance: 0.08,
       visionRadius: 2.4,
     };
@@ -74,15 +112,16 @@ export function getCorruptionTier(state) {
     enemyHpMult: 1.0,
     bonusKnowledge: 0,
     goldMult: 1.0,
-    stepHpDrain: 0,
+    drainInterval: 0,
     extraSpawnChance: 0,
     visionRadius: 2.8,
   };
 }
 
-export function advanceCorruption(state, steps = 1) {
+export function advanceCorruption(state, steps = 1, adaptation = 0) {
+  const prevTotal = state.totalStepsTaken || 0;
   const nextStepsLeft = Math.max(0, state.stepsLeft - steps);
-  const nextTotal = (state.totalStepsTaken || 0) + steps;
+  const nextTotal = prevTotal + steps;
   const nextState = {
     ...state,
     stepsLeft: nextStepsLeft,
@@ -90,12 +129,13 @@ export function advanceCorruption(state, steps = 1) {
   };
 
   const percent = getCorruptionPercent(nextState);
-  const tier = getCorruptionTier(nextState);
+  const tier = getCorruptionTier(nextState, adaptation);
   let hpDrain = 0;
-  if (tier.id === 'abyss') {
-    hpDrain = steps;
-  } else if (tier.id === 'corrupted') {
-    hpDrain = nextTotal % 2 === 0 ? 1 : 0;
+
+  if (tier.drainInterval > 0) {
+    for (let s = prevTotal + 1; s <= nextTotal; s += 1) {
+      if (s % tier.drainInterval === 0) hpDrain += 1;
+    }
   }
 
   return {

@@ -1,7 +1,38 @@
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { ITEMS } from '../data/items.js';
-import { createCorruptionState, purifyCorruption } from './corruption.js';
+import {
+  createCorruptionState,
+  getMaxStepsForAdaptation,
+  purifyCorruption,
+} from './corruption.js';
 import { createWorld, populateWorldEncounters } from './world.js';
+
+export const STAT_POINT_GAINS = {
+  maxHp: 4,
+  armor: 1,
+  attack: 1,
+  luck: 3,
+  adaptation: 1,
+};
+
+export function createEmptyStatPoints() {
+  return {
+    maxHp: 0,
+    armor: 0,
+    attack: 0,
+    luck: 0,
+    adaptation: 0,
+  };
+}
+
+function normalizeStatPoints(saved) {
+  const base = createEmptyStatPoints();
+  if (!saved || typeof saved !== 'object') return base;
+  for (const key of Object.keys(base)) {
+    base[key] = Math.max(0, Math.floor(Number(saved[key]) || 0));
+  }
+  return base;
+}
 
 export function createMetaState(saved = null) {
   if (saved && typeof saved === 'object') {
@@ -10,6 +41,14 @@ export function createMetaState(saved = null) {
       classLevels: {
         berserker: Math.max(1, Number(saved.classLevels?.berserker) || 1),
         rogue: Math.max(1, Number(saved.classLevels?.rogue) || 1),
+      },
+      unspentPoints: {
+        berserker: Math.max(0, Math.floor(Number(saved.unspentPoints?.berserker) || 0)),
+        rogue: Math.max(0, Math.floor(Number(saved.unspentPoints?.rogue) || 0)),
+      },
+      statPoints: {
+        berserker: normalizeStatPoints(saved.statPoints?.berserker),
+        rogue: normalizeStatPoints(saved.statPoints?.rogue),
       },
       victories: Math.max(0, Number(saved.victories) || 0),
       runs: Math.max(0, Number(saved.runs) || 0),
@@ -21,13 +60,23 @@ export function createMetaState(saved = null) {
       berserker: 1,
       rogue: 1,
     },
+    unspentPoints: {
+      berserker: 0,
+      rogue: 0,
+    },
+    statPoints: {
+      berserker: createEmptyStatPoints(),
+      rogue: createEmptyStatPoints(),
+    },
     victories: 0,
     runs: 0,
   };
 }
 
+// Curva exigente: Nv1->2: 3, Nv2->3: 7, Nv3->4: 12, Nv4->5: 18, Nv5->6: 25
 export function getUpgradeCost(level) {
-  return level * 2;
+  const lv = Math.max(1, level);
+  return lv * 3 + Math.floor(((lv - 1) * lv) / 2);
 }
 
 export function upgradeClass(meta, classId) {
@@ -41,23 +90,52 @@ export function upgradeClass(meta, classId) {
   }
   meta.knowledge -= cost;
   meta.classLevels[classId] = currentLevel + 1;
+  meta.unspentPoints[classId] = (meta.unspentPoints[classId] || 0) + 1;
   return {
     upgraded: true,
     newLevel: meta.classLevels[classId],
+    unspentPoints: meta.unspentPoints[classId],
     cost,
   };
 }
 
-export function computePlayerStats(classId, level, equipment = {}) {
+export function allocateStatPoint(meta, classId, statKey) {
+  if (!CLASSES[classId]) {
+    return { allocated: false, reason: 'invalid_class' };
+  }
+  if (!(statKey in STAT_POINT_GAINS)) {
+    return { allocated: false, reason: 'invalid_stat' };
+  }
+  const available = meta.unspentPoints?.[classId] || 0;
+  if (available <= 0) {
+    return { allocated: false, reason: 'no_points' };
+  }
+
+  meta.unspentPoints[classId] = available - 1;
+  if (!meta.statPoints[classId]) {
+    meta.statPoints[classId] = createEmptyStatPoints();
+  }
+  meta.statPoints[classId][statKey] = (meta.statPoints[classId][statKey] || 0) + 1;
+
+  return {
+    allocated: true,
+    statKey,
+    pointsInStat: meta.statPoints[classId][statKey],
+    remainingPoints: meta.unspentPoints[classId],
+  };
+}
+
+export function computePlayerStats(classId, allocatedStats = {}, equipment = {}) {
   const cls = CLASSES[classId];
   if (!cls) throw new Error(`Clase desconocida: ${classId}`);
 
-  const extraLevels = Math.max(0, level - 1);
+  const pts = normalizeStatPoints(allocatedStats);
   const stats = {
-    maxHp: cls.baseStats.maxHp + cls.perLevel.maxHp * extraLevels,
-    armor: cls.baseStats.armor + cls.perLevel.armor * extraLevels,
-    attack: cls.baseStats.attack + cls.perLevel.attack * extraLevels,
-    luck: cls.baseStats.luck + cls.perLevel.luck * extraLevels,
+    maxHp: cls.baseStats.maxHp + pts.maxHp * STAT_POINT_GAINS.maxHp,
+    armor: cls.baseStats.armor + pts.armor * STAT_POINT_GAINS.armor,
+    attack: cls.baseStats.attack + pts.attack * STAT_POINT_GAINS.attack,
+    luck: cls.baseStats.luck + pts.luck * STAT_POINT_GAINS.luck,
+    adaptation: cls.baseStats.adaptation + pts.adaptation * STAT_POINT_GAINS.adaptation,
   };
 
   for (const itemId of Object.values(equipment)) {
@@ -68,19 +146,21 @@ export function computePlayerStats(classId, level, equipment = {}) {
     if (item.stats.armor) stats.armor += item.stats.armor;
     if (item.stats.attack) stats.attack += item.stats.attack;
     if (item.stats.luck) stats.luck += item.stats.luck;
+    if (item.stats.adaptation) stats.adaptation += item.stats.adaptation;
   }
 
   return stats;
 }
 
 export function syncPlayerDerivedStats(player) {
-  const stats = computePlayerStats(player.classId, player.level, player.equipment);
+  const stats = computePlayerStats(player.classId, player.statPoints, player.equipment);
   const hpDiff = stats.maxHp - player.maxHp;
   player.maxHp = stats.maxHp;
   player.hp = Math.min(player.maxHp, Math.max(1, player.hp + Math.max(0, hpDiff)));
   player.armor = stats.armor;
   player.attack = stats.attack;
   player.luck = stats.luck;
+  player.adaptation = stats.adaptation;
   return player;
 }
 
@@ -91,14 +171,15 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
   const heroName = rawName || getDefaultHeroName(classId, gender);
 
   const level = meta.classLevels[classId] || 1;
+  const statPoints = normalizeStatPoints(meta.statPoints?.[classId]);
   const equipment = {
     amulet: 'blood_amulet',
     armor: null,
     weapon: 'rusty_sword',
     ring: null,
   };
-  const stats = computePlayerStats(classId, level, equipment);
-  const corruption = createCorruptionState();
+  const stats = computePlayerStats(classId, statPoints, equipment);
+  const corruption = createCorruptionState(getMaxStepsForAdaptation(stats.adaptation));
 
   let world;
   if (options.existingWorld) {
@@ -118,8 +199,8 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
     gender,
     heroName,
     level,
-    mode: 'explore', // 'explore' | 'combat' | 'defeat'
-    emote: 'normal', // 'normal' | 'alert' | 'happy' | 'hurt'
+    mode: 'explore',
+    emote: 'normal',
     message: 'Sales de El Último Rescoldo. Regresa a la Taberna antes de que la niebla consuma tu reloj.',
     corruption,
     world,
@@ -129,11 +210,13 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
       gender,
       heroName,
       level,
+      statPoints,
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       armor: stats.armor,
       attack: stats.attack,
       luck: stats.luck,
+      adaptation: stats.adaptation,
       gold: 15,
       equipment,
       backpack: [null, null, null],

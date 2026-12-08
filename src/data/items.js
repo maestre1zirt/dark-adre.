@@ -86,8 +86,8 @@ export const ITEMS = {
     type: 'amulet',
     icon: 'amulet_frost',
     rarity: 'raro',
-    stats: { armor: 2, luck: 5 },
-    description: '+2 de Armadura y +5% de Suerte.',
+    stats: { armor: 1, luck: 3, adaptation: 1 },
+    description: '+1 de Armadura, +3% de Suerte y +1 de Adaptación.',
   },
 };
 

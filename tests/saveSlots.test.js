@@ -27,7 +27,13 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   assert.equal(hasAnySavedSlot(slots), false);
 
   const world1 = createWorld(808);
-  const meta1 = createMetaState({ knowledge: 5, classLevels: { berserker: 3, rogue: 1 }, victories: 2 });
+  const meta1 = createMetaState({
+    knowledge: 5,
+    classLevels: { berserker: 3, rogue: 1 },
+    unspentPoints: { berserker: 1, rogue: 0 },
+    statPoints: { berserker: { maxHp: 0, armor: 0, attack: 0, luck: 0, adaptation: 1 } },
+    victories: 2,
+  });
   slots = saveToSlot(
     slots,
     0,
@@ -41,6 +47,8 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   const loaded = loadFromSlot(slots, 0);
   assert.equal(loaded.heroName, 'Torin');
   assert.equal(loaded.meta.classLevels.berserker, 3);
+  assert.equal(loaded.meta.unspentPoints.berserker, 1);
+  assert.equal(loaded.meta.statPoints.berserker.adaptation, 1);
   assert.deepEqual(loaded.world.tiles, world1.tiles);
   loaded.meta.knowledge = 999;
   assert.equal(slots[0].meta.knowledge, 5);

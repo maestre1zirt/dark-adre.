@@ -4,6 +4,7 @@ import { createCombat, performPlayerAction } from '../src/engine/combat.js';
 import { advanceCorruption, restAtWorldCampfire } from '../src/engine/corruption.js';
 import {
   addItem,
+  allocateStatPoint,
   createMetaState,
   createRunState,
   equipFromBackpack,
@@ -36,10 +37,12 @@ function findPathToEnemy(world) {
 }
 
 test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera y regreso a Taberna', () => {
-  const meta = createMetaState({ knowledge: 2 });
+  const meta = createMetaState({ knowledge: 3 });
   assert.equal(upgradeClass(meta, 'berserker').upgraded, true);
+  assert.equal(allocateStatPoint(meta, 'berserker', 'adaptation').allocated, true);
 
   const run = createRunState(meta, 'berserker', 2026, { gender: 'male', heroName: 'Torin' });
+  assert.equal(run.corruption.maxSteps, 43);
   const path = findPathToEnemy(run.world);
   assert.ok(path && path.length >= 1);
 
@@ -55,7 +58,7 @@ test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera 
   }
 
   assert.ok(encounterEnemyId);
-  assert.ok(run.corruption.stepsLeft < 40);
+  assert.ok(run.corruption.stepsLeft < 43);
 
   const combat = createCombat(run.player, encounterEnemyId, run.corruption);
   let guard = 0;

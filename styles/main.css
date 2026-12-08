@@ -1883,3 +1883,36 @@ html, body {
   border-color: #5b9950;
   color: #8ce382;
 }
+
+/* ===========================
+   5 ESTADÍSTICAS Y ASIGNACIÓN DE PUNTOS
+   =========================== */
+.tavern-board.wide-board {
+  width: 540px;
+}
+
+.board-stats.five-cols {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.unspent-banner {
+  background: rgba(78, 40, 29, 0.92);
+  border: 1px solid var(--border-bright);
+  color: #ffe8c8;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.stat-alloc-btn {
+  margin-top: 5px;
+  width: 100%;
+  padding: 3px 2px;
+  font-size: 7.5px;
+}
+
+.stat-val.adapt {
+  color: #c192e0;
+}

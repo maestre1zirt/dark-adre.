@@ -4,6 +4,7 @@ import {
   INNKEEPER_PORTRAIT,
   getInnkeeperIntroLines,
 } from '../data/tavernLore.js';
+import { getMaxStepsForAdaptation } from '../engine/corruption.js';
 import { computePlayerStats, getUpgradeCost } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -18,10 +19,12 @@ export function renderTavern(
   const variant = getClassVariant(cls.id, selectedGender);
   const displayName = heroName?.trim() || variant.defaultName;
   const level = meta.classLevels[cls.id] || 1;
-  const stats = computePlayerStats(cls.id, level, {}, false);
+  const unspent = meta.unspentPoints?.[cls.id] || 0;
+  const stats = computePlayerStats(cls.id, meta.statPoints?.[cls.id], {});
   const upgradeCost = getUpgradeCost(level);
   const canUpgrade = meta.knowledge >= upgradeCost;
   const muted = Boolean(audioState?.muted);
+  const maxSteps = getMaxStepsForAdaptation(stats.adaptation);
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
 
@@ -139,6 +142,14 @@ export function renderTavern(
     return;
   }
 
+  const statItems = [
+    { key: 'maxHp', label: 'VIDA', icon: 'heart', val: `${stats.maxHp}`, gain: '+4 HP' },
+    { key: 'armor', label: 'ARMADURA', icon: 'armor_heavy', val: `${stats.armor}`, gain: '+1 ARM' },
+    { key: 'attack', label: 'ATAQUE', icon: 'sword', val: `${stats.attack}`, gain: '+1 ATQ' },
+    { key: 'luck', label: 'SUERTE', icon: 'crit', val: `${stats.luck}%`, gain: '+3% SUE' },
+    { key: 'adaptation', label: 'ADAPT.', icon: 'adaptation', val: `${stats.adaptation}`, gain: '+1 (+3p)' },
+  ];
+
   container.innerHTML = `
     <div class="tavern-layout">
       <div class="tavern-top">
@@ -153,29 +164,34 @@ export function renderTavern(
           ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
         </div>
 
-        <div class="tavern-board">
+        <div class="tavern-board wide-board">
           <div class="board-head">
             <span class="board-class-name">${displayName.toUpperCase()} · ${variant.classTitle.toUpperCase()}</span>
-            <span class="board-level">NV ${level} · ${cls.subtitle}</span>
+            <span class="board-level">NV ${level} · ${maxSteps} PASOS MÁX.</span>
           </div>
 
-          <div class="board-stats four-cols">
-            <div class="board-stat">
-              <div class="muted-text">VIDA</div>
-              <div class="board-stat-val">${iconImgHtml('heart')}<span>${stats.maxHp}</span></div>
-            </div>
-            <div class="board-stat">
-              <div class="muted-text">ARMADURA</div>
-              <div class="board-stat-val">${iconImgHtml('armor_heavy')}<span>${stats.armor}</span></div>
-            </div>
-            <div class="board-stat">
-              <div class="muted-text">ATAQUE</div>
-              <div class="board-stat-val">${iconImgHtml('sword')}<span>${stats.attack}</span></div>
-            </div>
-            <div class="board-stat">
-              <div class="muted-text">SUERTE</div>
-              <div class="board-stat-val">${iconImgHtml('crit')}<span>${stats.luck}%</span></div>
-            </div>
+          ${
+            unspent > 0
+              ? `<div class="unspent-banner">PUNTOS POR ASIGNAR: ${unspent} — ELIGE UNA ESTADÍSTICA (+)</div>`
+              : ''
+          }
+
+          <div class="board-stats five-cols">
+            ${statItems
+              .map(
+                (st) => `
+                  <div class="board-stat">
+                    <div class="muted-text">${st.label}</div>
+                    <div class="board-stat-val">${iconImgHtml(st.icon)}<span>${st.val}</span></div>
+                    ${
+                      unspent > 0
+                        ? `<button class="retro-btn primary stat-alloc-btn" data-alloc-stat="${st.key}" type="button" title="Asignar +1 punto (${st.gain})">+ (${st.gain})</button>`
+                        : ''
+                    }
+                  </div>
+                `
+              )
+              .join('')}
           </div>
 
           <div class="board-skill-row">
@@ -185,7 +201,7 @@ export function renderTavern(
             </div>
             <div class="board-actions">
               <button id="btn-upgrade-class" class="retro-btn" ${canUpgrade ? '' : 'disabled'}>
-                MEJORAR (${upgradeCost} CONOC.)
+                SUBIR NIVEL (${upgradeCost} CONOC.)
               </button>
               <button id="btn-start-run" class="retro-btn primary">
                 SALIR AL VALLE
@@ -237,6 +253,12 @@ export function renderTavern(
 
   container.querySelector('#btn-upgrade-class')?.addEventListener('click', () => {
     handlers.onUpgradeClass(cls.id);
+  });
+
+  container.querySelectorAll('[data-alloc-stat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onAllocateStat(cls.id, btn.dataset.allocStat);
+    });
   });
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {

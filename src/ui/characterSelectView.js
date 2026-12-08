@@ -1,4 +1,5 @@
 import { CLASS_ORDER, CLASSES, getClassVariant, getDefaultHeroName } from '../data/classes.js';
+import { getMaxStepsForAdaptation } from '../engine/corruption.js';
 import { computePlayerStats } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -10,7 +11,7 @@ export function renderCharacterSelect(
   const cls = CLASSES[selectedClassId] || CLASSES.berserker;
   const variant = getClassVariant(cls.id, selectedGender);
   const level = meta.classLevels[cls.id] || 1;
-  const stats = computePlayerStats(cls.id, level, {}, false);
+  const stats = computePlayerStats(cls.id, meta.statPoints?.[cls.id], {});
   const currentName = heroName || variant.defaultName;
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
@@ -101,7 +102,7 @@ export function renderCharacterSelect(
             </div>
           </div>
 
-          <div class="board-stats four-cols">
+          <div class="board-stats five-cols">
             <div class="board-stat">
               <div class="muted-text">VIDA</div>
               <div class="board-stat-val">${iconImgHtml('heart')}<span>${stats.maxHp}</span></div>
@@ -118,6 +119,13 @@ export function renderCharacterSelect(
               <div class="muted-text">SUERTE</div>
               <div class="board-stat-val">${iconImgHtml('crit')}<span>${stats.luck}%</span></div>
             </div>
+            <div class="board-stat">
+              <div class="muted-text">ADAPT.</div>
+              <div class="board-stat-val">${iconImgHtml('adaptation')}<span>${stats.adaptation}</span></div>
+            </div>
+          </div>
+          <div class="muted-text" style="font-size:17px;text-align:center;">
+            Reloj Corrupto inicial: ${getMaxStepsForAdaptation(stats.adaptation)} pasos máx.
           </div>
 
           <div class="cs-footer-actions">

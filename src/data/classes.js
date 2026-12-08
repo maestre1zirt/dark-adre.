@@ -8,12 +8,7 @@ export const CLASSES = {
       armor: 2,
       attack: 11,
       luck: 15,
-    },
-    perLevel: {
-      maxHp: 4,
-      armor: 0,
-      attack: 1,
-      luck: 1,
+      adaptation: 0,
     },
     variants: {
       female: {
@@ -47,12 +42,7 @@ export const CLASSES = {
       armor: 1,
       attack: 11,
       luck: 30,
-    },
-    perLevel: {
-      maxHp: 3,
-      armor: 0,
-      attack: 1,
-      luck: 2,
+      adaptation: 0,
     },
     variants: {
       female: {

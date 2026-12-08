@@ -16,6 +16,7 @@ import {
   advanceCorruption,
   getCorruptionTier,
   restAtWorldCampfire,
+  syncCorruptionMaxSteps,
 } from './engine/corruption.js';
 import {
   LEGACY_STORAGE_KEYS,
@@ -30,6 +31,7 @@ import {
 } from './engine/saveSlots.js';
 import {
   addItem,
+  allocateStatPoint,
   createMetaState,
   createRunState,
   equipFromBackpack,
@@ -489,7 +491,8 @@ function openHelpModal() {
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
         <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
-        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong>. A mayor corrupción suben tu Daño y las recompensas, pero baja tu Precisión, pierdes Vida al caminar y salen más enemigos. ¡Si llegas a 0 pasos es <strong>muerte permanente</strong>!</div>
+        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡0 pasos = <strong>muerte permanente</strong>!</div>
+        <div><strong>Subida de Nivel:</strong> Gasta Conocimiento con Varek/Taberna para ganar <strong>+1 punto definitivo</strong> a elegir entre Vida, Armadura, Ataque, Suerte o Adaptación.</div>
         <div><strong>Curación y Guardado:</strong> Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando físicamente en la <strong>Taberna</strong>. Habla con <strong>Varek</strong> para guardar en 3 ranuras.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
         <div><strong>Atajos:</strong> [M] Silenciar audio · [C] Alternar filtro CRT · [Esc] Cerrar ventanas.</div>
@@ -536,7 +539,9 @@ function handleTitleActivate(itemId) {
 }
 
 function syncAudioTrack() {
-  const tier = app.run ? getCorruptionTier(app.run.corruption) : null;
+  const tier = app.run
+    ? getCorruptionTier(app.run.corruption, app.run.player?.adaptation || 0)
+    : null;
   const track = resolveTrackForContext({
     screen: app.screen,
     mode: app.run?.mode,
@@ -630,7 +635,7 @@ function handleStepTo(tx, ty) {
   const run = app.run;
   if (!run || run.mode !== 'explore' || app.modalOpen) return;
 
-  const currentTier = getCorruptionTier(run.corruption);
+  const currentTier = getCorruptionTier(run.corruption, run.player.adaptation);
   const res = movePlayer(run.world, tx, ty, currentTier.visionRadius);
   if (!res.moved) {
     if (res.reason === 'blocked') {
@@ -650,7 +655,7 @@ function handleStepTo(tx, ty) {
   }
 
   soundEngine.playSfx('step');
-  const adv = advanceCorruption(run.corruption, 1);
+  const adv = advanceCorruption(run.corruption, 1, run.player.adaptation);
   run.corruption = adv.state;
 
   if (adv.permadeath) {
@@ -727,7 +732,7 @@ function handleCombatVictory() {
     app.meta.victories += 1;
   }
 
-  const adv = advanceCorruption(run.corruption, COMBAT_CORRUPTION_COST);
+  const adv = advanceCorruption(run.corruption, COMBAT_CORRUPTION_COST, run.player.adaptation);
   run.corruption = adv.state;
   if (adv.permadeath) {
     renderAll();
@@ -958,7 +963,15 @@ function renderAll() {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
           if (up.upgraded) {
-            app.tavernNotice = `Nivel subido a Nv.${up.newLevel}. Habla con Varek si quieres guardar.`;
+            app.tavernNotice = `Subiste a Nv.${up.newLevel} (+1 punto de estadística). Asígnalo arriba y guarda con Varek.`;
+          }
+          renderAll();
+        },
+        onAllocateStat: (id, statKey) => {
+          const res = allocateStatPoint(app.meta, id, statKey);
+          soundEngine.playSfx(res.allocated ? 'upgrade' : 'blocked');
+          if (res.allocated) {
+            app.tavernNotice = `Punto asignado. Puntos restantes: ${res.remainingPoints}.`;
           }
           renderAll();
         },
@@ -1025,7 +1038,7 @@ function renderAll() {
 
   const run = app.run;
   if (!run) return;
-  const tier = getCorruptionTier(run.corruption);
+  const tier = getCorruptionTier(run.corruption, run.player.adaptation);
 
   dom.zoneCoords.textContent = `${run.world.playerPos.x},${run.world.playerPos.y}`;
   dom.stageBanner.textContent = run.message;
@@ -1036,6 +1049,7 @@ function renderAll() {
     onClickBackpack: (idx) => {
       const res = equipFromBackpack(run.player, idx);
       if (res.equipped) {
+        run.corruption = syncCorruptionMaxSteps(run.corruption, run.player.adaptation);
         soundEngine.playSfx('equip');
         run.message = `Equipaste ${ITEMS[res.itemId].name}.`;
         run.emote = 'happy';
@@ -1064,7 +1078,7 @@ function renderAll() {
     onHideTooltip: hideTooltip,
   });
 
-  renderCorruptionWatchPanel(dom.timelinePanel, run.corruption);
+  renderCorruptionWatchPanel(dom.timelinePanel, run.corruption, run.player.adaptation);
   renderPortraitDock(
     dom.portraitImg,
     dom.portraitEmote,
@@ -1108,14 +1122,14 @@ function renderAll() {
 dom.worldCanvas.addEventListener('mousemove', (e) => {
   if (!app.run || app.run.mode !== 'explore') return;
   app.hoverTile = screenToTile(dom.worldCanvas, e.clientX, e.clientY, app.run.world);
-  const tier = getCorruptionTier(app.run.corruption);
+  const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
   renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
 });
 
 dom.worldCanvas.addEventListener('mouseleave', () => {
   app.hoverTile = null;
   if (app.run && app.run.mode === 'explore') {
-    const tier = getCorruptionTier(app.run.corruption);
+    const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
     renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, null, app.tick);
   }
 });
@@ -1254,7 +1268,7 @@ window.addEventListener('keydown', (e) => {
 setInterval(() => {
   app.tick = (app.tick + 1) % 2;
   if (app.screen === 'game' && app.run && app.run.mode === 'explore') {
-    const tier = getCorruptionTier(app.run.corruption);
+    const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
     renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
   }
 }, 550);

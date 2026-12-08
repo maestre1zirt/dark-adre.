@@ -29,6 +29,10 @@ export function renderStatsPanel(container, player, tier) {
         <span class="stat-val crit">${player.luck}%</span>
       </div>
       <div class="stat-row">
+        <span class="stat-left">${iconImgHtml('adaptation')}<span>ADAPTACIÓN</span></span>
+        <span class="stat-val adapt">${player.adaptation || 0}</span>
+      </div>
+      <div class="stat-row">
         <span class="stat-left">${iconImgHtml('gold')}<span>ORO</span></span>
         <span class="stat-val gold">${player.gold}</span>
       </div>
@@ -168,15 +172,22 @@ function drawCorruptionWatchCanvas(canvas, percent, tierId) {
   ctx.fillRect(cx - 2, cy - 2, 4, 4);
 }
 
-export function renderCorruptionWatchPanel(container, corruption) {
+export function renderCorruptionWatchPanel(container, corruption, adaptation = 0) {
   const percent = getCorruptionPercent(corruption);
-  const tier = getCorruptionTier(corruption);
+  const tier = getCorruptionTier(corruption, adaptation);
+
+  const drainLabel =
+    tier.drainInterval === 0
+      ? 'sin pérdida de HP'
+      : tier.drainInterval === 1
+        ? '-1 HP/paso'
+        : `-1 HP/${tier.drainInterval} pasos`;
 
   const effectSummary =
     tier.id === 'abyss'
-      ? 'Niebla letal: +25% Daño, -1 HP/paso, brotan enemigos (+2 Conoc.)'
+      ? `Niebla letal: +25% Daño, ${drainLabel}, brotan enemigos (+2 Conoc.)`
       : tier.id === 'corrupted'
-        ? 'Niebla densa: +15% Daño, -1 HP/2 pasos (+1 Conoc. y +35% Oro)'
+        ? `Niebla densa: +15% Daño, ${drainLabel} (+1 Conoc. y +35% Oro)`
         : 'Aire respirable: 100% Precisión. Regresa a la Taberna o busca una hoguera.';
 
   container.innerHTML = `

@@ -66,7 +66,10 @@ export function createCombat(player, enemyId, corruptionState = null) {
     throw new Error(`Enemigo desconocido: ${enemyId}`);
   }
 
-  const tier = getCorruptionTier(corruptionState || { stepsLeft: 40, maxSteps: 40 });
+  const tier = getCorruptionTier(
+    corruptionState || { stepsLeft: 40, maxSteps: 40 },
+    player.adaptation || 0
+  );
   const scaledHp = Math.round(template.hp * tier.enemyHpMult);
   let scaledAttack = Math.round(template.attack * tier.enemyAttackMult);
 
@@ -363,7 +366,7 @@ export function useCombatPotion(combat, player, itemId, corruptionState = null) 
   } else if (item.effect.purifySteps && corruptionState) {
     const purified = purifyCorruption(corruptionState, item.effect.purifySteps);
     updatedCorruption = purified.state;
-    const tier = getCorruptionTier(updatedCorruption);
+    const tier = getCorruptionTier(updatedCorruption, player.adaptation || 0);
     combat.corruptionTier = tier.id;
     combat.corruptionLabel = tier.label;
     combat.accuracy = tier.accuracy;
