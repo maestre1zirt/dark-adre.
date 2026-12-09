@@ -249,6 +249,7 @@ export function createCombat(player, enemyId, corruptionState = null) {
       id: template.id,
       name: template.name,
       sprite: template.sprite,
+      portrait: template.portrait || null,
       hp: scaledHp,
       maxHp: scaledHp,
       attack: scaledAttack,

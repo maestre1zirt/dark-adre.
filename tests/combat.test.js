@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { ENEMIES } from '../src/data/enemies.js';
 import {
   computeLootDropChance,
   createCombat,
@@ -320,4 +323,22 @@ test('combate táctico: Sangrado al atacar, Aturdimiento táctico, Incienso puri
   assert.equal(cBoss.lastResult.triggeredPhase2, true);
   assert.ok(cBoss.lastVfx.includes('boss_phase2'));
   assert.equal(getNextEnemyIntent(cBoss).id, 'ruin_crush');
+});
+
+
+test('los 10 enemigos y jefes tienen ilustraciones PC-98 válidas en disco y en createCombat', () => {
+  const entries = Object.values(ENEMIES);
+  assert.equal(entries.length, 10);
+
+  for (const template of entries) {
+    assert.match(template.portrait || '', /^assets\/(enemy|boss)-[a-z0-9-]+\.jpg$/);
+    const fullPath = path.resolve(process.cwd(), template.portrait);
+    assert.equal(fs.existsSync(fullPath), true, `Falta retrato en disco: ${template.portrait}`);
+  }
+
+  const cEnemy = createCombat(makeHero(), 'snake', createCorruptionState());
+  assert.equal(cEnemy.enemy.portrait, 'assets/enemy-snake.jpg');
+
+  const cBoss = createCombat(makeHero(), 'mist_lord', createCorruptionState());
+  assert.equal(cBoss.enemy.portrait, 'assets/boss-mist-lord.jpg');
 });

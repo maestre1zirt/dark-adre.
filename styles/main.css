@@ -2593,8 +2593,8 @@ html, body {
 .enemy-sprite-stage.boss-phase2::before {
   content: '';
   position: absolute;
-  width: 156px;
-  height: 156px;
+  width: 236px;
+  height: 236px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(210, 48, 48, 0.36) 0%, rgba(212, 169, 87, 0.12) 48%, transparent 72%);
   animation: bossPhasePulse 1.6s ease-in-out infinite;
@@ -2817,4 +2817,70 @@ html, body {
   36% { transform: translate(8px, 4px); }
   54% { transform: translate(-6px, 3px); }
   74% { transform: translate(5px, -3px); }
+}
+
+
+/* ===========================
+   RETRATOS PC-98 DE ENEMIGOS Y JEFES (v0.1.18)
+   =========================== */
+.enemy-portrait-frame {
+  width: clamp(146px, 24vh, 174px);
+  aspect-ratio: 1 / 1;
+  background: #140b0f;
+  border: 2px solid var(--border-gold);
+  box-shadow: inset 0 0 0 2px #2c161e, 0 6px 16px rgba(0, 0, 0, 0.88);
+  position: relative;
+  overflow: hidden;
+  z-index: 2;
+}
+
+.enemy-portrait-frame.is-boss {
+  width: clamp(174px, 28vh, 206px);
+  border-color: #d4a957;
+  box-shadow: inset 0 0 0 2px #5c333b, 0 0 14px rgba(212, 169, 87, 0.35), 0 8px 20px rgba(0, 0, 0, 0.92);
+}
+
+.enemy-portrait-frame.boss-phase2 {
+  border-color: #e34c4c;
+  box-shadow: inset 0 0 0 2px #ffcf5c, 0 0 18px rgba(227, 76, 76, 0.65), 0 8px 20px rgba(0, 0, 0, 0.95);
+}
+
+.enemy-portrait-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.boss-frame-tag {
+  position: absolute;
+  bottom: 4px;
+  right: 4px;
+  padding: 2px 5px;
+  background: rgba(16, 7, 11, 0.9);
+  border: 1px solid #d4a957;
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: #ffe082;
+  letter-spacing: 0.4px;
+  pointer-events: none;
+}
+
+.enemy-portrait-frame.boss-phase2 .boss-frame-tag {
+  border-color: #ff4a4a;
+  color: #ffcf5c;
+  background: rgba(48, 10, 14, 0.94);
+}
+
+.enemy-portrait-frame.anim-hit {
+  animation: enemyHit calc(0.32s * var(--anim-mult, 1)) ease;
+}
+
+.enemy-portrait-frame.anim-crit {
+  animation: enemyCrit calc(0.46s * var(--anim-mult, 1)) ease;
+}
+
+.enemy-portrait-frame.anim-miss {
+  animation: enemyMiss calc(0.36s * var(--anim-mult, 1)) ease;
 }

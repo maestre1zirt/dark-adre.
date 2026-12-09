@@ -111,7 +111,10 @@ export function renderCombatView(container, run, combatSpeed, handlers, isFreshA
           <div class="combat-vfx-layer" aria-hidden="true">
             ${buildVfxLayerHtml(vfxList)}
           </div>
-          <img class="enemy-sprite-canvas ${enemyAnimClass}" src="${getSpriteDataUrl(enemy.sprite)}" alt="${enemy.name}">
+          <div class="enemy-portrait-frame ${enemy.isBoss ? 'is-boss' : ''} ${phase2Class} ${enemyAnimClass}">
+            <img class="enemy-portrait-art" src="${enemy.portrait || getSpriteDataUrl(enemy.sprite)}" alt="${enemy.name}">
+            ${enemy.isBoss ? `<span class="boss-frame-tag">${combat.bossPhase2 ? 'FASE II' : 'JEFE'}</span>` : ''}
+          </div>
         </div>
         <div class="combat-log" id="combat-log">
           ${combat.log.map((line) => `<div>&gt; ${line}</div>`).join('')}
