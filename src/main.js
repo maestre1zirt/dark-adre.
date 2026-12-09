@@ -84,6 +84,12 @@ import {
 } from './ui/hudView.js';
 import { renderMinimap, renderWorldCanvas, screenToMinimapTile, screenToTile } from './ui/mapRenderer.js';
 import { buildComparisonHtml, renderInventoryModal } from './ui/inventoryModalView.js';
+import {
+  getInitialModalFocusIndex,
+  getModalNavDelta,
+  getNextModalFocusIndex,
+  isModalConfirmKey,
+} from './ui/modalKeyboard.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { renderShopModal } from './ui/shopModalView.js';
 import { iconImgHtml } from './ui/sprites.js';
@@ -166,6 +172,7 @@ const app = {
   inventoryStatusMsg: '',
   shopModalOpen: false,
   shopStatusMsg: '',
+  kbdFocus: { scope: null, index: -1 },
   run: null,
   combatSpeed: 1,
   crtEnabled: true,
@@ -935,8 +942,8 @@ function openHelpModal() {
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
-        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte, [3] Poción/Incienso y [4] Habilidad de clase.</div>
-        <div><strong>Atajos:</strong> [I] Mochila · [M] Audio · [C] Filtro CRT · [Esc] Cerrar ventanas.</div>
+        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte (o Defender si estás aturdido), [3] Poción/Incienso, [4] Habilidad y [Tab] velocidad 1X/2X.</div>
+        <div><strong>Juego 100% con teclado:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -1758,6 +1765,7 @@ function renderAll() {
         },
       }
     );
+    syncScopeFocus('charselect', app.kbdFocus.scope === 'charselect');
     return;
   }
 
@@ -1864,6 +1872,9 @@ function renderAll() {
         onToggleAudioPanel: handleToggleAudioPanel,
       }
     );
+    if (app.tavernMode !== 'intro' && !app.modalOpen) {
+      syncScopeFocus('tavern', app.kbdFocus.scope === 'tavern');
+    }
     return;
   }
 
@@ -2032,8 +2043,153 @@ function handleFirstAudioUnlock() {
 window.addEventListener('pointerdown', handleFirstAudioUnlock, { once: true });
 window.addEventListener('keydown', handleFirstAudioUnlock, { once: true });
 
+function getScopeRoot(scope) {
+  if (scope === 'modal') return dom.modalOverlay;
+  if (scope === 'tavern') return dom.tavernScreen;
+  if (scope === 'charselect') return dom.charselectScreen;
+  return null;
+}
+
+function getFocusableElements(scope) {
+  const root = getScopeRoot(scope);
+  if (!root) return [];
+  if (scope === 'modal' && app.inventoryModalOpen) {
+    return Array.from(root.querySelectorAll('button.inv-slot.modal-slot, button.retro-btn:not(:disabled)'));
+  }
+  if (scope === 'tavern') {
+    return Array.from(root.querySelectorAll('button.area-pill:not(:disabled), button.retro-btn:not(:disabled)'));
+  }
+  return Array.from(root.querySelectorAll('button.retro-btn:not(:disabled)'));
+}
+
+function getDefaultScopeFocusIndex(scope, els) {
+  if (!els.length) return -1;
+  if (scope === 'tavern') {
+    const allocIdx = els.findIndex((el) => el.classList.contains('stat-alloc-btn'));
+    if (allocIdx !== -1) return allocIdx;
+    const startIdx = els.findIndex((el) => el.id === 'btn-start-run');
+    if (startIdx !== -1) return startIdx;
+  } else if (scope === 'charselect') {
+    const enterIdx = els.findIndex((el) => el.id === 'cs-enter-tavern');
+    if (enterIdx !== -1) return enterIdx;
+  }
+  return getInitialModalFocusIndex(
+    els.map((el) => ({
+      isPrimary: el.classList.contains('primary'),
+      disabled: el.disabled,
+    }))
+  );
+}
+
+function applyKbdFocus(scope, nextIndex, { scroll = true } = {}) {
+  const root = getScopeRoot(scope);
+  if (!root) return null;
+  root.querySelectorAll('.kbd-active').forEach((el) => el.classList.remove('kbd-active'));
+  const els = getFocusableElements(scope);
+  if (els.length === 0) {
+    app.kbdFocus = { scope, index: -1 };
+    return null;
+  }
+  let idx = nextIndex;
+  if (!Number.isFinite(idx) || idx < 0 || idx >= els.length) {
+    idx = getDefaultScopeFocusIndex(scope, els);
+  }
+  if (idx < 0 || idx >= els.length) idx = 0;
+  const target = els[idx];
+  target.classList.add('kbd-active');
+  app.kbdFocus = { scope, index: idx };
+  if (scroll && typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ block: 'nearest' });
+  }
+  return target;
+}
+
+function syncScopeFocus(scope, preserveIndex = false) {
+  const els = getFocusableElements(scope);
+  if (!els.length) {
+    app.kbdFocus = { scope, index: -1 };
+    return;
+  }
+  let nextIdx = -1;
+  if (preserveIndex && app.kbdFocus.scope === scope && app.kbdFocus.index >= 0) {
+    nextIdx = Math.min(app.kbdFocus.index, els.length - 1);
+  }
+  applyKbdFocus(scope, nextIdx, { scroll: false });
+}
+
+function handleScopeNavigationKey(scope, e, key) {
+  const els = getFocusableElements(scope);
+  if (!els.length) return false;
+  const delta = getModalNavDelta(key);
+  if (delta !== 0) {
+    e.preventDefault();
+    const cur = app.kbdFocus.scope === scope ? app.kbdFocus.index : -1;
+    const nextIdx = getNextModalFocusIndex(els.length, cur, delta);
+    applyKbdFocus(scope, nextIdx);
+    soundEngine.playSfx('ui_click');
+    return true;
+  }
+  if (isModalConfirmKey(key)) {
+    e.preventDefault();
+    const activeBtn =
+      app.kbdFocus.scope === scope && app.kbdFocus.index >= 0 && app.kbdFocus.index < els.length
+        ? els[app.kbdFocus.index]
+        : applyKbdFocus(scope, -1, { scroll: false });
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    activeBtn?.click();
+    return true;
+  }
+  return false;
+}
+
+let modalObserverWasOpen = false;
+const modalFocusObserver = new MutationObserver(() => {
+  const isOpen = !dom.modalOverlay.classList.contains('hidden');
+  if (isOpen) {
+    const preserve = modalObserverWasOpen && (app.inventoryModalOpen || app.shopModalOpen);
+    queueMicrotask(() => {
+      if (!dom.modalOverlay.classList.contains('hidden')) {
+        syncScopeFocus('modal', preserve);
+      }
+    });
+  } else if (app.kbdFocus.scope === 'modal') {
+    app.kbdFocus = { scope: null, index: -1 };
+  }
+  modalObserverWasOpen = isOpen;
+});
+modalFocusObserver.observe(dom.modalOverlay, {
+  childList: true,
+  attributes: true,
+  attributeFilter: ['class'],
+});
+
+for (const [scopeName, rootEl] of [
+  ['modal', dom.modalOverlay],
+  ['tavern', dom.tavernScreen],
+  ['charselect', dom.charselectScreen],
+]) {
+  rootEl.addEventListener('mouseover', (e) => {
+    const btn = e.target?.closest?.('button.retro-btn, button.area-pill, button.inv-slot.modal-slot');
+    if (!btn || btn.disabled) return;
+    const els = getFocusableElements(scopeName);
+    const idx = els.indexOf(btn);
+    if (idx !== -1) {
+      applyKbdFocus(scopeName, idx, { scroll: false });
+    }
+  });
+}
+
 window.addEventListener('keydown', (e) => {
   if (document.activeElement?.tagName === 'INPUT') {
+    if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      document.activeElement.blur();
+      if (app.screen === 'charselect' && !app.modalOpen) {
+        syncScopeFocus('charselect', false);
+      }
+    }
     return;
   }
   const key = e.key.toLowerCase();
@@ -2090,6 +2246,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     if (app.modalOpen && (!app.run || app.run.mode !== 'combat')) {
+      soundEngine.playSfx('ui_click');
       closeModal();
       renderAll();
       return;
@@ -2099,9 +2256,25 @@ window.addEventListener('keydown', (e) => {
       renderAudioControls();
       return;
     }
+    if (app.screen === 'tavern' && app.tavernMode === 'innkeeper_menu') {
+      soundEngine.playSfx('ui_click');
+      app.tavernMode = 'hub';
+      renderAll();
+      return;
+    }
+    if (app.screen === 'charselect' && !app.modalOpen) {
+      soundEngine.playSfx('ui_click');
+      returnToTitle();
+      return;
+    }
   }
 
-  if (app.screen === 'title' && !app.modalOpen) {
+  if (app.modalOpen) {
+    handleScopeNavigationKey('modal', e, key);
+    return;
+  }
+
+  if (app.screen === 'title') {
     const disabledIds = hasAnySavedSlot(app.slots) ? [] : ['load_game'];
     if (key === 'arrowup' || key === 'w') {
       e.preventDefault();
@@ -2124,34 +2297,57 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  if (app.screen === 'tavern' && app.tavernMode === 'intro' && !app.modalOpen) {
-    if (key === 'enter' || key === ' ') {
-      e.preventDefault();
-      const total = getInnkeeperIntroLines({
-        heroName: app.heroName,
-        classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
-        gender: app.selectedGender,
-      }).length;
-      soundEngine.playSfx('ui_click');
-      if ((app.tavernIntroStep || 0) + 1 < total) {
-        app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
-      } else {
-        app.tavernMode = 'hub';
-        app.tavernIntroStep = null;
-      }
-      renderAll();
-      return;
-    }
+  if (app.screen === 'charselect') {
+    handleScopeNavigationKey('charselect', e, key);
+    return;
   }
 
-  if (!app.run || app.screen !== 'game' || app.modalOpen) return;
+  if (app.screen === 'tavern') {
+    if (app.tavernMode === 'intro') {
+      if (key === 'enter' || key === ' ') {
+        e.preventDefault();
+        const total = getInnkeeperIntroLines({
+          heroName: app.heroName,
+          classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
+          gender: app.selectedGender,
+        }).length;
+        soundEngine.playSfx('ui_click');
+        if ((app.tavernIntroStep || 0) + 1 < total) {
+          app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
+        } else {
+          app.tavernMode = 'hub';
+          app.tavernIntroStep = null;
+        }
+        renderAll();
+      }
+      return;
+    }
+    handleScopeNavigationKey('tavern', e, key);
+    return;
+  }
+
+  if (!app.run || app.screen !== 'game') return;
 
   if (app.run.mode === 'explore') {
     const { x, y } = app.run.world.playerPos;
-    if (key === 'w' || key === 'arrowup') handleStepTo(x, y - 1);
-    else if (key === 's' || key === 'arrowdown') handleStepTo(x, y + 1);
-    else if (key === 'a' || key === 'arrowleft') handleStepTo(x - 1, y);
-    else if (key === 'd' || key === 'arrowright') handleStepTo(x + 1, y);
+    if (key === 'w' || key === 'arrowup') {
+      e.preventDefault();
+      handleStepTo(x, y - 1);
+    } else if (key === 's' || key === 'arrowdown') {
+      e.preventDefault();
+      handleStepTo(x, y + 1);
+    } else if (key === 'a' || key === 'arrowleft') {
+      e.preventDefault();
+      handleStepTo(x - 1, y);
+    } else if (key === 'd' || key === 'arrowright') {
+      e.preventDefault();
+      handleStepTo(x + 1, y);
+    } else if (key === '1' || key === '2') {
+      const slotIdx = Number(key) - 1;
+      const res = usePotionOutsideCombat(app.run, slotIdx);
+      soundEngine.playSfx(res.used ? 'potion' : 'blocked');
+      renderAll();
+    }
   } else if (app.run.mode === 'combat') {
     if (key === '1') handleCombatAction('quick');
     else if (key === '2') {
@@ -2160,6 +2356,12 @@ window.addEventListener('keydown', (e) => {
     }
     else if (key === '3') handleCombatAction('potion');
     else if (key === '4') handleCombatAction('skill');
+    else if (key === 'tab') {
+      e.preventDefault();
+      app.combatSpeed = app.combatSpeed === 1 ? 2 : 1;
+      soundEngine.playSfx('ui_click');
+      renderAll();
+    }
   }
 });
 
