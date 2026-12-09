@@ -222,7 +222,7 @@ export function renderTavern(
                   data-select-area="${id}"
                   ${unlocked ? '' : 'disabled title="Derrota al Jefe anterior y abre su Portón para desbloquear"'}
                 >
-                  ${unlocked ? `${area.shortName} · ${area.name.split('· ')[1]}` : `${area.shortName} (SELLADA)`}
+                  ${unlocked ? `${area.shortName} · ${area.name.split('· ')[1]} <span class="area-rec-lvl">${area.recommendedLevel}</span>` : `${area.shortName} (SELLADA)`}
                 </button>
               `;
             }).join('')}

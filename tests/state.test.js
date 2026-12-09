@@ -52,18 +52,18 @@ test('solo existen 2 clases (berserker y rogue) con Adaptación inicial 0', () =
 });
 
 test('curva exigente de nivel otorga +1 punto y asignación manual en las 5 estadísticas', () => {
-  assert.equal(getUpgradeCost(1), 3);
-  assert.equal(getUpgradeCost(2), 7);
-  assert.equal(getUpgradeCost(3), 12);
-  assert.equal(getUpgradeCost(4), 18);
+  assert.equal(getUpgradeCost(1), 4);
+  assert.equal(getUpgradeCost(2), 9);
+  assert.equal(getUpgradeCost(3), 15);
+  assert.equal(getUpgradeCost(4), 22);
 
-  const meta = createMetaState({ knowledge: 10 });
-  const up1 = upgradeClass(meta, 'berserker'); // cuesta 3 -> quedan 7
+  const meta = createMetaState({ knowledge: 13 });
+  const up1 = upgradeClass(meta, 'berserker'); // cuesta 4 -> quedan 9
   assert.equal(up1.upgraded, true);
   assert.equal(up1.newLevel, 2);
   assert.equal(up1.unspentPoints, 1);
 
-  const up2 = upgradeClass(meta, 'berserker'); // cuesta 7 -> quedan 0
+  const up2 = upgradeClass(meta, 'berserker'); // cuesta 9 -> quedan 0
   assert.equal(up2.upgraded, true);
   assert.equal(up2.newLevel, 3);
   assert.equal(meta.unspentPoints.berserker, 2);

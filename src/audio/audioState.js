@@ -41,13 +41,20 @@ export function getEffectiveGain(volume, muted, maxGain = 1) {
   return (clampVolume(volume, 0) / 100) * maxGain;
 }
 
-export function resolveTrackForContext({ screen, mode, corruptionTier, isNight, isBoss }) {
+export function resolveTrackForContext({
+  screen,
+  mode,
+  corruptionTier,
+  isNight,
+  isBoss,
+  bossPhase2 = false,
+}) {
   if (screen === 'title' || screen === 'charselect') return 'title';
   if (screen === 'tavern') return 'tavern';
+  if (mode === 'combat' && isBoss && bossPhase2) return 'boss_phase2';
   if (mode === 'combat' && isBoss) return 'boss';
   if (mode === 'combat') return 'combat';
-  if (corruptionTier === 'corrupted' || corruptionTier === 'abyss' || isNight) {
-    return 'explore_night';
-  }
+  if (corruptionTier === 'abyss' || isNight) return 'explore_night';
+  if (corruptionTier === 'corrupted') return 'explore_corrupted';
   return 'explore_day';
 }

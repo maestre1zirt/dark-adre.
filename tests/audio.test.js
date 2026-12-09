@@ -58,6 +58,10 @@ test('resolveTrackForContext elige pista correcta por escena', () => {
     'explore_day'
   );
   assert.equal(
+    resolveTrackForContext({ screen: 'game', mode: 'explore', corruptionTier: 'corrupted', isBoss: false }),
+    'explore_corrupted'
+  );
+  assert.equal(
     resolveTrackForContext({ screen: 'game', mode: 'explore', corruptionTier: 'abyss', isBoss: false }),
     'explore_night'
   );
@@ -66,7 +70,11 @@ test('resolveTrackForContext elige pista correcta por escena', () => {
     'combat'
   );
   assert.equal(
-    resolveTrackForContext({ screen: 'game', mode: 'combat', isNight: true, isBoss: true }),
+    resolveTrackForContext({ screen: 'game', mode: 'combat', isNight: true, isBoss: true, bossPhase2: false }),
     'boss'
+  );
+  assert.equal(
+    resolveTrackForContext({ screen: 'game', mode: 'combat', isNight: true, isBoss: true, bossPhase2: true }),
+    'boss_phase2'
   );
 });

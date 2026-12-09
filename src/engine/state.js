@@ -119,10 +119,10 @@ export function unlockArea(meta, areaId) {
   return { unlocked: true, areaId: num };
 }
 
-// Curva exigente: Nv1->2: 3, Nv2->3: 7, Nv3->4: 12, Nv4->5: 18, Nv5->6: 25
+// Curva equilibrada de Taberna: Nv1->2: 4, Nv2->3: 9, Nv3->4: 15, Nv4->5: 22, Nv5->6: 30, Nv6->7: 39
 export function getUpgradeCost(level) {
   const lv = Math.max(1, level);
-  return lv * 3 + Math.floor(((lv - 1) * lv) / 2);
+  return lv * 4 + Math.floor(((lv - 1) * lv) / 2);
 }
 
 export function upgradeClass(meta, classId) {

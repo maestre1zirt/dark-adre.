@@ -37,7 +37,7 @@ function findPathToEnemy(world) {
 }
 
 test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera y regreso a Taberna', () => {
-  const meta = createMetaState({ knowledge: 3 });
+  const meta = createMetaState({ knowledge: 4 });
   assert.equal(upgradeClass(meta, 'berserker').upgraded, true);
   assert.equal(allocateStatPoint(meta, 'berserker', 'adaptation').allocated, true);
 

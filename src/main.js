@@ -990,8 +990,18 @@ function syncAudioTrack() {
     mode: app.run?.mode,
     corruptionTier: tier?.id,
     isBoss: Boolean(app.run?.combat?.enemy?.isBoss),
+    bossPhase2: Boolean(app.run?.combat?.bossPhase2),
   });
   soundEngine.setTrack(track);
+
+  let intensity = 0;
+  if (app.run?.mode === 'combat') {
+    const lowHp = Boolean(app.run.player && app.run.player.hp <= app.run.player.maxHp * 0.35);
+    intensity = app.run.combat?.bossPhase2 || lowHp ? 2 : 1;
+  } else if (tier?.id === 'abyss') {
+    intensity = 1;
+  }
+  soundEngine.setIntensity?.(intensity);
 }
 
 function renderAudioControls() {
@@ -1577,10 +1587,19 @@ function handleCombatAction(actionType) {
   const prevHp = run.player.hp;
   performPlayerAction(run.combat, run.player, actionType);
   syncPlayerDerivedStats(run.player);
+  const res = run.combat.lastResult || {};
 
-  if (run.combat.lastResult?.playerMissed) {
+  if (res.blockedByStun) {
     soundEngine.playSfx('blocked');
-  } else if (run.combat.lastResult?.playerDidCrit) {
+    renderAll();
+    return;
+  }
+
+  if (res.defended) {
+    soundEngine.playSfx('defend');
+  } else if (res.playerMissed) {
+    soundEngine.playSfx('miss');
+  } else if (res.playerDidCrit) {
     soundEngine.playSfx('crit');
   } else if (actionType === 'skill') {
     soundEngine.playSfx('skill');
@@ -1590,11 +1609,32 @@ function handleCombatAction(actionType) {
     soundEngine.playSfx('attack_quick');
   }
 
+  if (res.triggeredPhase2) {
+    setTimeout(() => soundEngine.playSfx('boss_phase'), Math.round(140 / app.combatSpeed));
+  }
+
   if (run.player.hp < prevHp) {
     run.emote = 'hurt';
     setTimeout(() => soundEngine.playSfx('player_hit'), Math.round(110 / app.combatSpeed));
-  } else if (run.combat.lastResult?.playerDidCrit) {
+    dom.portraitDock.classList.remove('portrait-hurt', 'portrait-guard');
+    void dom.portraitDock.offsetWidth;
+    dom.portraitDock.classList.add('portrait-hurt');
+    setTimeout(() => dom.portraitDock.classList.remove('portrait-hurt'), 360);
+  } else if (res.defended) {
+    dom.portraitDock.classList.remove('portrait-hurt', 'portrait-guard');
+    void dom.portraitDock.offsetWidth;
+    dom.portraitDock.classList.add('portrait-guard');
+    setTimeout(() => dom.portraitDock.classList.remove('portrait-guard'), 360);
+  } else if (res.playerDidCrit) {
     run.emote = 'happy';
+  }
+
+  if (res.appliedStatus === 'poison') {
+    setTimeout(() => soundEngine.playSfx('poison'), Math.round(200 / app.combatSpeed));
+  } else if (res.appliedStatus === 'bleed') {
+    setTimeout(() => soundEngine.playSfx('bleed'), Math.round(200 / app.combatSpeed));
+  } else if (res.appliedStatus === 'stun') {
+    setTimeout(() => soundEngine.playSfx('stun'), Math.round(180 / app.combatSpeed));
   }
 
   renderAll();
@@ -2114,7 +2154,10 @@ window.addEventListener('keydown', (e) => {
     else if (key === 'd' || key === 'arrowright') handleStepTo(x + 1, y);
   } else if (app.run.mode === 'combat') {
     if (key === '1') handleCombatAction('quick');
-    else if (key === '2') handleCombatAction('strong');
+    else if (key === '2') {
+      const stunned = (app.run.combat?.playerStatuses?.stunnedTurns || 0) > 0;
+      handleCombatAction(stunned ? 'defend' : 'strong');
+    }
     else if (key === '3') handleCombatAction('potion');
     else if (key === '4') handleCombatAction('skill');
   }
