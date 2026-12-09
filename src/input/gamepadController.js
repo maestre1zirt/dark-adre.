@@ -5,6 +5,7 @@ export const DIR_REPEAT_MS = 190;
 const BUTTON_KEYS = [
   'confirm',
   'cancel',
+  'quickAction',
   'inventory',
   'shoulderLeft',
   'shoulderRight',
@@ -24,6 +25,7 @@ export function readGamepadSnapshot(gamepad) {
       buttons: {
         confirm: false,
         cancel: false,
+        quickAction: false,
         inventory: false,
         shoulderLeft: false,
         shoulderRight: false,
@@ -64,6 +66,7 @@ export function readGamepadSnapshot(gamepad) {
     buttons: {
       confirm: isBtnPressed(btns[0]),
       cancel: isBtnPressed(btns[1]),
+      quickAction: isBtnPressed(btns[2]),
       inventory: isBtnPressed(btns[3]) || isBtnPressed(btns[9]),
       shoulderLeft: isBtnPressed(btns[4]),
       shoulderRight: isBtnPressed(btns[5]),
@@ -77,6 +80,7 @@ export function createGamepadTracker() {
     prevButtons: {
       confirm: false,
       cancel: false,
+      quickAction: false,
       inventory: false,
       shoulderLeft: false,
       shoulderRight: false,

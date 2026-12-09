@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  findSpatialNavTargetIndex,
   getInitialModalFocusIndex,
   getModalNavDelta,
   getNextModalFocusIndex,
@@ -62,4 +63,30 @@ test('getInitialModalFocusIndex prioriza botones primary habilitados', () => {
     ]),
     -1
   );
+});
+
+
+test('findSpatialNavTargetIndex navega 2D por filas y columnas hasta acciones', () => {
+  // Cuadrícula 4x2 (slots 0..7) + botón de acción abajo (idx 8)
+  const rects = [
+    { left: 100, top: 100, width: 46, height: 46 }, // 0: slot 1
+    { left: 152, top: 100, width: 46, height: 46 }, // 1: slot 2
+    { left: 204, top: 100, width: 46, height: 46 }, // 2: slot 3
+    { left: 256, top: 100, width: 46, height: 46 }, // 3: slot 4
+    { left: 100, top: 152, width: 46, height: 46 }, // 4: slot 5
+    { left: 152, top: 152, width: 46, height: 46 }, // 5: slot 6
+    { left: 204, top: 152, width: 46, height: 46 }, // 6: slot 7
+    { left: 256, top: 152, width: 46, height: 46 }, // 7: slot 8
+    { left: 100, top: 240, width: 110, height: 30 }, // 8: EQUIPAR abajo
+  ];
+
+  // Desde slot 2 (idx 1) bajar va directo a slot 6 (idx 5) y luego a EQUIPAR (idx 8)
+  assert.equal(findSpatialNavTargetIndex(rects, 1, 'down'), 5);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'down'), 8);
+  assert.equal(findSpatialNavTargetIndex(rects, 8, 'up'), 5);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'right'), 6);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'left'), 4);
+
+  // Al borde derecho de la fila envuelve al inicio de esa misma fila
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'right'), 0);
 });

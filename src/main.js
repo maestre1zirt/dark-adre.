@@ -86,6 +86,7 @@ import {
 import { renderMinimap, renderWorldCanvas, screenToMinimapTile, screenToTile } from './ui/mapRenderer.js';
 import { buildComparisonHtml, renderInventoryModal } from './ui/inventoryModalView.js';
 import {
+  findSpatialNavTargetIndex,
   getInitialModalFocusIndex,
   getModalNavDelta,
   getNextModalFocusIndex,
@@ -173,7 +174,7 @@ const app = {
   inventoryStatusMsg: '',
   shopModalOpen: false,
   shopStatusMsg: '',
-  kbdFocus: { scope: null, index: -1 },
+  kbdFocus: { scope: null, index: -1, anchor: null },
   run: null,
   combatSpeed: 1,
   crtEnabled: true,
@@ -855,13 +856,32 @@ function renderInventoryModalOverlay() {
   );
 }
 
+function findFirstOccupiedInventorySelection() {
+  const target = app.screen === 'tavern' || !app.run ? app.inventory : app.run.player;
+  if (!target) return null;
+  const bagIdx = (target.backpack || []).findIndex((id) => Boolean(id));
+  if (bagIdx !== -1) return { container: 'backpack', key: bagIdx };
+  const potIdx = (target.potions || []).findIndex((id) => Boolean(id));
+  if (potIdx !== -1) return { container: 'potions', key: potIdx };
+  for (const eqSlot of ['weapon', 'armor', 'amulet', 'ring']) {
+    if (target.equipment?.[eqSlot]) return { container: 'equipment', key: eqSlot };
+  }
+  return null;
+}
+
 function openInventoryModal(initialSelection = null) {
   app.modalOpen = true;
   app.inventoryModalOpen = true;
   app.shopModalOpen = false;
   app.audioPanelOpen = false;
-  app.inventorySelection = initialSelection;
+  const sel = initialSelection || findFirstOccupiedInventorySelection();
+  app.inventorySelection = sel;
   app.inventoryStatusMsg = '';
+  app.kbdFocus = {
+    scope: 'modal',
+    index: -1,
+    anchor: sel ? `slot:${sel.container}:${sel.key}` : null,
+  };
   hideTooltip();
   soundEngine.playSfx('ui_click');
   renderInventoryModalOverlay();
@@ -945,8 +965,8 @@ function openHelpModal() {
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
         <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte (o Defender si estás aturdido), [3] Poción/Incienso, [4] Habilidad, [Flechas/WASD + Enter] elegir botón y [Tab] velocidad 1X/2X.</div>
-        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila, [H] Ayuda, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
-        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y elegir opción, [A / ✕] confirmar, [B / ○] cancelar/volver, [Y / △ o Start] Mochila, [LB / RB] pociones P1/P2 al explorar o [RB] velocidad 1X/2X en combate, [Select] Guía.</div>
+        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila ([E] acción rápida, [Tab] ir a botones), [H] Ayuda, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
+        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y navegar en 2D, [A / ✕] confirmar, [X / □] equipar o usar rápido en Mochila, [B / ○] cancelar/volver, [Y / △ o Start] Mochila, [LB / RB] pociones al explorar, acciones en Mochila o 1X/2X en combate, [Select] Guía.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -2076,8 +2096,72 @@ function getFocusableElements(scope) {
   return Array.from(root.querySelectorAll('button.retro-btn:not(:disabled)'));
 }
 
+function getElementFocusAnchor(el) {
+  if (!el) return null;
+  if (el.dataset?.invContainer) {
+    return `slot:${el.dataset.invContainer}:${el.dataset.invKey}`;
+  }
+  if (el.dataset?.invAct) {
+    return `act:${el.dataset.invAct}:${el.dataset.quickSlot || ''}`;
+  }
+  if (el.id) return `id:${el.id}`;
+  return null;
+}
+
+function getSlotLocFromEl(el) {
+  if (!el?.dataset?.invContainer) return null;
+  const container = el.dataset.invContainer;
+  const rawKey = el.dataset.invKey;
+  return {
+    container,
+    key: container === 'equipment' ? rawKey : Number(rawKey),
+  };
+}
+
+function focusInventoryActionsPanel() {
+  const els = getFocusableElements('modal');
+  if (!els.length) return false;
+  let actIdx = els.findIndex((el) => el.dataset?.invAct && el.classList.contains('primary'));
+  if (actIdx === -1) actIdx = els.findIndex((el) => Boolean(el.dataset?.invAct));
+  if (actIdx === -1) actIdx = els.findIndex((el) => el.id === 'inv-open-shop-btn');
+  if (actIdx === -1) actIdx = els.findIndex((el) => el.id === 'inv-modal-close-btn');
+  if (actIdx === -1) return false;
+  applyKbdFocus('modal', actIdx);
+  return true;
+}
+
+function focusInventorySelectionSlot() {
+  const els = getFocusableElements('modal');
+  if (!els.length) return false;
+  let slotIdx = -1;
+  if (app.inventorySelection) {
+    const selAnchor = `slot:${app.inventorySelection.container}:${app.inventorySelection.key}`;
+    slotIdx = els.findIndex((el) => getElementFocusAnchor(el) === selAnchor);
+  }
+  if (slotIdx === -1) {
+    slotIdx = els.findIndex((el) => el.classList.contains('inv-slot') && el.classList.contains('filled'));
+  }
+  if (slotIdx === -1) {
+    slotIdx = els.findIndex((el) => el.classList.contains('inv-slot'));
+  }
+  if (slotIdx === -1) return false;
+  applyKbdFocus('modal', slotIdx);
+  return true;
+}
+
 function getDefaultScopeFocusIndex(scope, els) {
   if (!els.length) return -1;
+  if (scope === 'modal' && app.inventoryModalOpen) {
+    if (app.inventorySelection) {
+      const selAnchor = `slot:${app.inventorySelection.container}:${app.inventorySelection.key}`;
+      const selIdx = els.findIndex((el) => getElementFocusAnchor(el) === selAnchor);
+      if (selIdx !== -1) return selIdx;
+    }
+    const filledIdx = els.findIndex((el) => el.classList.contains('inv-slot') && el.classList.contains('filled'));
+    if (filledIdx !== -1) return filledIdx;
+    const closeIdx = els.findIndex((el) => el.id === 'inv-modal-close-btn');
+    if (closeIdx !== -1) return closeIdx;
+  }
   if (scope === 'tavern') {
     if (app.tavernMode === 'intro') {
       const nextIdx = els.findIndex((el) => el.id === 'intro-next-btn');
@@ -2104,13 +2188,13 @@ function getDefaultScopeFocusIndex(scope, els) {
   );
 }
 
-function applyKbdFocus(scope, nextIndex, { scroll = true } = {}) {
+function applyKbdFocus(scope, nextIndex, { scroll = true, previewMochila = false } = {}) {
   const root = getScopeRoot(scope);
   if (!root) return null;
   root.querySelectorAll('.kbd-active').forEach((el) => el.classList.remove('kbd-active'));
   const els = getFocusableElements(scope);
   if (els.length === 0) {
-    app.kbdFocus = { scope, index: -1 };
+    app.kbdFocus = { scope, index: -1, anchor: null };
     return null;
   }
   let idx = nextIndex;
@@ -2119,10 +2203,34 @@ function applyKbdFocus(scope, nextIndex, { scroll = true } = {}) {
   }
   if (idx < 0 || idx >= els.length) idx = 0;
   const target = els[idx];
+  const anchor = getElementFocusAnchor(target);
   target.classList.add('kbd-active');
-  app.kbdFocus = { scope, index: idx };
+  app.kbdFocus = {
+    ...app.kbdFocus,
+    scope,
+    index: idx,
+    anchor,
+  };
   if (scroll && typeof target.scrollIntoView === 'function') {
     target.scrollIntoView({ block: 'nearest' });
+  }
+  if (
+    previewMochila &&
+    scope === 'modal' &&
+    app.inventoryModalOpen &&
+    target.classList.contains('inv-slot') &&
+    target.classList.contains('filled')
+  ) {
+    const loc = getSlotLocFromEl(target);
+    const same =
+      app.inventorySelection &&
+      app.inventorySelection.container === loc?.container &&
+      String(app.inventorySelection.key) === String(loc?.key);
+    if (loc && !same) {
+      app.inventorySelection = loc;
+      app.inventoryStatusMsg = '';
+      renderInventoryModalOverlay();
+    }
   }
   return target;
 }
@@ -2130,12 +2238,19 @@ function applyKbdFocus(scope, nextIndex, { scroll = true } = {}) {
 function syncScopeFocus(scope, preserveIndex = false) {
   const els = getFocusableElements(scope);
   if (!els.length) {
-    app.kbdFocus = { scope, index: -1 };
+    app.kbdFocus = { scope, index: -1, anchor: null };
     return;
   }
   let nextIdx = -1;
-  if (preserveIndex && app.kbdFocus.scope === scope && app.kbdFocus.index >= 0) {
-    nextIdx = Math.min(app.kbdFocus.index, els.length - 1);
+  if (preserveIndex && app.kbdFocus.scope === scope) {
+    if (app.kbdFocus.anchor) {
+      nextIdx = els.findIndex((el) => getElementFocusAnchor(el) === app.kbdFocus.anchor);
+    }
+    const lostMochilaAction =
+      scope === 'modal' && app.inventoryModalOpen && String(app.kbdFocus.anchor || '').startsWith('act:');
+    if (nextIdx === -1 && !lostMochilaAction && app.kbdFocus.index >= 0) {
+      nextIdx = Math.min(app.kbdFocus.index, els.length - 1);
+    }
   }
   applyKbdFocus(scope, nextIdx, { scroll: false });
 }
@@ -2144,10 +2259,17 @@ function moveOrConfirmScope(scope, action) {
   const els = getFocusableElements(scope);
   if (!els.length) return false;
   if (action === 'up' || action === 'left' || action === 'down' || action === 'right') {
-    const delta = action === 'up' || action === 'left' ? -1 : 1;
     const cur = app.kbdFocus.scope === scope ? app.kbdFocus.index : -1;
-    const nextIdx = getNextModalFocusIndex(els.length, cur, delta);
-    applyKbdFocus(scope, nextIdx);
+    const useSpatial2D = scope === 'modal' && (app.inventoryModalOpen || app.shopModalOpen);
+    let nextIdx;
+    if (useSpatial2D && cur >= 0 && cur < els.length) {
+      const rects = els.map((el) => el.getBoundingClientRect());
+      nextIdx = findSpatialNavTargetIndex(rects, cur, action);
+    } else {
+      const delta = action === 'up' || action === 'left' ? -1 : 1;
+      nextIdx = getNextModalFocusIndex(els.length, cur, delta);
+    }
+    applyKbdFocus(scope, nextIdx, { previewMochila: true });
     soundEngine.playSfx('ui_click');
     return true;
   }
@@ -2158,6 +2280,28 @@ function moveOrConfirmScope(scope, action) {
         : applyKbdFocus(scope, -1, { scroll: false });
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
+    }
+    if (scope === 'modal' && app.inventoryModalOpen && activeBtn?.classList.contains('inv-slot')) {
+      if (activeBtn.classList.contains('filled')) {
+        const loc = getSlotLocFromEl(activeBtn);
+        const same =
+          app.inventorySelection &&
+          app.inventorySelection.container === loc?.container &&
+          String(app.inventorySelection.key) === String(loc?.key);
+        if (loc && !same) {
+          app.inventorySelection = loc;
+          app.inventoryStatusMsg = '';
+          renderInventoryModalOverlay();
+        }
+        if (!focusInventoryActionsPanel()) {
+          activeBtn.click();
+        } else {
+          soundEngine.playSfx('ui_click');
+        }
+      } else {
+        soundEngine.playSfx('blocked');
+      }
+      return true;
     }
     activeBtn?.click();
     return true;
@@ -2197,6 +2341,15 @@ function handleUnifiedAction(action) {
 
   if (action === 'cancel') {
     if (app.inventoryModalOpen) {
+      const els = getFocusableElements('modal');
+      const activeEl =
+        app.kbdFocus.scope === 'modal' && app.kbdFocus.index >= 0
+          ? els[app.kbdFocus.index]
+          : null;
+      if (activeEl?.dataset?.invAct && focusInventorySelectionSlot()) {
+        soundEngine.playSfx('ui_click');
+        return true;
+      }
       soundEngine.playSfx('ui_click');
       closeInventoryModal();
       renderAll();
@@ -2257,6 +2410,46 @@ function handleUnifiedAction(action) {
   }
 
   if (app.modalOpen) {
+    if (app.inventoryModalOpen) {
+      if (action === 'quickAction') {
+        const els = getFocusableElements('modal');
+        const activeEl =
+          app.kbdFocus.scope === 'modal' && app.kbdFocus.index >= 0
+            ? els[app.kbdFocus.index]
+            : null;
+        let slotEl = activeEl?.classList?.contains('inv-slot') ? activeEl : null;
+        if (!slotEl && app.inventorySelection) {
+          slotEl = dom.modalOverlay.querySelector(
+            `[data-inv-container="${app.inventorySelection.container}"][data-inv-key="${app.inventorySelection.key}"]`
+          );
+        }
+        if (slotEl && slotEl.classList.contains('filled')) {
+          const prevLoc = getSlotLocFromEl(slotEl);
+          slotEl.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+          if (prevLoc) {
+            app.kbdFocus.anchor = `slot:${prevLoc.container}:${prevLoc.key}`;
+            syncScopeFocus('modal', true);
+          }
+          return true;
+        }
+        soundEngine.playSfx('blocked');
+        return true;
+      }
+      if (action === 'shoulderLeft' || action === 'shoulderRight') {
+        const els = getFocusableElements('modal');
+        const activeEl =
+          app.kbdFocus.scope === 'modal' && app.kbdFocus.index >= 0
+            ? els[app.kbdFocus.index]
+            : null;
+        if (activeEl?.dataset?.invAct) {
+          focusInventorySelectionSlot();
+        } else {
+          focusInventoryActionsPanel();
+        }
+        soundEngine.playSfx('ui_click');
+        return true;
+      }
+    }
     return moveOrConfirmScope('modal', action);
   }
 
@@ -2413,6 +2606,19 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     handleUnifiedAction('confirm');
     return;
+  }
+
+  if (app.modalOpen && app.inventoryModalOpen) {
+    if (key === 'e') {
+      e.preventDefault();
+      handleUnifiedAction('quickAction');
+      return;
+    }
+    if (key === 'tab') {
+      e.preventDefault();
+      handleUnifiedAction('shoulderRight');
+      return;
+    }
   }
 
   if (app.modalOpen || !app.run || app.screen !== 'game') return;

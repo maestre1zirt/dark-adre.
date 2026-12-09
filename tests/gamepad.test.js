@@ -37,14 +37,15 @@ test('readGamepadSnapshot maneja mando desconectado y zona muerta del stick', ()
   assert.equal(down.dir, 'down');
 });
 
-test('readGamepadSnapshot prioriza D-Pad y mapea A/B/Y/Start/LB/RB/Select', () => {
-  // D-Pad Up (12) anula stick Down
-  const pad = makePad({ axes: [0, 0.9], pressed: [12, 0, 1, 3, 4, 5, 8] });
+test('readGamepadSnapshot prioriza D-Pad y mapea A/B/X/Y/Start/LB/RB/Select', () => {
+  // D-Pad Up (12) anula stick Down; button[2] activa quickAction
+  const pad = makePad({ axes: [0, 0.9], pressed: [12, 0, 1, 2, 3, 4, 5, 8] });
   const snap = readGamepadSnapshot(pad);
   assert.equal(snap.dir, 'up');
   assert.deepEqual(snap.buttons, {
     confirm: true,
     cancel: true,
+    quickAction: true,
     inventory: true,
     shoulderLeft: true,
     shoulderRight: true,

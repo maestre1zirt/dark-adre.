@@ -258,7 +258,7 @@ export function renderInventoryModal(overlay, state, handlers) {
             <div class="inv-bag-head">
               <span class="inv-group-label" style="margin-bottom:0;">Mochila (${usedSlots}/${BACKPACK_SIZE})</span>
               <div style="display:flex;align-items:center;gap:8px;">
-                <span class="muted-text" style="font-size:14px;">Arrastra o doble clic</span>
+                <span class="muted-text" style="font-size:14px;">[E / X] Rápido · [Tab / LB-RB] Acciones</span>
                 <button id="inv-sort-btn" class="retro-btn inv-sort-btn" type="button" ${usedSlots < 2 ? 'disabled' : ''} title="Ordenar mochila por tipo y rareza">ORDENAR</button>
               </div>
             </div>
