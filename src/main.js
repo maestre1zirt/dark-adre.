@@ -1875,8 +1875,10 @@ function renderAll() {
         onToggleAudioPanel: handleToggleAudioPanel,
       }
     );
-    if (app.tavernMode !== 'intro' && !app.modalOpen) {
-      syncScopeFocus('tavern', app.kbdFocus.scope === 'tavern');
+    if (!app.modalOpen) {
+      const sameMode = app.kbdFocus.scope === 'tavern' && app.kbdFocus.tavernMode === app.tavernMode;
+      syncScopeFocus('tavern', sameMode);
+      app.kbdFocus.tavernMode = app.tavernMode;
     }
     return;
   }
@@ -2077,6 +2079,10 @@ function getFocusableElements(scope) {
 function getDefaultScopeFocusIndex(scope, els) {
   if (!els.length) return -1;
   if (scope === 'tavern') {
+    if (app.tavernMode === 'intro') {
+      const nextIdx = els.findIndex((el) => el.id === 'intro-next-btn');
+      if (nextIdx !== -1) return nextIdx;
+    }
     const allocIdx = els.findIndex((el) => el.classList.contains('stat-alloc-btn'));
     if (allocIdx !== -1) return allocIdx;
     const startIdx = els.findIndex((el) => el.id === 'btn-start-run');
@@ -2280,25 +2286,6 @@ function handleUnifiedAction(action) {
   }
 
   if (app.screen === 'tavern') {
-    if (app.tavernMode === 'intro') {
-      if (action === 'confirm') {
-        const total = getInnkeeperIntroLines({
-          heroName: app.heroName,
-          classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
-          gender: app.selectedGender,
-        }).length;
-        soundEngine.playSfx('ui_click');
-        if ((app.tavernIntroStep || 0) + 1 < total) {
-          app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
-        } else {
-          app.tavernMode = 'hub';
-          app.tavernIntroStep = null;
-        }
-        renderAll();
-        return true;
-      }
-      return false;
-    }
     return moveOrConfirmScope('tavern', action);
   }
 
