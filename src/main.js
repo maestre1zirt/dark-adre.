@@ -54,11 +54,19 @@ import {
   usePotionOutsideCombat,
 } from './engine/state.js';
 import {
+  PURIFY_SHRINE_GOLD_COST,
+  PURIFY_SHRINE_STEPS,
+  WAYSTONE_TRAVEL_COST,
+  activateWatchtower,
   clearTileEnemy,
+  getUnlockedWaystones,
   markCampfireUsed,
   markEventResolved,
+  markShrineUsed,
   maybeTriggerFogAmbush,
   movePlayer,
+  teleportPlayer,
+  unlockWaystone,
 } from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
 import { renderCombatView } from './ui/combatView.js';
@@ -908,7 +916,7 @@ function openHelpModal() {
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
-        <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El mundo conserva el terreno y tu mapa explorado, pero al regresar caminando a la Taberna y volver a salir los enemigos, cofres y eventos cambian de sitio.</div>
+        <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El valle guarda tu terreno, tu mapa y 6 monumentos fijos: <strong>2 Atalayas</strong> (revelan mapa y cofres), <strong>2 Piedras de Senda</strong> (atajos permanentes de 3 pasos) y <strong>2 Obeliscos Purificadores</strong> (15 Oro → +15 pasos).</div>
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
@@ -1032,7 +1040,8 @@ function returnToTitle() {
 function startRun(
   classId = app.selectedClassId,
   gender = app.selectedGender,
-  heroName = app.heroName
+  heroName = app.heroName,
+  options = {}
 ) {
   app.selectedClassId = classId;
   app.selectedGender = gender;
@@ -1047,11 +1056,179 @@ function startRun(
   });
   app.world = app.run.world;
 
+  if (options.startWaystone) {
+    const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
+    teleportPlayer(app.run.world, options.startWaystone, tier.visionRadius);
+    const adv = advanceCorruption(app.run.corruption, WAYSTONE_TRAVEL_COST, app.run.player.adaptation);
+    app.run.corruption = adv.state;
+    app.run.message = `Viajaste a ${options.startWaystone.label} (-${WAYSTONE_TRAVEL_COST} pasos). Vigila tu Reloj Corrupto.`;
+  }
+
   app.screen = 'game';
   app.audioPanelOpen = false;
   closeModal();
   soundEngine.playSfx('ui_click');
   renderAll();
+}
+
+function openTavernFastTravelModal() {
+  const stones = app.world ? getUnlockedWaystones(app.world) : [];
+  if (stones.length === 0) return;
+
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
+  soundEngine.playSfx('ui_click');
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide">
+      <div class="modal-title">VIAJE RÁPIDO — PIEDRAS DE SENDA</div>
+      <div class="modal-body">
+        Elige un monolito desbloqueado para iniciar la expedición directamente ahí. El cruce por la niebla cuesta <strong>${WAYSTONE_TRAVEL_COST} pasos</strong> de tu Reloj Corrupto.
+      </div>
+      <div class="event-choices">
+        ${stones
+          .map(
+            (st, idx) =>
+              `<button class="retro-btn ${idx === 0 ? 'primary' : ''}" data-fast-stone="${idx}" type="button">${st.label.toUpperCase()} (${st.x},${st.y}) · -${WAYSTONE_TRAVEL_COST} PASOS</button>`
+          )
+          .join('')}
+        <button id="fast-travel-cancel" class="retro-btn" type="button">CANCELAR</button>
+      </div>
+    </div>
+  `;
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelectorAll('[data-fast-stone]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const stone = stones[Number(btn.dataset.fastStone)];
+      closeModal();
+      startRun(app.selectedClassId, app.selectedGender, app.heroName, { startWaystone: stone });
+    });
+  });
+
+  dom.modalOverlay.querySelector('#fast-travel-cancel')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+  });
+}
+
+function openWaystoneModal(x, y, info) {
+  const run = app.run;
+  if (!run) return;
+  const others = getUnlockedWaystones(run.world).filter((s) => s.key !== info.key);
+  const canReturnTavern = run.corruption.stepsLeft >= WAYSTONE_TRAVEL_COST;
+  const canJumpStone = run.corruption.stepsLeft > WAYSTONE_TRAVEL_COST;
+
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide">
+      <div class="modal-title">${info.label.toUpperCase()}</div>
+      <div class="modal-body">
+        ${
+          info.newlyUnlocked
+            ? '<p style="color:var(--accent-gold);margin-bottom:6px;">★ ¡Piedra de Senda desbloqueada para siempre en este mundo!</p>'
+            : ''
+        }
+        <p>Las runas cian abren un atajo entre la niebla. Viajar a la Taberna o a otra Piedra activada cuesta <strong>${WAYSTONE_TRAVEL_COST} pasos</strong> (tienes ${run.corruption.stepsLeft}).</p>
+      </div>
+      <div class="event-choices">
+        <button id="ws-to-tavern" class="retro-btn primary" type="button" ${canReturnTavern ? '' : 'disabled'}>
+          VOLVER A LA TABERNA (-${WAYSTONE_TRAVEL_COST} PASOS)
+        </button>
+        ${others
+          .map(
+            (st, idx) =>
+              `<button class="retro-btn" data-ws-dest="${idx}" type="button" ${canJumpStone ? '' : 'disabled'}>IR A ${st.label.toUpperCase()} (${st.x},${st.y}) · -${WAYSTONE_TRAVEL_COST} PASOS</button>`
+          )
+          .join('')}
+        <button id="ws-stay" class="retro-btn" type="button">SEGUIR EXPLORANDO</button>
+      </div>
+    </div>
+  `;
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelector('#ws-to-tavern')?.addEventListener('click', () => {
+    closeModal();
+    soundEngine.playSfx('campfire');
+    returnToTavern(
+      `Regresaste por la ${info.label} a El Último Rescoldo (-${WAYSTONE_TRAVEL_COST} pasos consumidos en el cruce).`
+    );
+  });
+
+  dom.modalOverlay.querySelectorAll('[data-ws-dest]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const dest = others[Number(btn.dataset.wsDest)];
+      if (!dest) return;
+      const adv = advanceCorruption(run.corruption, WAYSTONE_TRAVEL_COST, run.player.adaptation);
+      run.corruption = adv.state;
+      closeModal();
+      if (adv.permadeath) {
+        renderAll();
+        triggerPermadeath();
+        return;
+      }
+      const nextTier = getCorruptionTier(run.corruption, run.player.adaptation);
+      teleportPlayer(run.world, dest, nextTier.visionRadius);
+      soundEngine.playSfx('upgrade');
+      run.emote = 'happy';
+      run.message = `Atajo completado hasta ${dest.label} (-${WAYSTONE_TRAVEL_COST} pasos).`;
+      renderAll();
+    });
+  });
+
+  dom.modalOverlay.querySelector('#ws-stay')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+  });
+}
+
+function openPurifyShrineModal(x, y) {
+  const run = app.run;
+  if (!run) return;
+  const canAfford = run.player.gold >= PURIFY_SHRINE_GOLD_COST;
+
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide">
+      <div class="modal-title">SANTUARIO PURIFICADOR</div>
+      <div class="modal-body">
+        <p>Un obelisco antiguo irradia calor limpio en mitad del valle. Puedes depositar una ofrenda de Oro para despejar tu Reloj de Mano en esta ruta.</p>
+        <p style="margin-top:6px;color:var(--border-bright);">Oro actual: <strong>${run.player.gold}</strong> · Reloj: <strong>${run.corruption.stepsLeft}/${run.corruption.maxSteps} pasos</strong></p>
+      </div>
+      <div class="event-choices">
+        <button id="shrine-offer-btn" class="retro-btn primary" type="button" ${canAfford ? '' : 'disabled'}>
+          OFRECER ${PURIFY_SHRINE_GOLD_COST} ORO (+${PURIFY_SHRINE_STEPS} PASOS)
+        </button>
+        <button id="shrine-skip-btn" class="retro-btn" type="button">SEGUIR ADELANTE</button>
+      </div>
+    </div>
+  `;
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelector('#shrine-offer-btn')?.addEventListener('click', () => {
+    if (run.player.gold < PURIFY_SHRINE_GOLD_COST) return;
+    run.player.gold -= PURIFY_SHRINE_GOLD_COST;
+    const pur = purifyCorruption(run.corruption, PURIFY_SHRINE_STEPS);
+    run.corruption = pur.state;
+    markShrineUsed(run.world, x, y);
+    soundEngine.playSfx('campfire');
+    run.emote = 'happy';
+    run.message = `Obelisco activado (-${PURIFY_SHRINE_GOLD_COST} Oro): recuperas +${pur.stepsRestored} pasos en tu Reloj.`;
+    closeModal();
+    renderAll();
+  });
+
+  dom.modalOverlay.querySelector('#shrine-skip-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+  });
 }
 
 function handleStepTo(tx, ty) {
@@ -1102,6 +1279,30 @@ function handleStepTo(tx, ty) {
   } else if (res.tile === 'campfire') {
     run.emote = 'normal';
     run.message = 'Cenizas frías: esta hoguera ya fue usada en esta salida.';
+  } else if (res.watchtowerReached) {
+    const tower = activateWatchtower(run.world, tx, ty);
+    soundEngine.playSfx('upgrade');
+    run.emote = 'happy';
+    run.message = `¡Atalaya! Mapa explorado al ${tower.exploredPct}% y ${tower.unopenedChests} cofre(s) marcados en tu minimapa.`;
+  } else if (res.waystoneReached) {
+    const stoneInfo = unlockWaystone(run.world, tx, ty);
+    soundEngine.playSfx(stoneInfo.newlyUnlocked ? 'upgrade' : 'ui_click');
+    run.emote = 'happy';
+    run.message = stoneInfo.newlyUnlocked
+      ? `¡${stoneInfo.label} desbloqueada para siempre!`
+      : `Llegas a ${stoneInfo.label}.`;
+    renderAll();
+    openWaystoneModal(tx, ty, stoneInfo);
+    return;
+  } else if (res.shrineAvailable) {
+    run.emote = 'alert';
+    run.message = 'Santuario Purificador: puedes ofrecer 15 Oro para recuperar +15 pasos.';
+    renderAll();
+    openPurifyShrineModal(tx, ty);
+    return;
+  } else if (res.shrineUsed) {
+    run.emote = 'normal';
+    run.message = 'Obelisco en silencio: ya recibiste su purificación en esta salida.';
   } else if (res.chestLoot) {
     soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
@@ -1382,11 +1583,13 @@ function renderAll() {
         introStep: app.tavernIntroStep,
         tavernNotice: app.tavernNotice,
         inventory: app.inventory,
+        unlockedWaystones: app.world ? getUnlockedWaystones(app.world) : [],
       },
       app.audio,
       {
         onOpenInventory: () => openInventoryModal(null),
         onOpenShop: () => openShopModal(),
+        onOpenFastTravel: () => openTavernFastTravelModal(),
         onUpgradeClass: (id) => {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');

@@ -11,7 +11,7 @@ import {
   saveToSlot,
 } from '../src/engine/saveSlots.js';
 import { BACKPACK_SIZE, createInitialInventory, createMetaState } from '../src/engine/state.js';
-import { createWorld } from '../src/engine/world.js';
+import { createWorld, getUnlockedWaystones, getWaystoneList, unlockWaystone } from '../src/engine/world.js';
 
 test('createMetaState inicia limpio en 0 Conocimiento, Nv.1 y 0 Victorias', () => {
   const meta = createMetaState();
@@ -27,6 +27,8 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   assert.equal(hasAnySavedSlot(slots), false);
 
   const world1 = createWorld(808);
+  const stones1 = getWaystoneList(world1);
+  unlockWaystone(world1, stones1[0].x, stones1[0].y);
   const meta1 = createMetaState({
     knowledge: 5,
     classLevels: { berserker: 3, rogue: 1 },
@@ -68,6 +70,7 @@ test('3 slots independientes preservan mundo persistente y carga aislada', () =>
   assert.equal(loaded.inventory.backpack[0], 'crimson_elixir');
   assert.equal(loaded.inventory.backpack[11], 'abyss_blade+3');
   assert.deepEqual(loaded.world.tiles, world1.tiles);
+  assert.equal(getUnlockedWaystones(loaded.world).length, 1);
   loaded.meta.knowledge = 999;
   loaded.inventory.gold = 0;
   assert.equal(slots[0].meta.knowledge, 5);

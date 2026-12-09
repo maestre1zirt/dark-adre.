@@ -1,8 +1,21 @@
 import { LOOT_TABLES } from '../data/items.js';
 
 export const GRID_SIZE = 24;
+export const WAYSTONE_TRAVEL_COST = 3;
+export const PURIFY_SHRINE_GOLD_COST = 15;
+export const PURIFY_SHRINE_STEPS = 15;
+export const WATCHTOWER_REVEAL_RADIUS = 6.5;
 
-const WALKABLE_TYPES = new Set(['road', 'meadow', 'campfire', 'ruins', 'tavern']);
+const WALKABLE_TYPES = new Set([
+  'road',
+  'meadow',
+  'campfire',
+  'ruins',
+  'tavern',
+  'watchtower',
+  'waystone',
+  'purify_shrine',
+]);
 
 export function createSeededRng(seed = 12345) {
   let state = (seed >>> 0) || 1;
@@ -79,6 +92,11 @@ export function populateWorldEncounters(world, encounterSeed = Date.now()) {
 
   world.playerPos = { ...world.spawnPos };
   world.usedCampfires = {};
+  world.usedShrines = {};
+  world.revealedChests = false;
+  if (!world.unlockedWaystones || typeof world.unlockedWaystones !== 'object') {
+    world.unlockedWaystones = {};
+  }
 
   const forbidden = new Set([
     key(world.tavernPos.x, world.tavernPos.y),
@@ -153,6 +171,101 @@ export function populateWorldEncounters(world, encounterSeed = Date.now()) {
   world.chests = chests;
   world.events = events;
   updateFog(world, world.playerPos, 2.8);
+  return world;
+}
+
+function findTilesOfType(world, type) {
+  const found = [];
+  for (let y = 0; y < world.height; y += 1) {
+    for (let x = 0; x < world.width; x += 1) {
+      if (world.tiles[y][x] === type) {
+        found.push({ x, y });
+      }
+    }
+  }
+  return found;
+}
+
+function pickAndPlaceLandmarks(world, pool, placedAll, type, targetCount, minTavern, minSpacing) {
+  const existing = findTilesOfType(world, type);
+  let count = existing.length;
+  const samePlaced = [...existing];
+
+  const tryPass = (reqTavern, reqSpacing) => {
+    for (let i = pool.length - 1; i >= 0 && count < targetCount; i -= 1) {
+      const spot = pool[i];
+      if (world.tiles[spot.y][spot.x] !== 'road') continue;
+      const dTav = Math.abs(spot.x - world.tavernPos.x) + Math.abs(spot.y - world.tavernPos.y);
+      const dRuins = Math.abs(spot.x - world.ruinsPos.x) + Math.abs(spot.y - world.ruinsPos.y);
+      if (dTav < reqTavern || dRuins < 2) continue;
+
+      const farFromSame = samePlaced.every(
+        (p) => Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y) >= reqSpacing
+      );
+      const farFromOthers = placedAll.every(
+        (p) => Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y) >= 2
+      );
+      if (!farFromSame || !farFromOthers) continue;
+
+      world.tiles[spot.y][spot.x] = type;
+      samePlaced.push(spot);
+      placedAll.push(spot);
+      pool.splice(i, 1);
+      count += 1;
+    }
+  };
+
+  tryPass(minTavern, minSpacing);
+  if (count < targetCount) tryPass(Math.min(4, minTavern), Math.min(3, minSpacing));
+  if (count < targetCount) tryPass(2, 1);
+}
+
+export function ensureWorldLandmarks(world, seed = world.seed || 1) {
+  if (!world || !Array.isArray(world.tiles)) return world;
+  if (!world.unlockedWaystones || typeof world.unlockedWaystones !== 'object') {
+    world.unlockedWaystones = {};
+  }
+  if (!world.usedShrines || typeof world.usedShrines !== 'object') {
+    world.usedShrines = {};
+  }
+  if (typeof world.revealedChests !== 'boolean') {
+    world.revealedChests = false;
+  }
+
+  const forbidden = new Set([
+    key(world.tavernPos.x, world.tavernPos.y),
+    key(world.spawnPos.x, world.spawnPos.y),
+    key(world.ruinsPos.x, world.ruinsPos.y),
+  ]);
+
+  const placedAll = [
+    ...findTilesOfType(world, 'waystone'),
+    ...findTilesOfType(world, 'purify_shrine'),
+    ...findTilesOfType(world, 'watchtower'),
+    ...findTilesOfType(world, 'campfire'),
+  ];
+
+  const pool = [];
+  for (let y = 0; y < world.height; y += 1) {
+    for (let x = 0; x < world.width; x += 1) {
+      const k = key(x, y);
+      if (forbidden.has(k)) continue;
+      if (world.tiles[y][x] === 'road') {
+        pool.push({ x, y });
+      }
+    }
+  }
+
+  const rng = createSeededRng((seed ^ 0x51f15e) >>> 0);
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  pickAndPlaceLandmarks(world, pool, placedAll, 'waystone', 2, 8, 7);
+  pickAndPlaceLandmarks(world, pool, placedAll, 'purify_shrine', 2, 6, 5);
+  pickAndPlaceLandmarks(world, pool, placedAll, 'watchtower', 2, 4, 5);
+
   return world;
 }
 
@@ -243,11 +356,15 @@ export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9
     ruinsPos,
     playerPos: { ...spawnPos },
     usedCampfires: {},
+    unlockedWaystones: {},
+    usedShrines: {},
+    revealedChests: false,
     enemies: {},
     chests: {},
     events: {},
   };
 
+  ensureWorldLandmarks(world, seed);
   updateFog(world, tavernPos, 2.4);
   populateWorldEncounters(world, encounterSeed);
   return world;
@@ -281,6 +398,10 @@ export function movePlayer(world, targetX, targetY, visionRadius = 2.8) {
   }
 
   const campfireAvailable = tile === 'campfire' && !world.usedCampfires[k];
+  const watchtowerReached = tile === 'watchtower';
+  const waystoneReached = tile === 'waystone';
+  const shrineAvailable = tile === 'purify_shrine' && !world.usedShrines?.[k];
+  const shrineUsed = tile === 'purify_shrine' && Boolean(world.usedShrines?.[k]);
 
   return {
     moved: true,
@@ -290,6 +411,10 @@ export function movePlayer(world, targetX, targetY, visionRadius = 2.8) {
     encounterEnemyId,
     chestLoot,
     campfireAvailable,
+    watchtowerReached,
+    waystoneReached,
+    shrineAvailable,
+    shrineUsed,
     eventId,
   };
 }
@@ -312,6 +437,80 @@ export function maybeTriggerFogAmbush(world, tier, rng = Math.random) {
 
 export function markCampfireUsed(world, x, y) {
   world.usedCampfires[key(x, y)] = true;
+}
+
+export function markShrineUsed(world, x, y) {
+  if (!world.usedShrines) world.usedShrines = {};
+  world.usedShrines[key(x, y)] = true;
+}
+
+export function revealFogRadius(world, center, radius = WATCHTOWER_REVEAL_RADIUS) {
+  if (!world || !Array.isArray(world.fog)) return 0;
+  let newlyRevealed = 0;
+  for (let y = 0; y < world.height; y += 1) {
+    for (let x = 0; x < world.width; x += 1) {
+      if (Math.hypot(x - center.x, y - center.y) <= radius) {
+        if (world.fog[y][x] === 0) {
+          world.fog[y][x] = 1;
+          newlyRevealed += 1;
+        }
+      }
+    }
+  }
+  return newlyRevealed;
+}
+
+export function activateWatchtower(world, x, y) {
+  const newlyRevealed = revealFogRadius(world, { x, y }, WATCHTOWER_REVEAL_RADIUS);
+  world.revealedChests = true;
+  const unopenedChests = Object.values(world.chests || {}).filter((c) => c && !c.opened).length;
+  return {
+    newlyRevealed,
+    unopenedChests,
+    exploredPct: getExploredPercent(world),
+  };
+}
+
+export function getWaystoneList(world) {
+  if (!world || !Array.isArray(world.tiles)) return [];
+  const stones = findTilesOfType(world, 'waystone');
+  stones.sort((a, b) => (a.y !== b.y ? a.y - b.y : a.x - b.x));
+  return stones.map((pos, idx) => {
+    const k = key(pos.x, pos.y);
+    return {
+      key: k,
+      x: pos.x,
+      y: pos.y,
+      label: stones.length === 2 ? (idx === 0 ? 'Piedra Norte' : 'Piedra Sur') : `Piedra ${idx + 1}`,
+      unlocked: Boolean(world.unlockedWaystones?.[k]),
+    };
+  });
+}
+
+export function getUnlockedWaystones(world) {
+  return getWaystoneList(world).filter((w) => w.unlocked);
+}
+
+export function unlockWaystone(world, x, y) {
+  if (!world.unlockedWaystones) world.unlockedWaystones = {};
+  const k = key(x, y);
+  const newlyUnlocked = !world.unlockedWaystones[k];
+  world.unlockedWaystones[k] = true;
+  const info = getWaystoneList(world).find((w) => w.key === k);
+  return {
+    newlyUnlocked,
+    key: k,
+    x,
+    y,
+    label: info ? info.label : 'Piedra de Senda',
+  };
+}
+
+export function teleportPlayer(world, destPos, visionRadius = 2.8) {
+  if (!world || !destPos) return false;
+  world.playerPos = { x: destPos.x, y: destPos.y };
+  updateFog(world, world.playerPos, visionRadius);
+  return true;
 }
 
 export function markEventResolved(world, x, y) {
@@ -340,6 +539,12 @@ export function getExploredPercent(world) {
 
 export function serializeWorldMap(world) {
   if (!world || !Array.isArray(world.tiles) || !Array.isArray(world.fog)) return null;
+  const unlockedWaystones = {};
+  for (const [k, v] of Object.entries(world.unlockedWaystones || {})) {
+    if (v === true && /^\d+,\d+$/.test(k)) {
+      unlockedWaystones[k] = true;
+    }
+  }
   return {
     seed: world.seed,
     width: world.width,
@@ -349,6 +554,7 @@ export function serializeWorldMap(world) {
     tavernPos: { ...world.tavernPos },
     spawnPos: { ...world.spawnPos },
     ruinsPos: { ...world.ruinsPos },
+    unlockedWaystones,
   };
 }
 
@@ -367,7 +573,16 @@ export function restoreWorldMap(saved) {
     return null;
   }
 
-  return {
+  const unlockedWaystones = {};
+  if (saved.unlockedWaystones && typeof saved.unlockedWaystones === 'object') {
+    for (const [k, v] of Object.entries(saved.unlockedWaystones)) {
+      if (v === true && /^\d+,\d+$/.test(k)) {
+        unlockedWaystones[k] = true;
+      }
+    }
+  }
+
+  const world = {
     seed: saved.seed || 1,
     width: GRID_SIZE,
     height: GRID_SIZE,
@@ -378,8 +593,14 @@ export function restoreWorldMap(saved) {
     ruinsPos: { ...saved.ruinsPos },
     playerPos: { ...saved.spawnPos },
     usedCampfires: {},
+    unlockedWaystones,
+    usedShrines: {},
+    revealedChests: false,
     enemies: {},
     chests: {},
     events: {},
   };
+
+  ensureWorldLandmarks(world, world.seed);
+  return world;
 }

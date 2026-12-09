@@ -24,6 +24,7 @@ export function renderTavern(
     introStep = 0,
     tavernNotice = '',
     inventory = null,
+    unlockedWaystones = [],
   },
   audioState,
   handlers
@@ -233,6 +234,11 @@ export function renderTavern(
               <button id="btn-start-run" class="retro-btn primary">
                 SALIR AL VALLE
               </button>
+              ${
+                unlockedWaystones.length > 0
+                  ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada (-3 pasos)">VIAJE RÁPIDO (3 PASOS)</button>`
+                  : ''
+              }
             </div>
           </div>
         </div>
@@ -292,6 +298,10 @@ export function renderTavern(
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {
     handlers.onStartRun();
+  });
+
+  container.querySelector('#btn-fast-travel-run')?.addEventListener('click', () => {
+    handlers.onOpenFastTravel?.();
   });
 
   container.querySelector('#btn-tavern-backpack')?.addEventListener('click', () => {

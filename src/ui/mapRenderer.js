@@ -39,7 +39,15 @@ function drawMossGround(ctx, x, y, px, py) {
 function isRoadNeighbor(world, x, y) {
   if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
   const t = world.tiles[y][x];
-  return t === 'road' || t === 'tavern' || t === 'campfire' || t === 'ruins';
+  return (
+    t === 'road' ||
+    t === 'tavern' ||
+    t === 'campfire' ||
+    t === 'ruins' ||
+    t === 'watchtower' ||
+    t === 'waystone' ||
+    t === 'purify_shrine'
+  );
 }
 
 function drawRoadTile(ctx, world, x, y, px, py) {
@@ -130,6 +138,41 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
     ctx.fillRect(px + 9, py + 31, 4, 7);
     ctx.fillRect(px + 20, py + 31, 4, 7);
     ctx.fillRect(px + 31, py + 31, 4, 7);
+  } else if (type === 'watchtower') {
+    drawRoadTile(ctx, world, x, y, px, py);
+    if (tick % 2 === 0) {
+      ctx.fillStyle = 'rgba(242, 208, 107, 0.22)';
+      ctx.fillRect(px + 10, py + 4, 24, 14);
+    }
+    ctx.drawImage(getSpriteCanvas('watchtower'), px + 3, py + 2, TILE_SIZE - 6, TILE_SIZE - 4);
+  } else if (type === 'waystone') {
+    drawRoadTile(ctx, world, x, y, px, py);
+    const unlocked = Boolean(world.unlockedWaystones?.[`${x},${y}`]);
+    if (unlocked && tick % 2 === 0) {
+      ctx.fillStyle = 'rgba(87, 181, 191, 0.24)';
+      ctx.fillRect(px + 9, py + 6, 26, 30);
+    }
+    ctx.drawImage(
+      getSpriteCanvas(unlocked ? 'waystone_on' : 'waystone_off'),
+      px + 4,
+      py + 3,
+      TILE_SIZE - 8,
+      TILE_SIZE - 6
+    );
+  } else if (type === 'purify_shrine') {
+    drawRoadTile(ctx, world, x, y, px, py);
+    const used = Boolean(world.usedShrines?.[`${x},${y}`]);
+    if (!used && tick % 2 === 0) {
+      ctx.fillStyle = 'rgba(216, 244, 255, 0.2)';
+      ctx.fillRect(px + 10, py + 6, 24, 28);
+    }
+    ctx.drawImage(
+      getSpriteCanvas(used ? 'shrine_used' : 'shrine_active'),
+      px + 4,
+      py + 3,
+      TILE_SIZE - 8,
+      TILE_SIZE - 6
+    );
   }
 
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
@@ -249,14 +292,18 @@ export function renderMinimap(canvas, world) {
       if (fog === 0) continue;
 
       const type = world.tiles[y][x];
+      const k = `${x},${y}`;
       let color = '#241d20';
       if (type === 'road') color = '#7e5f4b';
       else if (type === 'meadow') color = '#2c3d28';
       else if (type === 'forest') color = '#1a2b1d';
       else if (type === 'rock') color = '#4c4950';
       else if (type === 'tavern') color = '#f2b84b';
-      else if (type === 'campfire') color = world.usedCampfires?.[`${x},${y}`] ? '#665b58' : '#e07a34';
+      else if (type === 'campfire') color = world.usedCampfires?.[k] ? '#665b58' : '#e07a34';
       else if (type === 'ruins') color = '#b93c3c';
+      else if (type === 'watchtower') color = '#ffe082';
+      else if (type === 'waystone') color = world.unlockedWaystones?.[k] ? '#57d9e6' : '#7a8c99';
+      else if (type === 'purify_shrine') color = world.usedShrines?.[k] ? '#666670' : '#d8f4ff';
 
       ctx.fillStyle = color;
       ctx.fillRect(x * cell, y * cell, cell, cell);
@@ -266,7 +313,6 @@ export function renderMinimap(canvas, world) {
         ctx.fillRect(x * cell, y * cell, cell, cell);
       }
 
-      const k = `${x},${y}`;
       if (world.chests?.[k] && !world.chests[k].opened) {
         ctx.fillStyle = '#f2d06b';
         ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
@@ -278,6 +324,17 @@ export function renderMinimap(canvas, world) {
       if (fog === 2 && world.enemies[k]) {
         ctx.fillStyle = '#e25a5a';
         ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+      }
+    }
+  }
+
+  if (world.revealedChests) {
+    for (const [k, chest] of Object.entries(world.chests || {})) {
+      if (!chest || chest.opened) continue;
+      const [cx, cy] = k.split(',').map(Number);
+      if (world.fog[cy]?.[cx] === 0) {
+        ctx.fillStyle = '#ffe082';
+        ctx.fillRect(cx * cell + 1, cy * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
       }
     }
   }
