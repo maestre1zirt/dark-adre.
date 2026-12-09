@@ -7,6 +7,7 @@ import {
   getExploredPercent,
   getUnlockedWaystones,
   getWaystoneList,
+  inspectMinimapTile,
   isWalkable,
   markShrineUsed,
   movePlayer,
@@ -149,4 +150,32 @@ test('restoreWorldMap migra mapas previos sin monumentos conservando niebla expl
   assert.ok(migrated);
   assert.equal(migrated.fog[22][22], 1);
   assert.equal(getWaystoneList(migrated).length, 2);
+});
+
+test('3 Áreas progresivas generan Portón en Áreas 1 y 2, Jefe propio e inspectMinimapTile funciona', () => {
+  const a1 = createWorld(111, 222, 1);
+  const a2 = createWorld(111, 222, 2);
+  const a3 = createWorld(111, 222, 3);
+
+  assert.equal(a1.areaId, 1);
+  assert.equal(a2.areaId, 2);
+  assert.equal(a3.areaId, 3);
+
+  assert.equal(a1.enemies[`${a1.ruinsPos.x},${a1.ruinsPos.y}`], 'ruins_guardian');
+  assert.equal(a2.enemies[`${a2.ruinsPos.x},${a2.ruinsPos.y}`], 'hollow_knight');
+  assert.equal(a3.enemies[`${a3.ruinsPos.x},${a3.ruinsPos.y}`], 'mist_lord');
+
+  const countTile = (w, t) =>
+    w.tiles.reduce((acc, row) => acc + row.filter((c) => c === t).length, 0);
+
+  assert.equal(countTile(a1, 'area_gate'), 1);
+  assert.equal(countTile(a2, 'area_gate'), 1);
+  assert.equal(countTile(a3, 'area_gate'), 0);
+
+  // inspectMinimapTile identifica Taberna y devuelve null en niebla 0
+  const tavInfo = inspectMinimapTile(a1, a1.tavernPos.x, a1.tavernPos.y, { unlockedAreas: [1] });
+  assert.equal(tavInfo.title, 'TABERNA');
+  a1.fog[0][0] = 0;
+  delete a1.chests['0,0'];
+  assert.equal(inspectMinimapTile(a1, 0, 0, { unlockedAreas: [1] }), null);
 });

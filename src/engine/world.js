@@ -1,3 +1,5 @@
+import { getAreaConfig } from '../data/areas.js';
+import { ENEMIES } from '../data/enemies.js';
 import { LOOT_TABLES } from '../data/items.js';
 
 export const GRID_SIZE = 24;
@@ -15,6 +17,7 @@ const WALKABLE_TYPES = new Set([
   'watchtower',
   'waystone',
   'purify_shrine',
+  'area_gate',
 ]);
 
 export function createSeededRng(seed = 12345) {
@@ -124,14 +127,17 @@ export function populateWorldEncounters(world, encounterSeed = Date.now()) {
     [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
   }
 
+  const area = getAreaConfig(world.areaId || 1);
+  const [minChestGold, maxChestGold] = area.chestGoldRange || [9, 18];
+
   // Enemigo cercano garantizado (3-6 pasos de la Taberna) para acción rápida
   const nearIdx = candidates.findIndex((c) => c.distFromTavern >= 3 && c.distFromTavern <= 6 && c.type === 'road');
   if (nearIdx !== -1) {
     const first = candidates.splice(nearIdx, 1)[0];
-    enemies[key(first.x, first.y)] = 'snake';
+    enemies[key(first.x, first.y)] = area.enemyPool[0] || 'snake';
   }
 
-  const enemyPool = ['snake', 'bandit', 'ash_wolf', 'wraith', 'bandit', 'ash_wolf', 'snake', 'wraith', 'bandit'];
+  const enemyPool = area.enemyPool;
   let enemyCount = 0;
   while (enemyCount < 9 && candidates.length > 0) {
     const spot = candidates.pop();
@@ -139,17 +145,17 @@ export function populateWorldEncounters(world, encounterSeed = Date.now()) {
     enemyCount += 1;
   }
 
-  // Jefe fijo en las Ruinas
-  enemies[key(world.ruinsPos.x, world.ruinsPos.y)] = 'ruins_guardian';
+  // Jefe fijo en las Ruinas del área
+  enemies[key(world.ruinsPos.x, world.ruinsPos.y)] = area.bossId;
 
-  // Cofres aleatorios
-  const chestPool = LOOT_TABLES.chest;
+  // Cofres aleatorios según área
+  const chestPool = LOOT_TABLES[area.chestLootTable] || LOOT_TABLES.chest;
   let chestCount = 0;
   while (chestCount < 4 && candidates.length > 0) {
     const spot = candidates.pop();
     chests[key(spot.x, spot.y)] = {
       opened: false,
-      gold: 9 + Math.floor(rng() * 10),
+      gold: minChestGold + Math.floor(rng() * (maxChestGold - minChestGold + 1)),
       itemId: chestPool[Math.floor(rng() * chestPool.length)],
     };
     chestCount += 1;
@@ -243,6 +249,7 @@ export function ensureWorldLandmarks(world, seed = world.seed || 1) {
     ...findTilesOfType(world, 'purify_shrine'),
     ...findTilesOfType(world, 'watchtower'),
     ...findTilesOfType(world, 'campfire'),
+    ...findTilesOfType(world, 'area_gate'),
   ];
 
   const pool = [];
@@ -266,10 +273,27 @@ export function ensureWorldLandmarks(world, seed = world.seed || 1) {
   pickAndPlaceLandmarks(world, pool, placedAll, 'purify_shrine', 2, 6, 5);
   pickAndPlaceLandmarks(world, pool, placedAll, 'watchtower', 2, 4, 5);
 
+  const area = getAreaConfig(world.areaId || 1);
+  if (area.nextAreaId && findTilesOfType(world, 'area_gate').length === 0) {
+    const gateIdx =
+      pool.findIndex((s) => {
+        const dRuins = Math.abs(s.x - world.ruinsPos.x) + Math.abs(s.y - world.ruinsPos.y);
+        const dTav = Math.abs(s.x - world.tavernPos.x) + Math.abs(s.y - world.tavernPos.y);
+        return dRuins >= 2 && dRuins <= 5 && dTav >= 5;
+      }) ?? -1;
+    const pickedIdx = gateIdx !== -1 ? gateIdx : pool.length - 1;
+    if (pickedIdx >= 0 && pool[pickedIdx]) {
+      const spot = pool.splice(pickedIdx, 1)[0];
+      world.tiles[spot.y][spot.x] = 'area_gate';
+      placedAll.push(spot);
+    }
+  }
+
   return world;
 }
 
-export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9) {
+export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9, areaId = 1) {
+  const area = getAreaConfig(areaId);
   const rng = createSeededRng(seed);
   const width = GRID_SIZE;
   const height = GRID_SIZE;
@@ -347,6 +371,7 @@ export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9
 
   const world = {
     seed,
+    areaId: area.id,
     width,
     height,
     tiles,
@@ -402,6 +427,7 @@ export function movePlayer(world, targetX, targetY, visionRadius = 2.8) {
   const waystoneReached = tile === 'waystone';
   const shrineAvailable = tile === 'purify_shrine' && !world.usedShrines?.[k];
   const shrineUsed = tile === 'purify_shrine' && Boolean(world.usedShrines?.[k]);
+  const gateReached = tile === 'area_gate';
 
   return {
     moved: true,
@@ -415,6 +441,7 @@ export function movePlayer(world, targetX, targetY, visionRadius = 2.8) {
     waystoneReached,
     shrineAvailable,
     shrineUsed,
+    gateReached,
     eventId,
   };
 }
@@ -429,7 +456,8 @@ export function maybeTriggerFogAmbush(world, tier, rng = Math.random) {
   if (world.enemies[k] || world.events[k]) return null;
   if (rng() >= tier.extraSpawnChance) return null;
 
-  const ambushPool = tier.id === 'abyss' ? ['wraith', 'ash_wolf', 'bandit'] : ['ash_wolf', 'bandit'];
+  const area = getAreaConfig(world.areaId || 1);
+  const ambushPool = area.ambushPool || ['ash_wolf', 'bandit'];
   const enemyId = ambushPool[Math.floor(rng() * ambushPool.length)];
   world.enemies[k] = enemyId;
   return enemyId;
@@ -537,6 +565,99 @@ export function getExploredPercent(world) {
   return total > 0 ? Math.round((seen / total) * 100) : 0;
 }
 
+export function inspectMinimapTile(world, x, y, meta = null) {
+  if (!world || x < 0 || y < 0 || x >= world.width || y >= world.height) return null;
+  const k = key(x, y);
+  const fog = world.fog?.[y]?.[x] || 0;
+  const chest = world.chests?.[k];
+  const coords = `${x},${y}`;
+
+  if (fog === 0) {
+    if (world.revealedChests && chest && !chest.opened) {
+      return {
+        title: 'COFRE DETECTADO',
+        subtitle: `Marcado por la Atalaya (${coords})`,
+        coords,
+      };
+    }
+    return null;
+  }
+
+  const area = getAreaConfig(world.areaId || 1);
+  if (world.playerPos?.x === x && world.playerPos?.y === y) {
+    return { title: 'TU POSICIÓN', subtitle: `${area.shortName} · ${coords}`, coords };
+  }
+
+  if (fog === 2 && world.enemies?.[k]) {
+    const enemy = ENEMIES[world.enemies[k]];
+    return {
+      title: enemy ? enemy.name.toUpperCase() : 'ENEMIGO',
+      subtitle: `${enemy?.isBoss ? 'Jefe de zona' : 'Enemigo visible'} (${coords})`,
+      coords,
+    };
+  }
+
+  if (chest && !chest.opened) {
+    return { title: 'COFRE CERRADO', subtitle: `Botín de zona (${coords})`, coords };
+  }
+
+  if (fog === 2 && world.events?.[k] && !world.events[k].resolved) {
+    return { title: 'EVENTO DEL CAMINO', subtitle: `Encuentro aleatorio (${coords})`, coords };
+  }
+
+  const type = world.tiles[y][x];
+  if (type === 'tavern') return { title: 'TABERNA', subtitle: `El Último Rescoldo · Seguro (${coords})`, coords };
+  if (type === 'ruins') return { title: 'RUINAS DEL JEFE', subtitle: `Custodia: ${area.bossName} (${coords})`, coords };
+  if (type === 'area_gate') {
+    const nextArea = area.nextAreaId ? getAreaConfig(area.nextAreaId) : null;
+    const isOpen = area.nextAreaId ? Boolean(meta?.unlockedAreas?.includes(area.nextAreaId)) : false;
+    return {
+      title: isOpen ? 'PORTÓN ABIERTO' : 'PORTÓN SELLADO',
+      subtitle: nextArea
+        ? `${isOpen ? 'Paso hacia' : `Requiere ${area.dropKeyName} →`} ${nextArea.shortName} (${coords})`
+        : coords,
+      coords,
+    };
+  }
+  if (type === 'watchtower') return { title: 'ATALAYA', subtitle: `Revela mapa y cofres (${coords})`, coords };
+  if (type === 'waystone') {
+    const info = getWaystoneList(world).find((w) => w.key === k);
+    return {
+      title: (info?.label || 'PIEDRA DE SENDA').toUpperCase(),
+      subtitle: `${info?.unlocked ? 'Activa · Viaje rápido (3 pasos)' : 'Apagada · Písala para activar'} (${coords})`,
+      coords,
+    };
+  }
+  if (type === 'purify_shrine') {
+    const used = Boolean(world.usedShrines?.[k]);
+    return {
+      title: 'OBELISCO PURIFICADOR',
+      subtitle: `${used ? 'Ya usado en esta salida' : '15 Oro → +15 pasos'} (${coords})`,
+      coords,
+    };
+  }
+  if (type === 'campfire') {
+    const used = Boolean(world.usedCampfires?.[k]);
+    return {
+      title: 'HOGUERA',
+      subtitle: `${used ? 'Cenizas frías' : 'Cura HP y purifica pasos'} (${coords})`,
+      coords,
+    };
+  }
+
+  const terrainNames = {
+    road: 'Sendero',
+    meadow: 'Claro',
+    forest: 'Bosque denso',
+    rock: 'Risco intransitable',
+  };
+  return {
+    title: terrainNames[type] || 'TERRENO',
+    subtitle: `${area.shortName} (${coords})`,
+    coords,
+  };
+}
+
 export function serializeWorldMap(world) {
   if (!world || !Array.isArray(world.tiles) || !Array.isArray(world.fog)) return null;
   const unlockedWaystones = {};
@@ -547,6 +668,7 @@ export function serializeWorldMap(world) {
   }
   return {
     seed: world.seed,
+    areaId: Number(world.areaId) || 1,
     width: world.width,
     height: world.height,
     tiles: world.tiles.map((row) => [...row]),
@@ -584,6 +706,7 @@ export function restoreWorldMap(saved) {
 
   const world = {
     seed: saved.seed || 1,
+    areaId: Number(saved.areaId) || 1,
     width: GRID_SIZE,
     height: GRID_SIZE,
     tiles: saved.tiles.map((row) => [...row]),

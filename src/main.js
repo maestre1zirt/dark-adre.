@@ -6,6 +6,7 @@ import {
   toggleMute,
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
+import { AREA_KEYS, getAreaConfig } from './data/areas.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
 import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
@@ -42,6 +43,7 @@ import {
   discardQuickPotion,
   equipFromBackpack,
   extractInventoryFromPlayer,
+  grantAreaKey,
   moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
@@ -49,6 +51,7 @@ import {
   sortBackpack,
   syncPlayerDerivedStats,
   unequipItem,
+  unlockArea,
   upgradeClass,
   upgradeWeaponInInventory,
   usePotionOutsideCombat,
@@ -59,12 +62,15 @@ import {
   WAYSTONE_TRAVEL_COST,
   activateWatchtower,
   clearTileEnemy,
+  createWorld,
   getUnlockedWaystones,
+  inspectMinimapTile,
   markCampfireUsed,
   markEventResolved,
   markShrineUsed,
   maybeTriggerFogAmbush,
   movePlayer,
+  populateWorldEncounters,
   teleportPlayer,
   unlockWaystone,
 } from './engine/world.js';
@@ -76,7 +82,7 @@ import {
   renderPortraitDock,
   renderStatsPanel,
 } from './ui/hudView.js';
-import { renderMinimap, renderWorldCanvas, screenToTile } from './ui/mapRenderer.js';
+import { renderMinimap, renderWorldCanvas, screenToMinimapTile, screenToTile } from './ui/mapRenderer.js';
 import { buildComparisonHtml, renderInventoryModal } from './ui/inventoryModalView.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { renderShopModal } from './ui/shopModalView.js';
@@ -147,7 +153,8 @@ const app = {
   tavernNotice: '',
   meta: createMetaState(),
   inventory: createInitialInventory(),
-  world: null,
+  worlds: {},
+  activeAreaId: 1,
   slots: initialSlots,
   activeSlotIndex: null,
   audio: loadAudio(),
@@ -179,6 +186,7 @@ const dom = {
   combatViewport: document.getElementById('combat-viewport'),
   worldCanvas: document.getElementById('world-canvas'),
   minimapCanvas: document.getElementById('minimap-canvas'),
+  zoneAreaLabel: document.getElementById('zone-area-label'),
   zoneCoords: document.getElementById('zone-coords'),
   stageBanner: document.getElementById('stage-banner'),
   statsPanel: document.getElementById('stats-panel'),
@@ -273,7 +281,8 @@ function triggerPermadeath(cause = 'corruption', enemyName = '') {
   }
   const fallenName = app.heroName;
   app.activeSlotIndex = null;
-  app.world = null;
+  app.worlds = {};
+  app.activeAreaId = 1;
   app.run = null;
   app.meta = createMetaState();
   app.inventory = createInitialInventory();
@@ -338,13 +347,14 @@ function commitSaveToSlot(slotIndex) {
     classId: app.selectedClassId,
     gender: app.selectedGender,
     meta: app.meta,
-    world: app.world,
+    world: app.worlds[1] || null,
+    worlds: app.worlds,
     inventory: app.inventory,
   });
   persistSlots(app.slots);
   app.activeSlotIndex = slotIndex;
   app.tavernMode = 'hub';
-  app.tavernNotice = `✓ Partida, equipo y mapa guardados en Ranura ${slotIndex + 1}.`;
+  app.tavernNotice = `✓ Partida, equipo y mapas guardados en Ranura ${slotIndex + 1}.`;
   closeModal();
   soundEngine.playSfx('upgrade');
   renderAll();
@@ -368,7 +378,12 @@ function openSlotsModal(mode) {
           }
           app.meta = loaded.meta;
           app.inventory = loaded.inventory || createInitialInventory();
-          app.world = loaded.world || null;
+          app.worlds = loaded.worlds && Object.keys(loaded.worlds).length > 0
+            ? loaded.worlds
+            : loaded.world
+              ? { [loaded.world.areaId || 1]: loaded.world }
+              : {};
+          app.activeAreaId = 1;
           app.selectedClassId = loaded.classId;
           app.selectedGender = loaded.gender;
           app.heroName = loaded.heroName;
@@ -916,7 +931,7 @@ function openHelpModal() {
     <div class="modal-card wide">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
-        <div><strong>Mundo y Taberna:</strong> Explora con <strong>WASD / Flechas</strong> o clic en casillas adyacentes. El valle guarda tu terreno, tu mapa y 6 monumentos fijos: <strong>2 Atalayas</strong> (revelan mapa y cofres), <strong>2 Piedras de Senda</strong> (atajos permanentes de 3 pasos) y <strong>2 Obeliscos Purificadores</strong> (15 Oro → +15 pasos).</div>
+        <div><strong>Áreas, Portones y Minimapa:</strong> Hay <strong>3 Áreas</strong> progresivas. Vence al Jefe de las Ruinas para obtener su <strong>Llave</strong>, abre el <strong>Portón Sellado</strong> y desbloquea la zona siguiente. Pasa el cursor sobre el <strong>minimapa</strong> para inspeccionar cualquier punto.</div>
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
@@ -945,7 +960,8 @@ function handleTitleActivate(itemId) {
     soundEngine.playSfx('ui_click');
     app.meta = createMetaState();
     app.inventory = createInitialInventory();
-    app.world = null;
+    app.worlds = {};
+    app.activeAreaId = 1;
     app.activeSlotIndex = null;
     app.selectedClassId = 'berserker';
     app.selectedGender = 'female';
@@ -1047,21 +1063,27 @@ function startRun(
   app.selectedGender = gender;
   app.meta.runs += 1;
 
+  const areaId = Number(options.areaId) || app.activeAreaId || 1;
+  app.activeAreaId = areaId;
+  const existingWorld = app.worlds[areaId] || null;
+
   app.run = createRunState(app.meta, classId, Date.now(), {
     gender,
     heroName,
-    existingWorld: app.world,
+    areaId,
+    existingWorld,
     inventory: app.inventory,
     encounterSeed: Date.now() ^ (app.meta.runs * 2654435761),
   });
-  app.world = app.run.world;
+  app.worlds[areaId] = app.run.world;
+  app.run.message = `Exploras ${getAreaConfig(areaId).name}. Regresa a la Taberna o busca un atajo antes de que se agote tu reloj.`;
 
   if (options.startWaystone) {
     const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
     teleportPlayer(app.run.world, options.startWaystone, tier.visionRadius);
     const adv = advanceCorruption(app.run.corruption, WAYSTONE_TRAVEL_COST, app.run.player.adaptation);
     app.run.corruption = adv.state;
-    app.run.message = `Viajaste a ${options.startWaystone.label} (-${WAYSTONE_TRAVEL_COST} pasos). Vigila tu Reloj Corrupto.`;
+    app.run.message = `Viajaste a ${options.startWaystone.label} (${getAreaConfig(areaId).shortName}, -${WAYSTONE_TRAVEL_COST} pasos).`;
   }
 
   app.screen = 'game';
@@ -1072,7 +1094,8 @@ function startRun(
 }
 
 function openTavernFastTravelModal() {
-  const stones = app.world ? getUnlockedWaystones(app.world) : [];
+  const world = app.worlds[app.activeAreaId];
+  const stones = world ? getUnlockedWaystones(world) : [];
   if (stones.length === 0) return;
 
   app.modalOpen = true;
@@ -1231,6 +1254,71 @@ function openPurifyShrineModal(x, y) {
   });
 }
 
+function openAreaGateModal() {
+  const run = app.run;
+  if (!run) return;
+  const currentArea = getAreaConfig(run.world.areaId || 1);
+  if (!currentArea.nextAreaId) return;
+  const nextArea = getAreaConfig(currentArea.nextAreaId);
+  const alreadyOpen = app.meta.unlockedAreas.includes(nextArea.id);
+  const hasKey = Boolean(currentArea.dropKeyId && app.meta.keys.includes(currentArea.dropKeyId));
+
+  const crossToNextArea = () => {
+    unlockArea(app.meta, nextArea.id);
+    app.activeAreaId = nextArea.id;
+    const encounterSeed = Date.now() ^ (nextArea.id * 9973);
+    const nextWorld = app.worlds[nextArea.id]
+      ? populateWorldEncounters(app.worlds[nextArea.id], encounterSeed)
+      : createWorld(Date.now() ^ (nextArea.id * 7919), encounterSeed, nextArea.id);
+    app.worlds[nextArea.id] = nextWorld;
+
+    const pur = purifyCorruption(run.corruption, 10);
+    run.corruption = pur.state;
+    run.world = nextWorld;
+    run.areaId = nextArea.id;
+    run.emote = 'happy';
+    run.message = `Entraste a ${nextArea.name} (+${pur.stepsRestored} pasos al cruzar el umbral).`;
+    soundEngine.playSfx('upgrade');
+    closeModal();
+    renderAll();
+  };
+
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
+
+  const bodyHtml = alreadyOpen
+    ? `<p>El <strong>Portón</strong> está abierto hacia <strong>${nextArea.name}</strong>. Al cruzarlo recibirás un respiro de <strong>+10 pasos</strong> y hallarás enemigos más fuertes y botín superior.</p>`
+    : hasKey
+      ? `<p>Tienes la <strong>${currentArea.dropKeyName}</strong> que custodiaba ${currentArea.bossName}. Puedes romper el sello para siempre y entrar a <strong>${nextArea.name}</strong> (+10 pasos).</p>`
+      : `<p>Este <strong>Portón</strong> sella el camino hacia <strong>${nextArea.name}</strong>.</p><p style="margin-top:6px;color:var(--accent-gold);">Derrota a <strong>${currentArea.bossName}</strong> en las Ruinas para conseguir la <strong>${currentArea.dropKeyName}</strong>.</p>`;
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide">
+      <div class="modal-title">${alreadyOpen ? 'PORTÓN ABIERTO' : 'PORTÓN SELLADO'} — ${nextArea.shortName}</div>
+      <div class="modal-body">${bodyHtml}</div>
+      <div class="event-choices">
+        ${
+          alreadyOpen
+            ? `<button id="gate-enter-btn" class="retro-btn primary" type="button">CRUZAR A ${nextArea.name.toUpperCase()} (+10 PASOS)</button>`
+            : hasKey
+              ? `<button id="gate-unlock-enter-btn" class="retro-btn primary" type="button">ABRIR CON ${currentArea.dropKeyName.toUpperCase()} Y CRUZAR</button>`
+              : ''
+        }
+        <button id="gate-stay-btn" class="retro-btn" type="button">SEGUIR EN ${currentArea.shortName}</button>
+      </div>
+    </div>
+  `;
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelector('#gate-enter-btn')?.addEventListener('click', crossToNextArea);
+  dom.modalOverlay.querySelector('#gate-unlock-enter-btn')?.addEventListener('click', crossToNextArea);
+  dom.modalOverlay.querySelector('#gate-stay-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+  });
+}
+
 function handleStepTo(tx, ty) {
   const run = app.run;
   if (!run || run.mode !== 'explore' || app.modalOpen) return;
@@ -1303,6 +1391,12 @@ function handleStepTo(tx, ty) {
   } else if (res.shrineUsed) {
     run.emote = 'normal';
     run.message = 'Obelisco en silencio: ya recibiste su purificación en esta salida.';
+  } else if (res.gateReached) {
+    run.emote = 'alert';
+    run.message = 'Has llegado al Portón entre Áreas.';
+    renderAll();
+    openAreaGateModal();
+    return;
   } else if (res.chestLoot) {
     soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
@@ -1387,14 +1481,59 @@ function handleCombatVictory() {
     `;
   }
 
+  let keyNoticeHtml = '';
+  if (rewards.dropsKey) {
+    const granted = grantAreaKey(app.meta, rewards.dropsKey);
+    const keyMeta = AREA_KEYS[rewards.dropsKey];
+    if (keyMeta) {
+      keyNoticeHtml = `<p style="color:#ffe082;margin-top:6px;">🗝 ${granted.granted ? '¡Llave obtenida!' : 'Ya posees:'} <strong>${keyMeta.name}</strong> — ${keyMeta.description}</p>`;
+    }
+  }
+
   run.emote = 'happy';
-  const title = rewards.isBoss ? '¡RUINAS PURIFICADAS!' : 'VICTORIA';
+  const title = rewards.isFinalBoss
+    ? '¡VICTORIA SUPREMA DE DARK ADRE!'
+    : rewards.isBoss
+      ? '¡JEFE DE ÁREA DERROTADO!'
+      : 'VICTORIA';
   const body = `
     <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}${rewards.amuletPenalty ? ` · -${rewards.amuletPenalty} HP (Corazón maldito)` : ''}${purifiedSteps ? ` · +${purifiedSteps} pasos (Collar)` : ''}</p>
     <p style="color:var(--text-muted);font-size:17px;">La batalla consumió ${COMBAT_CORRUPTION_COST} pasos de tu Reloj Corrupto.</p>
     ${dropHtml}
-    ${rewards.isBoss ? '<p style="color:var(--accent-gold);">Has vencido al Guardián de las Ruinas. Habla con Varek en la taberna para guardar tu hazaña.</p>' : ''}
+    ${keyNoticeHtml}
+    ${rewards.isFinalBoss ? '<p style="color:var(--accent-gold);">Has vencido al Señor de la Niebla en la Ciudadela del Abismo. Regresa con Varek para grabar tu leyenda.</p>' : ''}
   `;
+
+  if (rewards.isBoss && !rewards.isFinalBoss) {
+    app.modalOpen = true;
+    app.inventoryModalOpen = false;
+    app.shopModalOpen = false;
+    dom.modalOverlay.innerHTML = `
+      <div class="modal-card wide">
+        <div class="modal-title">${title}</div>
+        <div class="modal-body">${body}</div>
+        <div class="event-choices">
+          <button id="boss-continue-btn" class="retro-btn primary" type="button">CONTINUAR (BUSCAR PORTÓN)</button>
+          <button id="boss-tavern-btn" class="retro-btn" type="button">VOLVER A LA TABERNA</button>
+        </div>
+      </div>
+    `;
+    dom.modalOverlay.classList.remove('hidden');
+    document.getElementById('boss-continue-btn')?.addEventListener('click', () => {
+      soundEngine.playSfx('ui_click');
+      closeModal();
+      run.combat = null;
+      run.mode = 'explore';
+      run.message = '¡Jefe vencido! Busca el Portón Sellado cercano para avanzar a la siguiente Área.';
+      renderAll();
+    });
+    document.getElementById('boss-tavern-btn')?.addEventListener('click', () => {
+      soundEngine.playSfx('campfire');
+      closeModal();
+      returnToTavern('¡Victoria ante el Jefe! Habla con Varek para guardar tus llaves y mapas.');
+    });
+    return;
+  }
 
   showModal(
     title,
@@ -1402,7 +1541,7 @@ function handleCombatVictory() {
     rewards.isBoss ? 'VOLVER A LA TABERNA' : 'CONTINUAR',
     () => {
       if (rewards.isBoss) {
-        returnToTavern('¡Victoria en las Ruinas! Habla con Varek para guardar tu progreso y mapa.');
+        returnToTavern('¡Victoria suprema en Dark Adre! Habla con Varek para guardar tu leyenda.');
       } else {
         run.combat = null;
         run.mode = 'explore';
@@ -1459,6 +1598,21 @@ function handleCombatAction(actionType) {
   }
 
   renderAll();
+
+  if (run.combat.status === 'active' && run.combat.lastResult?.corruptionDrain > 0) {
+    const drainAdv = advanceCorruption(
+      run.corruption,
+      run.combat.lastResult.corruptionDrain,
+      run.player.adaptation
+    );
+    run.corruption = drainAdv.state;
+    if (drainAdv.permadeath) {
+      renderAll();
+      triggerPermadeath();
+      return;
+    }
+    renderAll();
+  }
 
   if (run.combat.status === 'victory') {
     setTimeout(() => soundEngine.playSfx('victory'), Math.round(180 / app.combatSpeed));
@@ -1583,13 +1737,22 @@ function renderAll() {
         introStep: app.tavernIntroStep,
         tavernNotice: app.tavernNotice,
         inventory: app.inventory,
-        unlockedWaystones: app.world ? getUnlockedWaystones(app.world) : [],
+        activeAreaId: app.activeAreaId,
+        unlockedWaystones: app.worlds[app.activeAreaId]
+          ? getUnlockedWaystones(app.worlds[app.activeAreaId])
+          : [],
       },
       app.audio,
       {
         onOpenInventory: () => openInventoryModal(null),
         onOpenShop: () => openShopModal(),
         onOpenFastTravel: () => openTavernFastTravelModal(),
+        onSelectArea: (areaId) => {
+          app.activeAreaId = areaId;
+          app.tavernNotice = `Destino elegido: ${getAreaConfig(areaId).name}.`;
+          soundEngine.playSfx('ui_click');
+          renderAll();
+        },
         onUpgradeClass: (id) => {
           const up = upgradeClass(app.meta, id);
           soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
@@ -1671,10 +1834,13 @@ function renderAll() {
   if (!run) return;
   const tier = getCorruptionTier(run.corruption, run.player.adaptation);
 
+  if (dom.zoneAreaLabel) {
+    dom.zoneAreaLabel.textContent = getAreaConfig(run.world.areaId || 1).shortName;
+  }
   dom.zoneCoords.textContent = `${run.world.playerPos.x},${run.world.playerPos.y}`;
   dom.stageBanner.textContent = run.message;
 
-  renderMinimap(dom.minimapCanvas, run.world);
+  renderMinimap(dom.minimapCanvas, run.world, { unlockedAreas: app.meta.unlockedAreas });
   renderStatsPanel(dom.statsPanel, run.player, tier);
   renderInventoryPanel(dom.inventoryPanel, run.player, {
     onOpenInventory: (sel = null) => openInventoryModal(sel),
@@ -1736,7 +1902,9 @@ function renderAll() {
   } else {
     dom.combatViewport.classList.remove('active');
     dom.exploreViewport.classList.add('active');
-    renderWorldCanvas(dom.worldCanvas, run.world, tier.id, app.hoverTile, app.tick);
+    renderWorldCanvas(dom.worldCanvas, run.world, tier.id, app.hoverTile, app.tick, {
+      unlockedAreas: app.meta.unlockedAreas,
+    });
   }
 }
 
@@ -1745,15 +1913,39 @@ dom.worldCanvas.addEventListener('mousemove', (e) => {
   if (!app.run || app.run.mode !== 'explore') return;
   app.hoverTile = screenToTile(dom.worldCanvas, e.clientX, e.clientY, app.run.world);
   const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
-  renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
+  renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick, {
+    unlockedAreas: app.meta.unlockedAreas,
+  });
 });
 
 dom.worldCanvas.addEventListener('mouseleave', () => {
   app.hoverTile = null;
   if (app.run && app.run.mode === 'explore') {
     const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
-    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, null, app.tick);
+    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, null, app.tick, {
+      unlockedAreas: app.meta.unlockedAreas,
+    });
   }
+});
+
+dom.minimapCanvas.addEventListener('mousemove', (e) => {
+  if (!app.run || app.screen !== 'game') return;
+  const tile = screenToMinimapTile(dom.minimapCanvas, e.clientX, e.clientY, app.run.world);
+  const info = inspectMinimapTile(app.run.world, tile.x, tile.y, app.meta);
+  if (!info) {
+    hideTooltip();
+    return;
+  }
+  dom.tooltip.innerHTML = `
+    <div class="tooltip-title">${info.title}</div>
+    <div class="tooltip-body">${info.subtitle}</div>
+  `;
+  dom.tooltip.classList.remove('hidden');
+  moveTooltip(e);
+});
+
+dom.minimapCanvas.addEventListener('mouseleave', () => {
+  hideTooltip();
 });
 
 dom.worldCanvas.addEventListener('click', (e) => {
@@ -1932,7 +2124,9 @@ setInterval(() => {
   app.tick = (app.tick + 1) % 2;
   if (app.screen === 'game' && app.run && app.run.mode === 'explore') {
     const tier = getCorruptionTier(app.run.corruption, app.run.player.adaptation);
-    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick);
+    renderWorldCanvas(dom.worldCanvas, app.run.world, tier.id, app.hoverTile, app.tick, {
+      unlockedAreas: app.meta.unlockedAreas,
+    });
   }
 }, 550);
 

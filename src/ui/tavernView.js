@@ -1,3 +1,4 @@
+import { AREA_KEYS, AREA_ORDER, getAreaConfig } from '../data/areas.js';
 import { CLASSES, getClassVariant } from '../data/classes.js';
 import {
   INNKEEPER_NAME,
@@ -25,6 +26,7 @@ export function renderTavern(
     tavernNotice = '',
     inventory = null,
     unlockedWaystones = [],
+    activeAreaId = 1,
   },
   audioState,
   handlers
@@ -41,6 +43,9 @@ export function renderTavern(
   const maxSteps = getMaxStepsForAdaptation(stats.adaptation);
   const bagUsed = countBackpackItems(inventory?.backpack);
   const gold = inventory?.gold ?? 15;
+  const unlockedAreas = Array.isArray(meta.unlockedAreas) ? meta.unlockedAreas : [1];
+  const ownedKeys = Array.isArray(meta.keys) ? meta.keys : [];
+  const currentArea = getAreaConfig(activeAreaId);
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
 
@@ -189,6 +194,13 @@ export function renderTavern(
             </div>
           </div>
           ${topControlsHtml}
+          ${
+            ownedKeys.length > 0
+              ? `<div class="tavern-keys-row">${ownedKeys
+                  .map((kid) => `<span class="key-badge">🗝 ${(AREA_KEYS[kid]?.name || kid).toUpperCase()}</span>`)
+                  .join('')}</div>`
+              : ''
+          }
           ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
         </div>
 
@@ -196,6 +208,24 @@ export function renderTavern(
           <div class="board-head">
             <span class="board-class-name">${displayName.toUpperCase()} · ${variant.classTitle.toUpperCase()}</span>
             <span class="board-level">NV ${level} · ${maxSteps} PASOS MÁX.</span>
+          </div>
+
+          <div class="area-selector-row">
+            ${AREA_ORDER.map((id) => {
+              const area = getAreaConfig(id);
+              const unlocked = unlockedAreas.includes(id);
+              const active = currentArea.id === id;
+              return `
+                <button
+                  type="button"
+                  class="area-pill ${active ? 'active' : ''}"
+                  data-select-area="${id}"
+                  ${unlocked ? '' : 'disabled title="Derrota al Jefe anterior y abre su Portón para desbloquear"'}
+                >
+                  ${unlocked ? `${area.shortName} · ${area.name.split('· ')[1]}` : `${area.shortName} (SELLADA)`}
+                </button>
+              `;
+            }).join('')}
           </div>
 
           ${
@@ -293,6 +323,12 @@ export function renderTavern(
   container.querySelectorAll('[data-alloc-stat]').forEach((btn) => {
     btn.addEventListener('click', () => {
       handlers.onAllocateStat(cls.id, btn.dataset.allocStat);
+    });
+  });
+
+  container.querySelectorAll('[data-select-area]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onSelectArea?.(Number(btn.dataset.selectArea));
     });
   });
 

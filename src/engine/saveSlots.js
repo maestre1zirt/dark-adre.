@@ -27,7 +27,18 @@ export function validateSlotEntry(entry) {
       ? entry.savedAt
       : new Date(0).toISOString();
 
-  const world = entry.world ? restoreWorldMap(entry.world) : null;
+  const worlds = {};
+  if (entry.worlds && typeof entry.worlds === 'object') {
+    for (const [k, w] of Object.entries(entry.worlds)) {
+      const restored = w ? restoreWorldMap(w) : null;
+      if (restored) worlds[Number(k)] = restored;
+    }
+  }
+  const legacyWorld = entry.world ? restoreWorldMap(entry.world) : null;
+  if (legacyWorld && !worlds[legacyWorld.areaId || 1]) {
+    worlds[legacyWorld.areaId || 1] = legacyWorld;
+  }
+  const world = worlds[1] || legacyWorld || Object.values(worlds)[0] || null;
   const inventory = normalizeInventory(entry.inventory);
 
   return {
@@ -36,6 +47,7 @@ export function validateSlotEntry(entry) {
     gender,
     meta,
     world,
+    worlds,
     inventory,
     savedAt,
   };
@@ -56,7 +68,7 @@ export function parseSlots(raw) {
 }
 
 export function buildSlotEntry(
-  { heroName, classId, gender, meta, world = null, inventory = null },
+  { heroName, classId, gender, meta, world = null, worlds = null, inventory = null },
   nowIso = new Date().toISOString()
 ) {
   if (!CLASSES[classId]) throw new Error(`Clase desconocida: ${classId}`);
@@ -66,12 +78,25 @@ export function buildSlotEntry(
       ? heroName.trim().slice(0, 16)
       : getDefaultHeroName(classId, safeGender);
 
+  const serializedWorlds = {};
+  if (worlds && typeof worlds === 'object') {
+    for (const [k, w] of Object.entries(worlds)) {
+      const ser = w ? serializeWorldMap(w) : null;
+      if (ser) serializedWorlds[Number(k)] = ser;
+    }
+  }
+  const serializedPrimary = world ? serializeWorldMap(world) : null;
+  if (serializedPrimary && !serializedWorlds[serializedPrimary.areaId || 1]) {
+    serializedWorlds[serializedPrimary.areaId || 1] = serializedPrimary;
+  }
+
   return {
     heroName: safeName,
     classId,
     gender: safeGender,
     meta: createMetaState(meta),
-    world: world ? serializeWorldMap(world) : null,
+    world: serializedWorlds[1] || serializedPrimary || null,
+    worlds: serializedWorlds,
     inventory: normalizeInventory(inventory),
     savedAt: nowIso,
   };
@@ -134,6 +159,8 @@ export function getSlotSummary(entry) {
     knowledge: valid.meta.knowledge,
     victories: valid.meta.victories,
     gold: valid.inventory.gold,
+    unlockedAreasCount: valid.meta.unlockedAreas.length,
+    keysCount: valid.meta.keys.length,
     exploredPct: valid.world ? getExploredPercent(valid.world) : 0,
     savedAtLabel: formatSavedDate(valid.savedAt),
   };

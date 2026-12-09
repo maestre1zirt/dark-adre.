@@ -404,7 +404,7 @@ html, body {
 }
 
 .minimap-wrap {
-  padding: 6px;
+  padding: 4px;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -412,10 +412,37 @@ html, body {
 }
 
 #minimap-canvas {
-  width: 144px;
-  height: 144px;
+  width: 118px;
+  height: 118px;
   image-rendering: pixelated;
   border: 1px solid #3c262b;
+  cursor: crosshair;
+}
+
+.minimap-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 6px;
+  padding: 4px 6px;
+  border-top: 1px solid #3c262b;
+  background: #10070b;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.legend-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border: 1px solid #000;
+  flex-shrink: 0;
 }
 
 .stats-panel {
@@ -2390,4 +2417,57 @@ html, body {
 .inv-sort-btn {
   padding: 3px 7px;
   font-size: 7px;
+}
+
+/* ===========================
+   SELECTOR DE ÁREAS Y LLAVES EN TABERNA
+   =========================== */
+.area-selector-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.area-pill {
+  padding: 5px 6px;
+  background: var(--bg-well);
+  border: 1px solid #4c3135;
+  color: var(--text-muted);
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.area-pill:hover:not(:disabled) {
+  border-color: var(--border-bright);
+  color: var(--text-main);
+}
+
+.area-pill.active {
+  border-color: var(--border-bright);
+  background: #2f1821;
+  color: #ffe082;
+}
+
+.area-pill:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.tavern-keys-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.key-badge {
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  padding: 3px 6px;
+  background: #1a1014;
+  border: 1px solid #d4a957;
+  color: #ffe082;
 }

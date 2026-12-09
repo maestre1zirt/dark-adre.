@@ -26,12 +26,14 @@ import {
   discardQuickPotion,
   equipFromBackpack,
   getUpgradeCost,
+  grantAreaKey,
   moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
   sellItemFromInventory,
   sortBackpack,
   unequipItem,
+  unlockArea,
   upgradeClass,
   upgradeWeaponInInventory,
   usePotionOutsideCombat,
@@ -479,4 +481,19 @@ test('sortBackpack compacta huecos y ordena por tipo, rareza y nivel de forja', 
   ]);
   assert.equal(inv.backpack[7], null);
   assert.equal(inv.backpack.length, BACKPACK_SIZE);
+});
+
+test('llaves de jefe y desbloqueo progresivo de Áreas 1 a 3 en metaState', () => {
+  const meta = createMetaState();
+  assert.deepEqual(meta.keys, []);
+  assert.deepEqual(meta.unlockedAreas, [1]);
+
+  const g1 = grantAreaKey(meta, 'ash_key');
+  assert.equal(g1.granted, true);
+  assert.equal(grantAreaKey(meta, 'ash_key').granted, false);
+  assert.deepEqual(meta.keys, ['ash_key']);
+
+  const u2 = unlockArea(meta, 2);
+  assert.equal(u2.unlocked, true);
+  assert.deepEqual(meta.unlockedAreas, [1, 2]);
 });

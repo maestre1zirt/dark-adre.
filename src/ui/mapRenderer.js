@@ -1,3 +1,4 @@
+import { getAreaConfig } from '../data/areas.js';
 import { ENEMIES } from '../data/enemies.js';
 import { isAdjacent, isWalkable } from '../engine/world.js';
 import { getSpriteCanvas } from './sprites.js';
@@ -8,13 +9,13 @@ function hash2d(x, y) {
   return ((x * 73856093) ^ (y * 19349663)) >>> 0;
 }
 
-function drawMossGround(ctx, x, y, px, py) {
+function drawMossGround(ctx, x, y, px, py, pal) {
   const h = hash2d(x, y);
-  ctx.fillStyle = '#151214';
+  ctx.fillStyle = pal.groundBg;
   ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
 
   // Dithering de musgo oscuro y hierba seca PC-98
-  ctx.fillStyle = '#222c1f';
+  ctx.fillStyle = pal.mossDots;
   for (let i = 0; i < 6; i += 1) {
     const dx = ((h >> (i * 3)) % 10) * 4 + 2;
     const dy = ((h >> (i * 5)) % 10) * 4 + 2;
@@ -24,14 +25,14 @@ function drawMossGround(ctx, x, y, px, py) {
   // Matas de pasto oscuras y doradas apagadas
   const tuftX = px + 6 + (h % 14);
   const tuftY = py + 8 + ((h >> 4) % 14);
-  ctx.fillStyle = '#334d2c';
+  ctx.fillStyle = pal.tuftMain;
   ctx.fillRect(tuftX, tuftY + 2, 2, 6);
   ctx.fillRect(tuftX + 4, tuftY, 2, 8);
   ctx.fillRect(tuftX + 8, tuftY + 3, 2, 5);
 
   const dryX = px + 24 + ((h >> 8) % 10);
   const dryY = py + 24 + ((h >> 12) % 10);
-  ctx.fillStyle = '#5c4a32';
+  ctx.fillStyle = pal.tuftDry;
   ctx.fillRect(dryX, dryY + 2, 2, 5);
   ctx.fillRect(dryX + 4, dryY, 2, 7);
 }
@@ -46,13 +47,13 @@ function isRoadNeighbor(world, x, y) {
     t === 'ruins' ||
     t === 'watchtower' ||
     t === 'waystone' ||
-    t === 'purify_shrine'
+    t === 'purify_shrine' ||
+    t === 'area_gate'
   );
 }
 
-function drawRoadTile(ctx, world, x, y, px, py) {
-  // Base de hierba oscura en los bordes
-  ctx.fillStyle = '#151214';
+function drawRoadTile(ctx, world, x, y, px, py, pal) {
+  ctx.fillStyle = pal.groundBg;
   ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
 
   const n = isRoadNeighbor(world, x, y - 1);
@@ -61,57 +62,54 @@ function drawRoadTile(ctx, world, x, y, px, py) {
   const e = isRoadNeighbor(world, x + 1, y);
 
   const m = 8;
-  // Cuerpo central del sendero sepia oscuro
-  ctx.fillStyle = '#473026';
+  ctx.fillStyle = pal.roadOuter;
   ctx.fillRect(px + m, py + m, TILE_SIZE - m * 2, TILE_SIZE - m * 2);
   if (n) ctx.fillRect(px + m, py, TILE_SIZE - m * 2, m);
   if (s) ctx.fillRect(px + m, py + TILE_SIZE - m, TILE_SIZE - m * 2, m);
   if (w) ctx.fillRect(px, py + m, m, TILE_SIZE - m * 2);
   if (e) ctx.fillRect(px + TILE_SIZE - m, py + m, m, TILE_SIZE - m * 2);
 
-  // Bordes desgastados e interior empedrado
-  ctx.fillStyle = '#5e4233';
+  ctx.fillStyle = pal.roadInner;
   ctx.fillRect(px + m + 3, py + m + 3, TILE_SIZE - (m + 3) * 2, TILE_SIZE - (m + 3) * 2);
   if (n) ctx.fillRect(px + m + 3, py, TILE_SIZE - (m + 3) * 2, m + 3);
   if (s) ctx.fillRect(px + m + 3, py + TILE_SIZE - m - 3, TILE_SIZE - (m + 3) * 2, m + 3);
   if (w) ctx.fillRect(px, py + m + 3, m + 3, TILE_SIZE - (m + 3) * 2);
   if (e) ctx.fillRect(px + TILE_SIZE - m - 3, py + m + 3, m + 3, TILE_SIZE - (m + 3) * 2);
 
-  // Adoquines rotos y tramado determinista
   const h = hash2d(x, y);
-  ctx.fillStyle = '#755847';
+  ctx.fillStyle = pal.roadStone;
   ctx.fillRect(px + 13 + (h % 6), py + 13, 6, 4);
   ctx.fillRect(px + 22, py + 24 + ((h >> 3) % 5), 7, 4);
-  ctx.fillStyle = '#311f19';
+  ctx.fillStyle = pal.roadCrack;
   ctx.fillRect(px + 15, py + 23, 5, 2);
   ctx.fillRect(px + 25, py + 15, 4, 2);
 }
 
-function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
+function drawTerrainTile(ctx, type, x, y, px, py, world, tick, area, options = {}) {
+  const pal = area.palette;
   if (type === 'road') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
   } else if (type === 'meadow') {
-    drawMossGround(ctx, x, y, px, py);
+    drawMossGround(ctx, x, y, px, py, pal);
   } else if (type === 'forest') {
-    drawMossGround(ctx, x, y, px, py);
-    // Sombra bajo copa
+    drawMossGround(ctx, x, y, px, py, pal);
     ctx.fillStyle = 'rgba(7, 4, 6, 0.55)';
     ctx.fillRect(px + 8, py + 32, 28, 7);
     const variant = hash2d(x, y) % 5;
     const spriteKey = variant === 0 ? 'tree_dead' : variant % 2 === 0 ? 'tree_b' : 'tree_a';
     ctx.drawImage(getSpriteCanvas(spriteKey), px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
   } else if (type === 'rock') {
-    drawMossGround(ctx, x, y, px, py);
+    drawMossGround(ctx, x, y, px, py, pal);
     ctx.drawImage(getSpriteCanvas('rock_crag'), px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
   } else if (type === 'tavern') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     if (tick % 2 === 0) {
       ctx.fillStyle = 'rgba(235, 165, 68, 0.2)';
       ctx.fillRect(px + 8, py + 14, 28, 24);
     }
     ctx.drawImage(getSpriteCanvas('tavern_tile'), px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
   } else if (type === 'campfire') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     const used = Boolean(world.usedCampfires?.[`${x},${y}`]);
     if (!used && tick % 2 === 0) {
       ctx.fillStyle = 'rgba(255, 175, 72, 0.25)';
@@ -125,7 +123,7 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
       TILE_SIZE - 10
     );
   } else if (type === 'ruins') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     ctx.fillStyle = '#332b31';
     ctx.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
     ctx.fillStyle = '#6c6873';
@@ -139,14 +137,14 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
     ctx.fillRect(px + 20, py + 31, 4, 7);
     ctx.fillRect(px + 31, py + 31, 4, 7);
   } else if (type === 'watchtower') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     if (tick % 2 === 0) {
       ctx.fillStyle = 'rgba(242, 208, 107, 0.22)';
       ctx.fillRect(px + 10, py + 4, 24, 14);
     }
     ctx.drawImage(getSpriteCanvas('watchtower'), px + 3, py + 2, TILE_SIZE - 6, TILE_SIZE - 4);
   } else if (type === 'waystone') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     const unlocked = Boolean(world.unlockedWaystones?.[`${x},${y}`]);
     if (unlocked && tick % 2 === 0) {
       ctx.fillStyle = 'rgba(87, 181, 191, 0.24)';
@@ -160,7 +158,7 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
       TILE_SIZE - 6
     );
   } else if (type === 'purify_shrine') {
-    drawRoadTile(ctx, world, x, y, px, py);
+    drawRoadTile(ctx, world, x, y, px, py, pal);
     const used = Boolean(world.usedShrines?.[`${x},${y}`]);
     if (!used && tick % 2 === 0) {
       ctx.fillStyle = 'rgba(216, 244, 255, 0.2)';
@@ -173,6 +171,23 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
       TILE_SIZE - 8,
       TILE_SIZE - 6
     );
+  } else if (type === 'area_gate') {
+    drawRoadTile(ctx, world, x, y, px, py, pal);
+    const nextUnlocked =
+      area.nextAreaId && Array.isArray(options.unlockedAreas)
+        ? options.unlockedAreas.includes(area.nextAreaId)
+        : false;
+    if (nextUnlocked && tick % 2 === 0) {
+      ctx.fillStyle = 'rgba(87, 217, 230, 0.24)';
+      ctx.fillRect(px + 8, py + 4, 28, 34);
+    }
+    ctx.drawImage(
+      getSpriteCanvas(nextUnlocked ? 'gate_open' : 'gate_locked'),
+      px + 3,
+      py + 2,
+      TILE_SIZE - 6,
+      TILE_SIZE - 4
+    );
   }
 
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
@@ -180,7 +195,15 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick) {
   ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
 }
 
-export function renderWorldCanvas(canvas, world, corruptionTierId = 'lucid', hoverTile = null, tick = 0) {
+export function renderWorldCanvas(
+  canvas,
+  world,
+  corruptionTierId = 'lucid',
+  hoverTile = null,
+  tick = 0,
+  options = {}
+) {
+  const area = getAreaConfig(world.areaId || 1);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
@@ -204,7 +227,7 @@ export function renderWorldCanvas(canvas, world, corruptionTierId = 'lucid', hov
 
       const px = x * TILE_SIZE - camX;
       const py = y * TILE_SIZE - camY;
-      drawTerrainTile(ctx, world.tiles[y][x], x, y, px, py, world, tick);
+      drawTerrainTile(ctx, world.tiles[y][x], x, y, px, py, world, tick, area, options);
 
       const k = `${x},${y}`;
       const chest = world.chests?.[k];
@@ -278,7 +301,23 @@ export function screenToTile(canvas, clientX, clientY, world) {
   };
 }
 
-export function renderMinimap(canvas, world) {
+export function screenToMinimapTile(canvas, clientX, clientY, world) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return { x: -1, y: -1 };
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const cx = (clientX - rect.left) * scaleX;
+  const cy = (clientY - rect.top) * scaleY;
+  const cell = Math.floor(canvas.width / world.width);
+  return {
+    x: Math.floor(cx / cell),
+    y: Math.floor(cy / cell),
+  };
+}
+
+export function renderMinimap(canvas, world, options = {}) {
+  const area = getAreaConfig(world.areaId || 1);
+  const pal = area.palette;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
   const cell = Math.floor(canvas.width / world.width);
@@ -294,16 +333,23 @@ export function renderMinimap(canvas, world) {
       const type = world.tiles[y][x];
       const k = `${x},${y}`;
       let color = '#241d20';
-      if (type === 'road') color = '#7e5f4b';
-      else if (type === 'meadow') color = '#2c3d28';
-      else if (type === 'forest') color = '#1a2b1d';
-      else if (type === 'rock') color = '#4c4950';
+      if (type === 'road') color = pal.miniRoad;
+      else if (type === 'meadow') color = pal.miniMeadow;
+      else if (type === 'forest') color = pal.miniForest;
+      else if (type === 'rock') color = pal.miniRock;
       else if (type === 'tavern') color = '#f2b84b';
       else if (type === 'campfire') color = world.usedCampfires?.[k] ? '#665b58' : '#e07a34';
       else if (type === 'ruins') color = '#b93c3c';
       else if (type === 'watchtower') color = '#ffe082';
       else if (type === 'waystone') color = world.unlockedWaystones?.[k] ? '#57d9e6' : '#7a8c99';
       else if (type === 'purify_shrine') color = world.usedShrines?.[k] ? '#666670' : '#d8f4ff';
+      else if (type === 'area_gate') {
+        const isOpen =
+          area.nextAreaId && Array.isArray(options.unlockedAreas)
+            ? options.unlockedAreas.includes(area.nextAreaId)
+            : false;
+        color = isOpen ? '#c78ff0' : '#8a4b8f';
+      }
 
       ctx.fillStyle = color;
       ctx.fillRect(x * cell, y * cell, cell, cell);

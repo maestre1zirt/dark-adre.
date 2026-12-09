@@ -1,3 +1,4 @@
+import { getAreaConfig } from '../data/areas.js';
 import { ENEMIES } from '../data/enemies.js';
 import { ITEMS, LOOT_TABLES, getItemData } from '../data/items.js';
 import { getCorruptionTier, purifyCorruption } from './corruption.js';
@@ -62,8 +63,17 @@ export function getCombatStatusBadges(combat) {
     if (enemy.passiveType === 'heavy_every_3' && nextAttack % 3 === 0) {
       enemyBadges.push({ label: 'PRÓX. BRUTAL', tone: 'danger' });
     }
+    if (enemy.passiveType === 'corrupt_steps_every_2' && nextAttack % 2 === 0) {
+      enemyBadges.push({ label: 'PRÓX. -1 PASO', tone: 'danger' });
+    }
     if (enemy.passiveType === 'drain_life') {
       enemyBadges.push({ label: 'DRENA +3 HP', tone: 'warn' });
+    }
+    if (enemy.passiveType === 'drain_and_heavy_3') {
+      enemyBadges.push({ label: 'DRENA +4 HP', tone: 'warn' });
+      if (nextAttack % 3 === 0) {
+        enemyBadges.push({ label: 'PRÓX. BRUTAL', tone: 'danger' });
+      }
     }
     if (enemy.passiveType === 'steal_gold') {
       enemyBadges.push({ label: 'ROBA ORO', tone: 'warn' });
@@ -161,6 +171,9 @@ export function createCombat(player, enemyId, corruptionState = null) {
       gold: template.gold,
       knowledge: template.knowledge,
       isBoss: template.isBoss,
+      areaId: template.areaId || 1,
+      dropsKey: template.dropsKey || null,
+      isFinalBoss: Boolean(template.isFinalBoss),
       passiveType: template.passiveType,
       passive: template.passive,
     },
@@ -192,8 +205,10 @@ function buildVictoryRewards(combat, player, rng, gearTraits = getEquippedGearTr
     combat.enemy.isBoss
   );
   if (rng() < dropChance) {
+    const bossPool =
+      LOOT_TABLES[getAreaConfig(combat.enemy.areaId || 1).bossLootTable] || LOOT_TABLES.boss;
     const pool = combat.enemy.isBoss
-      ? LOOT_TABLES.boss
+      ? bossPool
       : combat.corruptionTier === 'abyss'
         ? LOOT_TABLES.abyss
         : combat.corruptionTier === 'corrupted'
@@ -222,6 +237,8 @@ function buildVictoryRewards(combat, player, rng, gearTraits = getEquippedGearTr
     amuletPenalty,
     purifyOnWin: gearTraits.purifyOnWin || 0,
     isBoss: combat.enemy.isBoss,
+    dropsKey: combat.enemy.dropsKey || null,
+    isFinalBoss: Boolean(combat.enemy.isFinalBoss),
   };
 }
 
@@ -382,7 +399,10 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     ignoreArmor = true;
     log.push(`¡${enemy.name} ataca los puntos débiles e ignora tu Armadura!`);
   }
-  if (enemy.passiveType === 'heavy_every_3' && combat.enemyAttackCount % 3 === 0) {
+  if (
+    (enemy.passiveType === 'heavy_every_3' || enemy.passiveType === 'drain_and_heavy_3') &&
+    combat.enemyAttackCount % 3 === 0
+  ) {
     enemyRaw = Math.round(enemyRaw * 1.5);
     log.push(`¡${enemy.name} descarga un golpe brutal!`);
   }
@@ -418,8 +438,24 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     log.push(`${enemy.name} te roba ${stolen} de oro al herirte.`);
   }
 
-  if (enemy.passiveType === 'drain_life' && enemy.hp > 0 && enemy.hp < enemy.maxHp) {
-    const drained = Math.min(enemy.maxHp - enemy.hp, 3);
+  let corruptionDrain = 0;
+  if (
+    enemy.passiveType === 'corrupt_steps_every_2' &&
+    combat.enemyAttackCount % 2 === 0 &&
+    enemyHit.hpLost > 0
+  ) {
+    corruptionDrain = 1;
+    popups.push({ target: 'player', kind: 'purify', text: '-1 PASO' });
+    log.push(`${enemy.name} corrompe tu reloj (-1 paso).`);
+  }
+
+  if (
+    (enemy.passiveType === 'drain_life' || enemy.passiveType === 'drain_and_heavy_3') &&
+    enemy.hp > 0 &&
+    enemy.hp < enemy.maxHp
+  ) {
+    const drainAmt = enemy.passiveType === 'drain_and_heavy_3' ? 4 : 3;
+    const drained = Math.min(enemy.maxHp - enemy.hp, drainAmt);
     enemy.hp += drained;
     popups.push({ target: 'enemy', kind: 'heal', text: `+${drained} HP` });
     log.push(`${enemy.name} absorbe vitalidad y recupera +${drained} HP.`);
@@ -462,6 +498,7 @@ export function performPlayerAction(combat, player, actionType, rng = Math.rando
     playerDealt,
     enemyDealt: enemyHit.mitigated,
     enemyHpLost: enemyHit.hpLost,
+    corruptionDrain,
     enemyAnim,
     popups,
   };

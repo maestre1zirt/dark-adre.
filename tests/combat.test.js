@@ -221,3 +221,37 @@ test('pasivas de armaduras, amuletos y anillos en combate', () => {
   assert.equal(cCursed.rewards.amuletPenalty, 1);
   assert.equal(cursedHero.hp, 1);
 });
+
+test('nuevos enemigos y jefes de Áreas 2 y 3 (Cultista, Caballero Hueco y Señor de la Niebla)', () => {
+  // 1) Cultista de la Niebla drena 1 paso cada 2 golpes que hieren al jugador
+  const h1 = makeHero({ hp: 50, attack: 5, armor: 0, luck: 0 });
+  const cCult = createCombat(h1, 'mist_cultist', createCorruptionState());
+  performPlayerAction(cCult, h1, 'quick', () => 0.5);
+  assert.equal(cCult.lastResult.corruptionDrain, 0);
+  const badges = getCombatStatusBadges(cCult);
+  assert.ok(badges.enemy.some((b) => b.label === 'PRÓX. -1 PASO'));
+
+  performPlayerAction(cCult, h1, 'quick', () => 0.5);
+  assert.equal(cCult.lastResult.corruptionDrain, 1);
+
+  // 2) Caballero Hueco suelta Llave Abisal al vencerlo
+  const killer = makeHero({ hp: 100, maxHp: 100, attack: 120, luck: 0 });
+  const cKnight = createCombat(killer, 'hollow_knight', createCorruptionState());
+  performPlayerAction(cKnight, killer, 'quick', () => 0.5);
+  assert.equal(cKnight.status, 'victory');
+  assert.equal(cKnight.rewards.dropsKey, 'abyss_key');
+
+  // 3) Señor de la Niebla es jefe final y se cura +4 HP por turno cuando sobrevive
+  const challenger = makeHero({ hp: 80, maxHp: 80, attack: 20, armor: 2, luck: 0 });
+  const cLord = createCombat(challenger, 'mist_lord', createCorruptionState());
+  const lordBadges = getCombatStatusBadges(cLord);
+  assert.ok(lordBadges.enemy.some((b) => b.label === 'DRENA +4 HP'));
+  performPlayerAction(cLord, challenger, 'quick', () => 0.5); // 115 - (20-3=17) = 98 + 4 = 102
+  assert.equal(cLord.enemy.hp, 102);
+
+  const finisher = makeHero({ hp: 100, maxHp: 100, attack: 200, luck: 0 });
+  const cFinal = createCombat(finisher, 'mist_lord', createCorruptionState());
+  performPlayerAction(cFinal, finisher, 'quick', () => 0.5);
+  assert.equal(cFinal.status, 'victory');
+  assert.equal(cFinal.rewards.isFinalBoss, true);
+});

@@ -1,3 +1,4 @@
+import { AREA_KEYS, AREA_ORDER } from '../data/areas.js';
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import {
@@ -38,6 +39,26 @@ function normalizeStatPoints(saved) {
   return base;
 }
 
+function normalizeKeysList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const valid = new Set();
+  for (const id of raw) {
+    if (typeof id === 'string' && AREA_KEYS[id]) valid.add(id);
+  }
+  return [...valid];
+}
+
+function normalizeUnlockedAreas(raw) {
+  const valid = new Set([1]);
+  if (Array.isArray(raw)) {
+    for (const id of raw) {
+      const n = Number(id);
+      if (AREA_ORDER.includes(n)) valid.add(n);
+    }
+  }
+  return [...valid].sort((a, b) => a - b);
+}
+
 export function createMetaState(saved = null) {
   if (saved && typeof saved === 'object') {
     return {
@@ -56,6 +77,8 @@ export function createMetaState(saved = null) {
       },
       victories: Math.max(0, Number(saved.victories) || 0),
       runs: Math.max(0, Number(saved.runs) || 0),
+      keys: normalizeKeysList(saved.keys),
+      unlockedAreas: normalizeUnlockedAreas(saved.unlockedAreas),
     };
   }
   return {
@@ -74,7 +97,26 @@ export function createMetaState(saved = null) {
     },
     victories: 0,
     runs: 0,
+    keys: [],
+    unlockedAreas: [1],
   };
+}
+
+export function grantAreaKey(meta, keyId) {
+  if (!meta || !AREA_KEYS[keyId]) return { granted: false, reason: 'unknown_key' };
+  if (!Array.isArray(meta.keys)) meta.keys = [];
+  if (meta.keys.includes(keyId)) return { granted: false, reason: 'already_owned', keyId };
+  meta.keys.push(keyId);
+  return { granted: true, keyId, keyName: AREA_KEYS[keyId].name };
+}
+
+export function unlockArea(meta, areaId) {
+  const num = Number(areaId);
+  if (!meta || !AREA_ORDER.includes(num)) return { unlocked: false, reason: 'invalid_area' };
+  if (!Array.isArray(meta.unlockedAreas)) meta.unlockedAreas = [1];
+  if (meta.unlockedAreas.includes(num)) return { unlocked: false, reason: 'already_unlocked', areaId: num };
+  meta.unlockedAreas = normalizeUnlockedAreas([...meta.unlockedAreas, num]);
+  return { unlocked: true, areaId: num };
 }
 
 // Curva exigente: Nv1->2: 3, Nv2->3: 7, Nv3->4: 12, Nv4->5: 18, Nv5->6: 25
@@ -260,7 +302,8 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
     world = populateWorldEncounters(seedOrWorld, options.encounterSeed ?? Date.now());
   } else {
     const seed = typeof seedOrWorld === 'number' ? seedOrWorld : Date.now();
-    world = createWorld(seed, options.encounterSeed ?? (seed ^ 0x9e3779b9));
+    const areaId = Number(options.areaId) || 1;
+    world = createWorld(seed, options.encounterSeed ?? (seed ^ 0x9e3779b9), areaId);
   }
 
   return {
@@ -268,6 +311,7 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
     gender,
     heroName,
     level,
+    areaId: world.areaId || 1,
     mode: 'explore',
     emote: 'normal',
     message: 'Sales de El Último Rescoldo. Regresa a la Taberna antes de que la niebla consuma tu reloj.',
