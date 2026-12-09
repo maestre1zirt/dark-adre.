@@ -2937,3 +2937,34 @@ html, body {
   border-color: #ffe082 !important;
   box-shadow: inset 0 0 0 2px #ffe082, 0 0 8px rgba(255, 224, 130, 0.4);
 }
+
+
+/* ===========================
+   MANDO / GAMEPAD Y CURSOR COMBATE (v0.1.21)
+   =========================== */
+.gamepad-badge {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 40;
+  padding: 3px 7px;
+  background: rgba(16, 7, 11, 0.92);
+  border: 1px solid #d4a957;
+  color: #ffe082;
+  font-family: var(--font-pixel);
+  font-size: 7px;
+  letter-spacing: 0.4px;
+  pointer-events: none;
+}
+
+.combat-btn.kbd-active {
+  border-color: #ffe082 !important;
+  background: #3a1f28 !important;
+  color: #fff6de !important;
+  box-shadow: inset 0 0 0 1px #ffe082, 0 0 8px rgba(255, 224, 130, 0.35);
+}
+
+.combat-btn.kbd-active > span:first-child::before {
+  content: '▶ ';
+  color: #ffe082;
+}

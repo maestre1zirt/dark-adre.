@@ -76,6 +76,7 @@ import {
 } from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
 import { renderCombatView } from './ui/combatView.js';
+import { createGamepadController } from './input/gamepadController.js';
 import {
   renderCorruptionWatchPanel,
   renderInventoryPanel,
@@ -205,6 +206,7 @@ const dom = {
   portraitEmote: document.getElementById('portrait-emote'),
   tooltip: document.getElementById('tooltip'),
   modalOverlay: document.getElementById('modal-overlay'),
+  gamepadBadge: document.getElementById('gamepad-badge'),
   btnCrt: document.getElementById('btn-crt'),
   btnMute: document.getElementById('btn-mute'),
   btnAudio: document.getElementById('btn-audio'),
@@ -942,8 +944,9 @@ function openHelpModal() {
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
-        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte (o Defender si estás aturdido), [3] Poción/Incienso, [4] Habilidad y [Tab] velocidad 1X/2X.</div>
-        <div><strong>Juego 100% con teclado:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
+        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte (o Defender si estás aturdido), [3] Poción/Incienso, [4] Habilidad, [Flechas/WASD + Enter] elegir botón y [Tab] velocidad 1X/2X.</div>
+        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila, [H] Ayuda, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
+        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y elegir opción, [A / ✕] confirmar, [B / ○] cancelar/volver, [Y / △ o Start] Mochila, [LB / RB] pociones P1/P2 al explorar o [RB] velocidad 1X/2X en combate, [Select] Guía.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -1950,6 +1953,11 @@ function renderAll() {
       spawnPortraitPopups(playerPopups, app.combatSpeed);
       app.lastRenderedCombatSeq = run.combat.eventSeq;
     }
+    if (run.combat.status === 'active' && !app.modalOpen) {
+      const preserveCombatIdx =
+        app.kbdFocus.scope === 'combat' && (run.combat.playerStatuses?.stunnedTurns || 0) === 0;
+      syncScopeFocus('combat', preserveCombatIdx);
+    }
   } else {
     dom.combatViewport.classList.remove('active');
     dom.exploreViewport.classList.add('active');
@@ -2047,6 +2055,7 @@ function getScopeRoot(scope) {
   if (scope === 'modal') return dom.modalOverlay;
   if (scope === 'tavern') return dom.tavernScreen;
   if (scope === 'charselect') return dom.charselectScreen;
+  if (scope === 'combat') return dom.combatViewport;
   return null;
 }
 
@@ -2058,6 +2067,9 @@ function getFocusableElements(scope) {
   }
   if (scope === 'tavern') {
     return Array.from(root.querySelectorAll('button.area-pill:not(:disabled), button.retro-btn:not(:disabled)'));
+  }
+  if (scope === 'combat') {
+    return Array.from(root.querySelectorAll('button.combat-btn:not(:disabled)'));
   }
   return Array.from(root.querySelectorAll('button.retro-btn:not(:disabled)'));
 }
@@ -2072,6 +2084,11 @@ function getDefaultScopeFocusIndex(scope, els) {
   } else if (scope === 'charselect') {
     const enterIdx = els.findIndex((el) => el.id === 'cs-enter-tavern');
     if (enterIdx !== -1) return enterIdx;
+  } else if (scope === 'combat') {
+    const defendIdx = els.findIndex((el) => el.classList.contains('defend-btn'));
+    if (defendIdx !== -1) return defendIdx;
+    const quickIdx = els.findIndex((el) => el.dataset.action === 'quick');
+    if (quickIdx !== -1) return quickIdx;
   }
   return getInitialModalFocusIndex(
     els.map((el) => ({
@@ -2117,20 +2134,18 @@ function syncScopeFocus(scope, preserveIndex = false) {
   applyKbdFocus(scope, nextIdx, { scroll: false });
 }
 
-function handleScopeNavigationKey(scope, e, key) {
+function moveOrConfirmScope(scope, action) {
   const els = getFocusableElements(scope);
   if (!els.length) return false;
-  const delta = getModalNavDelta(key);
-  if (delta !== 0) {
-    e.preventDefault();
+  if (action === 'up' || action === 'left' || action === 'down' || action === 'right') {
+    const delta = action === 'up' || action === 'left' ? -1 : 1;
     const cur = app.kbdFocus.scope === scope ? app.kbdFocus.index : -1;
     const nextIdx = getNextModalFocusIndex(els.length, cur, delta);
     applyKbdFocus(scope, nextIdx);
     soundEngine.playSfx('ui_click');
     return true;
   }
-  if (isModalConfirmKey(key)) {
-    e.preventDefault();
+  if (action === 'confirm') {
     const activeBtn =
       app.kbdFocus.scope === scope && app.kbdFocus.index >= 0 && app.kbdFocus.index < els.length
         ? els[app.kbdFocus.index]
@@ -2141,6 +2156,180 @@ function handleScopeNavigationKey(scope, e, key) {
     activeBtn?.click();
     return true;
   }
+  return false;
+}
+
+function handleUnifiedAction(action) {
+  if (action === 'inventory') {
+    if (app.inventoryModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeInventoryModal();
+      renderAll();
+      return true;
+    }
+    if (app.shopModalOpen) {
+      app.shopModalOpen = false;
+      app.shopStatusMsg = '';
+      openInventoryModal(null);
+      return true;
+    }
+    if (!app.modalOpen) {
+      const canOpenInTavern =
+        app.screen === 'tavern' && (app.tavernMode === 'hub' || app.tavernMode === 'innkeeper_menu');
+      const canOpenInGame =
+        app.screen === 'game' &&
+        app.run &&
+        (app.run.mode === 'explore' ||
+          (app.run.mode === 'combat' && app.run.combat?.status === 'active'));
+      if (canOpenInTavern || canOpenInGame) {
+        openInventoryModal(null);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  if (action === 'cancel') {
+    if (app.inventoryModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeInventoryModal();
+      renderAll();
+      return true;
+    }
+    if (app.shopModalOpen) {
+      soundEngine.playSfx('ui_click');
+      app.shopModalOpen = false;
+      app.shopStatusMsg = '';
+      closeModal();
+      renderAll();
+      return true;
+    }
+    if (app.modalOpen && (!app.run || app.run.mode !== 'combat' || document.getElementById('help-close-btn'))) {
+      soundEngine.playSfx('ui_click');
+      closeModal();
+      renderAll();
+      return true;
+    }
+    if (app.audioPanelOpen) {
+      app.audioPanelOpen = false;
+      renderAudioControls();
+      return true;
+    }
+    if (app.screen === 'tavern' && app.tavernMode === 'innkeeper_menu') {
+      soundEngine.playSfx('ui_click');
+      app.tavernMode = 'hub';
+      renderAll();
+      return true;
+    }
+    if (app.screen === 'tavern' && app.tavernMode === 'intro') {
+      soundEngine.playSfx('ui_click');
+      app.tavernMode = 'hub';
+      app.tavernIntroStep = null;
+      renderAll();
+      return true;
+    }
+    if (app.screen === 'charselect' && !app.modalOpen) {
+      soundEngine.playSfx('ui_click');
+      returnToTitle();
+      return true;
+    }
+    return false;
+  }
+
+  if (action === 'help') {
+    const helpBtn = document.getElementById('help-close-btn');
+    if (app.modalOpen && helpBtn) {
+      helpBtn.click();
+      return true;
+    }
+    if (!app.modalOpen) {
+      soundEngine.playSfx('ui_click');
+      openHelpModal();
+      return true;
+    }
+    return false;
+  }
+
+  if (app.modalOpen) {
+    return moveOrConfirmScope('modal', action);
+  }
+
+  if (app.screen === 'title') {
+    const disabledIds = hasAnySavedSlot(app.slots) ? [] : ['load_game'];
+    if (action === 'up' || action === 'left') {
+      app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, -1, disabledIds);
+      soundEngine.playSfx('ui_click');
+      updateTitleCursorDom();
+      return true;
+    }
+    if (action === 'down' || action === 'right') {
+      app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, 1, disabledIds);
+      soundEngine.playSfx('ui_click');
+      updateTitleCursorDom();
+      return true;
+    }
+    if (action === 'confirm') {
+      handleTitleActivate(TITLE_MENU_ITEMS[app.titleIndex]);
+      return true;
+    }
+    return false;
+  }
+
+  if (app.screen === 'charselect') {
+    return moveOrConfirmScope('charselect', action);
+  }
+
+  if (app.screen === 'tavern') {
+    if (app.tavernMode === 'intro') {
+      if (action === 'confirm') {
+        const total = getInnkeeperIntroLines({
+          heroName: app.heroName,
+          classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
+          gender: app.selectedGender,
+        }).length;
+        soundEngine.playSfx('ui_click');
+        if ((app.tavernIntroStep || 0) + 1 < total) {
+          app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
+        } else {
+          app.tavernMode = 'hub';
+          app.tavernIntroStep = null;
+        }
+        renderAll();
+        return true;
+      }
+      return false;
+    }
+    return moveOrConfirmScope('tavern', action);
+  }
+
+  if (!app.run || app.screen !== 'game') return false;
+
+  if (app.run.mode === 'explore') {
+    const { x, y } = app.run.world.playerPos;
+    if (action === 'up') { handleStepTo(x, y - 1); return true; }
+    if (action === 'down') { handleStepTo(x, y + 1); return true; }
+    if (action === 'left') { handleStepTo(x - 1, y); return true; }
+    if (action === 'right') { handleStepTo(x + 1, y); return true; }
+    if (action === 'shoulderLeft' || action === 'shoulderRight') {
+      const slotIdx = action === 'shoulderLeft' ? 0 : 1;
+      const res = usePotionOutsideCombat(app.run, slotIdx);
+      soundEngine.playSfx(res.used ? 'potion' : 'blocked');
+      renderAll();
+      return true;
+    }
+    return false;
+  }
+
+  if (app.run.mode === 'combat') {
+    if (action === 'shoulderRight') {
+      app.combatSpeed = app.combatSpeed === 1 ? 2 : 1;
+      soundEngine.playSfx('ui_click');
+      renderAll();
+      return true;
+    }
+    return moveOrConfirmScope('combat', action);
+  }
+
   return false;
 }
 
@@ -2169,9 +2358,10 @@ for (const [scopeName, rootEl] of [
   ['modal', dom.modalOverlay],
   ['tavern', dom.tavernScreen],
   ['charselect', dom.charselectScreen],
+  ['combat', dom.combatViewport],
 ]) {
   rootEl.addEventListener('mouseover', (e) => {
-    const btn = e.target?.closest?.('button.retro-btn, button.area-pill, button.inv-slot.modal-slot');
+    const btn = e.target?.closest?.('button.retro-btn, button.area-pill, button.inv-slot.modal-slot, button.combat-btn');
     if (!btn || btn.disabled) return;
     const els = getFocusableElements(scopeName);
     const idx = els.indexOf(btn);
@@ -2192,6 +2382,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+
   const key = e.key.toLowerCase();
   if (key === 'c') {
     app.crtEnabled = !app.crtEnabled;
@@ -2204,166 +2395,72 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (key === 'i') {
-    if (app.inventoryModalOpen) {
-      soundEngine.playSfx('ui_click');
-      closeInventoryModal();
-      renderAll();
-      return;
-    }
-    if (app.shopModalOpen) {
-      app.shopModalOpen = false;
-      app.shopStatusMsg = '';
-      openInventoryModal(null);
-      return;
-    }
-    if (!app.modalOpen) {
-      const canOpenInTavern =
-        app.screen === 'tavern' && (app.tavernMode === 'hub' || app.tavernMode === 'innkeeper_menu');
-      const canOpenInGame =
-        app.screen === 'game' &&
-        app.run &&
-        (app.run.mode === 'explore' ||
-          (app.run.mode === 'combat' && app.run.combat?.status === 'active'));
-      if (canOpenInTavern || canOpenInGame) {
-        openInventoryModal(null);
-      }
-    }
+    handleUnifiedAction('inventory');
     return;
   }
   if (key === 'escape') {
-    if (app.inventoryModalOpen) {
-      soundEngine.playSfx('ui_click');
-      closeInventoryModal();
-      renderAll();
-      return;
-    }
-    if (app.shopModalOpen) {
-      soundEngine.playSfx('ui_click');
-      app.shopModalOpen = false;
-      app.shopStatusMsg = '';
-      closeModal();
-      renderAll();
-      return;
-    }
-    if (app.modalOpen && (!app.run || app.run.mode !== 'combat')) {
-      soundEngine.playSfx('ui_click');
-      closeModal();
-      renderAll();
-      return;
-    }
-    if (app.audioPanelOpen) {
-      app.audioPanelOpen = false;
-      renderAudioControls();
-      return;
-    }
-    if (app.screen === 'tavern' && app.tavernMode === 'innkeeper_menu') {
-      soundEngine.playSfx('ui_click');
-      app.tavernMode = 'hub';
-      renderAll();
-      return;
-    }
-    if (app.screen === 'charselect' && !app.modalOpen) {
-      soundEngine.playSfx('ui_click');
-      returnToTitle();
-      return;
-    }
+    handleUnifiedAction('cancel');
+    return;
   }
-
-  if (app.modalOpen) {
-    handleScopeNavigationKey('modal', e, key);
+  if (key === 'h') {
+    handleUnifiedAction('help');
     return;
   }
 
-  if (app.screen === 'title') {
-    const disabledIds = hasAnySavedSlot(app.slots) ? [] : ['load_game'];
-    if (key === 'arrowup' || key === 'w') {
-      e.preventDefault();
-      app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, -1, disabledIds);
-      soundEngine.playSfx('ui_click');
-      updateTitleCursorDom();
-      return;
-    }
-    if (key === 'arrowdown' || key === 's') {
-      e.preventDefault();
-      app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, 1, disabledIds);
-      soundEngine.playSfx('ui_click');
-      updateTitleCursorDom();
-      return;
-    }
-    if (key === 'enter' || key === ' ') {
-      e.preventDefault();
-      handleTitleActivate(TITLE_MENU_ITEMS[app.titleIndex]);
-      return;
-    }
-  }
-
-  if (app.screen === 'charselect') {
-    handleScopeNavigationKey('charselect', e, key);
+  const navDelta = getModalNavDelta(key);
+  if (navDelta !== 0) {
+    e.preventDefault();
+    const dir =
+      key === 'w' || key === 'arrowup'
+        ? 'up'
+        : key === 's' || key === 'arrowdown'
+          ? 'down'
+          : key === 'a' || key === 'arrowleft'
+            ? 'left'
+            : 'right';
+    handleUnifiedAction(dir);
     return;
   }
 
-  if (app.screen === 'tavern') {
-    if (app.tavernMode === 'intro') {
-      if (key === 'enter' || key === ' ') {
-        e.preventDefault();
-        const total = getInnkeeperIntroLines({
-          heroName: app.heroName,
-          classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
-          gender: app.selectedGender,
-        }).length;
-        soundEngine.playSfx('ui_click');
-        if ((app.tavernIntroStep || 0) + 1 < total) {
-          app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
-        } else {
-          app.tavernMode = 'hub';
-          app.tavernIntroStep = null;
-        }
-        renderAll();
-      }
-      return;
-    }
-    handleScopeNavigationKey('tavern', e, key);
+  if (isModalConfirmKey(key)) {
+    e.preventDefault();
+    handleUnifiedAction('confirm');
     return;
   }
 
-  if (!app.run || app.screen !== 'game') return;
+  if (app.modalOpen || !app.run || app.screen !== 'game') return;
 
   if (app.run.mode === 'explore') {
-    const { x, y } = app.run.world.playerPos;
-    if (key === 'w' || key === 'arrowup') {
-      e.preventDefault();
-      handleStepTo(x, y - 1);
-    } else if (key === 's' || key === 'arrowdown') {
-      e.preventDefault();
-      handleStepTo(x, y + 1);
-    } else if (key === 'a' || key === 'arrowleft') {
-      e.preventDefault();
-      handleStepTo(x - 1, y);
-    } else if (key === 'd' || key === 'arrowright') {
-      e.preventDefault();
-      handleStepTo(x + 1, y);
-    } else if (key === '1' || key === '2') {
-      const slotIdx = Number(key) - 1;
-      const res = usePotionOutsideCombat(app.run, slotIdx);
-      soundEngine.playSfx(res.used ? 'potion' : 'blocked');
-      renderAll();
-    }
+    if (key === '1') handleUnifiedAction('shoulderLeft');
+    else if (key === '2') handleUnifiedAction('shoulderRight');
   } else if (app.run.mode === 'combat') {
     if (key === '1') handleCombatAction('quick');
     else if (key === '2') {
       const stunned = (app.run.combat?.playerStatuses?.stunnedTurns || 0) > 0;
       handleCombatAction(stunned ? 'defend' : 'strong');
-    }
-    else if (key === '3') handleCombatAction('potion');
+    } else if (key === '3') handleCombatAction('potion');
     else if (key === '4') handleCombatAction('skill');
     else if (key === 'tab') {
       e.preventDefault();
-      app.combatSpeed = app.combatSpeed === 1 ? 2 : 1;
-      soundEngine.playSfx('ui_click');
-      renderAll();
+      handleUnifiedAction('shoulderRight');
     }
   }
 });
+
+let gamepadAudioUnlocked = false;
+const gamepadController = createGamepadController({
+  onAction: (action) => {
+    if (!gamepadAudioUnlocked) {
+      gamepadAudioUnlocked = true;
+      handleFirstAudioUnlock();
+    }
+    handleUnifiedAction(action);
+  },
+  onConnectionChange: (connected) => {
+    dom.gamepadBadge?.classList.toggle('hidden', !connected);
+  },
+});
+gamepadController.start();
 
 setInterval(() => {
   app.tick = (app.tick + 1) % 2;
