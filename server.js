@@ -17,6 +17,10 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.m4a': 'audio/mp4',
 };
 
 const server = http.createServer(async (req, res) => {
@@ -36,8 +40,48 @@ const server = http.createServer(async (req, res) => {
 
     const data = await fs.readFile(fullPath);
     const ext = path.extname(fullPath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    const rangeHeader = req.headers.range;
+
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+      if (!match || (!match[1] && !match[2]) || data.length === 0) {
+        res.writeHead(416, {
+          'Content-Range': `bytes */${data.length}`,
+          'Accept-Ranges': 'bytes',
+        });
+        res.end();
+        return;
+      }
+
+      const start = match[1] ? Number(match[1]) : Math.max(0, data.length - Number(match[2]));
+      const end = match[1] && match[2] ? Math.min(Number(match[2]), data.length - 1) : data.length - 1;
+
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= data.length) {
+        res.writeHead(416, {
+          'Content-Range': `bytes */${data.length}`,
+          'Accept-Ranges': 'bytes',
+        });
+        res.end();
+        return;
+      }
+
+      const chunk = data.subarray(start, end + 1);
+      res.writeHead(206, {
+        'Content-Type': contentType,
+        'Content-Range': `bytes ${start}-${end}/${data.length}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunk.length,
+        'Cache-Control': 'no-cache',
+      });
+      res.end(chunk);
+      return;
+    }
+
     res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Type': contentType,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': data.length,
       'Cache-Control': 'no-cache',
     });
     res.end(data);

@@ -1266,6 +1266,7 @@ html, body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   background: var(--bg-well);
   border: 1px solid #4c3135;
   padding: 8px 10px;

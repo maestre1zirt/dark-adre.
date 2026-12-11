@@ -3,6 +3,7 @@ import {
   resolveTrackForContext,
   setMusicVolume,
   setSfxVolume,
+  toggleMusicMode,
   toggleMute,
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
@@ -492,6 +493,10 @@ function openOptionsModal() {
           <span>SONIDO GENERAL</span>
           <button id="opt-mute-btn" class="retro-btn" type="button">${app.audio.muted ? 'SILENCIADO [M]' : 'ACTIVO [M]'}</button>
         </div>
+        <div class="options-toggle-row">
+          <span>MÚSICA PORTADA/TABERNA</span>
+          <button id="opt-music-mode-btn" class="retro-btn" type="button">${app.audio.musicMode === 'custom' ? 'CAZADOR DE SOMBRAS' : 'FM PC-98 CLÁSICO'}</button>
+        </div>
         <div class="audio-slider-row">
           <label for="opt-slider-music">MÚSICA</label>
           <input id="opt-slider-music" type="range" min="0" max="100" value="${app.audio.musicVolume}">
@@ -510,6 +515,7 @@ function openOptionsModal() {
 
   const optCrt = document.getElementById('opt-crt-btn');
   const optMute = document.getElementById('opt-mute-btn');
+  const optMusicMode = document.getElementById('opt-music-mode-btn');
   const optMusic = document.getElementById('opt-slider-music');
   const optSfx = document.getElementById('opt-slider-sfx');
   const optValMusic = document.getElementById('opt-val-music');
@@ -525,6 +531,15 @@ function openOptionsModal() {
   optMute?.addEventListener('click', () => {
     handleToggleMute();
     optMute.textContent = app.audio.muted ? 'SILENCIADO [M]' : 'ACTIVO [M]';
+  });
+
+  optMusicMode?.addEventListener('click', () => {
+    toggleMusicMode(app.audio);
+    saveAudio(app.audio);
+    soundEngine.applyVolumes(app.audio);
+    soundEngine.playSfx('ui_click');
+    optMusicMode.textContent = app.audio.musicMode === 'custom' ? 'CAZADOR DE SOMBRAS' : 'FM PC-98 CLÁSICO';
+    renderAudioControls();
   });
 
   optMusic?.addEventListener('input', (e) => {

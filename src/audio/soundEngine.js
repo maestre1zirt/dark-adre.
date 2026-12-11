@@ -1,6 +1,7 @@
-import { getEffectiveGain } from './audioState.js';
+import { getEffectiveGain, resolveCustomAudioUrl } from './audioState.js';
 
 const MUSIC_MAX_GAIN = 0.22;
+const CUSTOM_MUSIC_MAX_VOLUME = 0.65;
 const SFX_MAX_GAIN = 0.36;
 
 // Tabla cromática amplia (Octavas 2 a 5) para composiciones PC-98 FM
@@ -343,6 +344,8 @@ export function createSoundEngine(initialState) {
   let loopCount = 0;
   let intensity = 0;
   let timerId = null;
+  let customAudio = null;
+  let customAudioUrl = null;
 
   function ensureContext() {
     if (ctx) return true;
@@ -399,8 +402,44 @@ export function createSoundEngine(initialState) {
     musicFilter.frequency.setTargetAtTime(targetCutoff, ctx.currentTime, 0.12);
   }
 
+  function applyCustomAudioVolume() {
+    if (!customAudio) return;
+    customAudio.volume = getEffectiveGain(state.musicVolume, state.muted, CUSTOM_MUSIC_MAX_VOLUME);
+  }
+
+  function stopCustomAudio({ resetTime = false } = {}) {
+    if (!customAudio) return;
+    customAudio.pause();
+    if (resetTime) {
+      try {
+        customAudio.currentTime = 0;
+      } catch {
+        // Ignorar si el medio aún no permite reposicionar currentTime
+      }
+    }
+  }
+
+  function startCustomAudio(url) {
+    if (typeof Audio === 'undefined') return false;
+    stopLoop();
+    if (!customAudio || customAudioUrl !== url) {
+      stopCustomAudio({ resetTime: true });
+      customAudio = new Audio(url);
+      customAudio.loop = true;
+      customAudio.preload = 'auto';
+      customAudioUrl = url;
+    }
+    applyCustomAudioVolume();
+    const playPromise = customAudio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
+    return true;
+  }
+
   function applyVolumes(nextState) {
     state = { ...nextState };
+    applyCustomAudioVolume();
     if (!ctx || !musicGain || !sfxGain) return;
     const now = ctx.currentTime;
     musicGain.gain.setTargetAtTime(
@@ -595,6 +634,22 @@ export function createSoundEngine(initialState) {
     timerId = setInterval(tickSequencer, track.stepMs);
   }
 
+  function syncActivePlayback() {
+    if (!unlocked || state.muted || !currentTrack) {
+      stopLoop();
+      stopCustomAudio();
+      return;
+    }
+    const customUrl = resolveCustomAudioUrl(currentTrack, state.musicMode);
+    if (customUrl && startCustomAudio(customUrl)) {
+      return;
+    }
+    stopCustomAudio({ resetTime: true });
+    if (timerId === null) {
+      startLoop();
+    }
+  }
+
   async function unlock() {
     if (!ensureContext()) return false;
     if (ctx.state === 'suspended') {
@@ -607,17 +662,15 @@ export function createSoundEngine(initialState) {
     unlocked = true;
     applyVolumes(state);
     updateFilterCutoff();
-    if (currentTrack && timerId === null && !state.muted) {
-      startLoop();
-    }
+    syncActivePlayback();
     return true;
   }
 
   function setTrack(trackName) {
     if (!TRACKS[trackName]) return;
     if (currentTrack === trackName) {
-      if (unlocked && !state.muted && timerId === null) {
-        startLoop();
+      if (unlocked && !state.muted) {
+        syncActivePlayback();
       }
       return;
     }
@@ -625,11 +678,7 @@ export function createSoundEngine(initialState) {
     stepIndex = 0;
     loopCount = 0;
     updateFilterCutoff();
-    if (unlocked && !state.muted) {
-      startLoop();
-    } else {
-      stopLoop();
-    }
+    syncActivePlayback();
   }
 
   function setIntensity(level = 0) {
@@ -641,11 +690,7 @@ export function createSoundEngine(initialState) {
 
   function syncMuteState(nextState) {
     applyVolumes(nextState);
-    if (state.muted) {
-      stopLoop();
-    } else if (unlocked && currentTrack && timerId === null) {
-      startLoop();
-    }
+    syncActivePlayback();
   }
 
   function playSfx(name) {
@@ -763,10 +808,13 @@ export function createSoundEngine(initialState) {
   function stopMusic() {
     currentTrack = null;
     stopLoop();
+    stopCustomAudio({ resetTime: true });
   }
 
   function dispose() {
     stopMusic();
+    customAudio = null;
+    customAudioUrl = null;
     if (ctx && typeof ctx.close === 'function') {
       ctx.close().catch(() => {});
     }

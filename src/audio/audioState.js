@@ -1,8 +1,22 @@
+export const CUSTOM_MUSIC_TRACKS = {
+  title: 'assets/audio/cazador-de-sombras.mp3',
+  tavern: 'assets/audio/cazador-de-sombras.mp3',
+};
+
+export const VALID_MUSIC_MODES = ['custom', 'fm'];
+
 export const DEFAULT_AUDIO_SETTINGS = {
   muted: false,
   musicVolume: 45,
   sfxVolume: 75,
+  musicMode: 'custom',
 };
+
+export function normalizeMusicMode(value, fallback = DEFAULT_AUDIO_SETTINGS.musicMode) {
+  if (value === 'fm') return 'fm';
+  if (value === 'custom') return 'custom';
+  return fallback;
+}
 
 export function clampVolume(value, fallback = 0) {
   const num = Number(value);
@@ -18,6 +32,7 @@ export function createAudioState(saved = null) {
     muted: Boolean(saved.muted),
     musicVolume: clampVolume(saved.musicVolume, DEFAULT_AUDIO_SETTINGS.musicVolume),
     sfxVolume: clampVolume(saved.sfxVolume, DEFAULT_AUDIO_SETTINGS.sfxVolume),
+    musicMode: normalizeMusicMode(saved.musicMode, DEFAULT_AUDIO_SETTINGS.musicMode),
   };
 }
 
@@ -34,6 +49,21 @@ export function setMusicVolume(state, value) {
 export function setSfxVolume(state, value) {
   state.sfxVolume = clampVolume(value, state.sfxVolume);
   return state;
+}
+
+export function setMusicMode(state, mode) {
+  state.musicMode = normalizeMusicMode(mode, state.musicMode);
+  return state;
+}
+
+export function toggleMusicMode(state) {
+  state.musicMode = state.musicMode === 'fm' ? 'custom' : 'fm';
+  return state;
+}
+
+export function resolveCustomAudioUrl(trackName, musicMode = DEFAULT_AUDIO_SETTINGS.musicMode) {
+  if (normalizeMusicMode(musicMode) !== 'custom') return null;
+  return CUSTOM_MUSIC_TRACKS[trackName] || null;
 }
 
 export function getEffectiveGain(volume, muted, maxGain = 1) {

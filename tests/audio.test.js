@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
+  CUSTOM_MUSIC_TRACKS,
   DEFAULT_AUDIO_SETTINGS,
   clampVolume,
   createAudioState,
   getEffectiveGain,
+  resolveCustomAudioUrl,
   resolveTrackForContext,
+  setMusicMode,
   setMusicVolume,
   setSfxVolume,
+  toggleMusicMode,
   toggleMute,
 } from '../src/audio/audioState.js';
 
@@ -16,7 +21,10 @@ test('estado de audio por defecto y restauración desde guardado', () => {
   assert.deepEqual(fresh, DEFAULT_AUDIO_SETTINGS);
 
   const restored = createAudioState({ muted: true, musicVolume: 20, sfxVolume: 90 });
-  assert.deepEqual(restored, { muted: true, musicVolume: 20, sfxVolume: 90 });
+  assert.deepEqual(restored, { muted: true, musicVolume: 20, sfxVolume: 90, musicMode: 'custom' });
+
+  const fmRestored = createAudioState({ muted: false, musicVolume: 50, sfxVolume: 70, musicMode: 'fm' });
+  assert.equal(fmRestored.musicMode, 'fm');
 });
 
 test('clampVolume limita rango [0, 100] y maneja valores inválidos', () => {
@@ -38,6 +46,35 @@ test('toggleMute, volumen de música/SFX y ganancia efectiva', () => {
   assert.equal(state.muted, true);
   assert.equal(getEffectiveGain(state.musicVolume, state.muted, 0.25), 0);
   assert.equal(getEffectiveGain(state.sfxVolume, state.muted, 0.5), 0);
+});
+
+test('modo de música personalizada alterna entre custom y fm y resuelve portada/taberna', () => {
+  const state = createAudioState();
+  assert.equal(state.musicMode, 'custom');
+  assert.equal(resolveCustomAudioUrl('title', state.musicMode), 'assets/audio/cazador-de-sombras.mp3');
+  assert.equal(resolveCustomAudioUrl('tavern', state.musicMode), 'assets/audio/cazador-de-sombras.mp3');
+  assert.equal(resolveCustomAudioUrl('explore_day', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('combat', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('boss', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('boss_phase2', state.musicMode), null);
+
+  toggleMusicMode(state);
+  assert.equal(state.musicMode, 'fm');
+  assert.equal(resolveCustomAudioUrl('title', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('tavern', state.musicMode), null);
+
+  setMusicMode(state, 'invalido');
+  assert.equal(state.musicMode, 'fm');
+  setMusicMode(state, 'custom');
+  assert.equal(state.musicMode, 'custom');
+});
+
+test('archivos de música personalizada existen en disco y no están vacíos', () => {
+  for (const relPath of Object.values(CUSTOM_MUSIC_TRACKS)) {
+    const absUrl = new URL(`../${relPath}`, import.meta.url);
+    const stat = fs.statSync(absUrl);
+    assert.ok(stat.isFile() && stat.size > 0, `Falta archivo de audio válido: ${relPath}`);
+  }
 });
 
 test('resolveTrackForContext elige pista correcta por escena', () => {
