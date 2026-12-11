@@ -957,7 +957,7 @@ function openHelpModal() {
   app.inventoryModalOpen = false;
   app.shopModalOpen = false;
   dom.modalOverlay.innerHTML = `
-    <div class="modal-card wide">
+    <div class="modal-card wide help-modal">
       <div class="modal-title">CONTROLES Y GUÍA</div>
       <div class="help-list">
         <div><strong>Áreas, Portones y Minimapa:</strong> Hay <strong>3 Áreas</strong> progresivas. Vence al Jefe de las Ruinas para obtener su <strong>Llave</strong>, abre el <strong>Portón Sellado</strong> y desbloquea la zona siguiente. Pasa el cursor sobre el <strong>minimapa</strong> para inspeccionar cualquier punto.</div>

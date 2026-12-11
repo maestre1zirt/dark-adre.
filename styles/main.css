@@ -1240,6 +1240,20 @@ html, body {
   width: 470px;
 }
 
+.modal-card.help-modal {
+  width: 760px;
+  max-width: 94%;
+  max-height: 92%;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-card.help-modal .modal-title {
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+
 .options-modal-body {
   display: flex;
   flex-direction: column;
@@ -1266,10 +1280,19 @@ html, body {
   gap: 6px;
   background: var(--bg-well);
   border: 1px solid #4c3135;
-  padding: 10px 12px;
-  margin-bottom: 14px;
-  font-size: 18px;
-  line-height: 1.15;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  font-size: 16.5px;
+  line-height: 1.12;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.modal-card.help-modal #help-close-btn {
+  flex-shrink: 0;
+  align-self: center;
+  min-width: 180px;
 }
 
 .help-list strong {

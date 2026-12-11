@@ -1,5 +1,5 @@
 ---
-description: Regla obligatoria de compatibilidad completa con mando (Gamepad), teclado y mouse para cualquier nueva función o interfaz en Dark Adre.
+description: Reglas obligatorias del proyecto Dark Adre: compatibilidad completa con mando (Gamepad), teclado y mouse, y estilo gráfico retro pixel art japonés con temática dark (PC-98 / CRT).
 ---
 
 # Regla de Proyecto — Compatibilidad Obligatoria con Mando (Gamepad)
@@ -19,3 +19,19 @@ Cualquier pantalla, modal, mecánica, menú o cambio visual que se implemente en
 
 4. **Documentación y verificación antes de entregar:**
    - Si una nueva mecánica agrega un botón o uso especial en el mando, actualizar la ventana de **Ayuda** (`openHelpModal` en [main.js](src/main.js)) y añadir pruebas unitarias si se amplía [gamepadController.js](src/input/gamepadController.js) o [modalKeyboard.js](src/ui/modalKeyboard.js).
+
+---
+
+# Regla de Proyecto — Estilo Gráfico Retro Pixel Art Japonés (Temática Dark)
+
+Toda la parte gráfica, visual, de interfaz y de assets de **Dark Adre** debe trabajarse **siempre** bajo un estilo **retro pixel art japonés de temática dark** (inspirado en juegos japoneses clásicos PC-98 de los años 80/90 y estética CRT):
+
+1. **Coherencia artística obligatoria en cada cambio visual:**
+   - Respetar el pixel art nítido (`image-rendering: pixelated`), el tramado de píxeles (*crosshatch dithering*), la paleta oscura burdeos/sepia/marfil/dorado y el ambiente de fantasía oscura descrito en [dark-adre-pc98-art](.agents/skills/dark-adre-pc98-art/SKILL.md).
+   - Nunca introducir estilos modernos ajenos al juego (como *flat UI* tipo SaaS, *glassmorphism*, ilustraciones vectoriales suaves o gradientes neón).
+
+2. **Integración con el marco CRT y tipografía retro:**
+   - Toda nueva pantalla, modal, retrato, ícono o efecto visual debe integrarse dentro del contenedor `#crt-screen` (`16:9`), respetar la capa `.crt-overlay` y usar las tipografías pixeladas del proyecto (`Press Start 2P` y `VT323`).
+
+3. **Generación de assets y verificación visual:**
+   - Al crear o editar ilustraciones, sprites o fondos, mantener la estética japonesa retro *dark fantasy* de PC-98 sin texto ni marcos incrustados en la imagen, y verificar visualmente en el navegador que el resultado encaja con el resto del juego.
