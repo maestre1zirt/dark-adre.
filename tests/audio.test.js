@@ -48,7 +48,7 @@ test('toggleMute, volumen de música/SFX y ganancia efectiva', () => {
   assert.equal(getEffectiveGain(state.sfxVolume, state.muted, 0.5), 0);
 });
 
-test('modo de música personalizada alterna entre custom y fm y resuelve menú, taberna y exploración', () => {
+test('modo de música personalizada alterna entre custom y fm y resuelve menú, taberna, exploración y jefe', () => {
   const state = createAudioState();
   assert.equal(state.musicMode, 'custom');
   assert.equal(resolveCustomAudioUrl('title', state.musicMode), 'assets/audio/menu-principal.mp3');
@@ -57,14 +57,16 @@ test('modo de música personalizada alterna entre custom y fm y resuelve menú, 
   assert.equal(resolveCustomAudioUrl('explore_corrupted', state.musicMode), 'assets/audio/exploracion.mp3');
   assert.equal(resolveCustomAudioUrl('explore_night', state.musicMode), 'assets/audio/exploracion.mp3');
   assert.equal(resolveCustomAudioUrl('combat', state.musicMode), null);
-  assert.equal(resolveCustomAudioUrl('boss', state.musicMode), null);
-  assert.equal(resolveCustomAudioUrl('boss_phase2', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('boss', state.musicMode), 'assets/audio/jefe.mp3');
+  assert.equal(resolveCustomAudioUrl('boss_phase2', state.musicMode), 'assets/audio/jefe.mp3');
 
   toggleMusicMode(state);
   assert.equal(state.musicMode, 'fm');
   assert.equal(resolveCustomAudioUrl('title', state.musicMode), null);
   assert.equal(resolveCustomAudioUrl('tavern', state.musicMode), null);
   assert.equal(resolveCustomAudioUrl('explore_day', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('boss', state.musicMode), null);
+  assert.equal(resolveCustomAudioUrl('boss_phase2', state.musicMode), null);
 
   setMusicMode(state, 'invalido');
   assert.equal(state.musicMode, 'fm');

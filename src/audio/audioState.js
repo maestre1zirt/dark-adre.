@@ -4,6 +4,8 @@ export const CUSTOM_MUSIC_TRACKS = {
   explore_day: 'assets/audio/exploracion.mp3',
   explore_corrupted: 'assets/audio/exploracion.mp3',
   explore_night: 'assets/audio/exploracion.mp3',
+  boss: 'assets/audio/jefe.mp3',
+  boss_phase2: 'assets/audio/jefe.mp3',
 };
 
 export const VALID_MUSIC_MODES = ['custom', 'fm'];
