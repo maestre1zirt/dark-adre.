@@ -1,3 +1,5 @@
+import { APP_EDITION_LABEL } from '../data/version.js';
+
 export const TITLE_MENU_ITEMS = ['load_game', 'new_game', 'options', 'help'];
 
 export function moveMenuSelection(items, currentIndex, delta, disabledIds = []) {
@@ -52,7 +54,7 @@ export function renderTitleScreen(container, { savedCount, selectedIndex, audioS
     <div class="title-layout">
       <div class="title-main">
         <header class="title-header">
-          <div class="title-version">EDICIÓN PC-98 · v0.1.26</div>
+          <div class="title-version">${APP_EDITION_LABEL}</div>
           <h1 class="title-logo">DARK ADRE</h1>
           <p class="title-tagline">Crónicas del Valle de Ceniza — Roguelite Táctico por Turnos</p>
         </header>

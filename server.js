@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { APP_VERSION_TAG } from './src/data/version.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -52,5 +53,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Dark Adre ejecutándose en http://localhost:${PORT}`);
+  console.log(`Dark Adre ${APP_VERSION_TAG} ejecutándose en http://localhost:${PORT}`);
 });
