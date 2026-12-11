@@ -979,9 +979,10 @@ function openHelpModal() {
         <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
         <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
         <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
-        <div><strong>Combate [1–4]:</strong> [1] Ataque rápido, [2] Ataque fuerte (o Defender si estás aturdido), [3] Poción/Incienso, [4] Habilidad, [Flechas/WASD + Enter] elegir botón y [Tab] velocidad 1X/2X.</div>
-        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar cualquier menú o letrero, [Enter / Espacio] confirmar, [1–2] pociones rápidas al explorar, [I] Mochila ([E] acción rápida, [Tab] ir a botones), [H] Ayuda, [M] Audio, [C] CRT y [Esc] cerrar/volver.</div>
-        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y navegar en 2D, [A / ✕] confirmar, [X / □] equipar o usar rápido en Mochila, [B / ○] cancelar/volver, [Y / △ o Start] Mochila, [LB / RB] pociones al explorar, acciones en Mochila o 1X/2X en combate, [Select] Guía.</div>
+        <div><strong>Combate Táctico [1–6]:</strong> [1] Rápido (+1 ⚡), [2] Rompeguardia (-2 ⛨), [3] Guardia / Parry (-55% daño, bloquea estados y Contraataca), [4] Táctica (1⚡), [5] Remate (2⚡) y [6] Poción rápida (libre).</div>
+        <div><strong>Postura y Quiebre:</strong> Reduce la Postura (⛨) enemiga a 0 para <strong>QUEBRAR</strong> al enemigo: cancela su próximo ataque y recibe <strong>+40% daño</strong>.</div>
+        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar en 2D, [Enter / Espacio] confirmar, [1–2] pociones al explorar, [I] Mochila ([E] rápido, [Tab] acciones), [H] Ayuda, [M] Audio, [C] CRT y [Esc] volver.</div>
+        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y navegar 2D (incluida cuadrícula de combate), [A / ✕] confirmar, [X / □] rápido en Mochila, [B / ○] volver, [Y / △ o Start] Mochila, [LB / RB] pociones, acciones o 1X/2X, [Select] Guía.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -1634,7 +1635,7 @@ function handleCombatAction(actionType) {
   syncPlayerDerivedStats(run.player);
   const res = run.combat.lastResult || {};
 
-  if (res.blockedByStun) {
+  if (res.blockedByStun || res.blockedByMomentum) {
     soundEngine.playSfx('blocked');
     renderAll();
     return;
@@ -1644,6 +1645,8 @@ function handleCombatAction(actionType) {
     soundEngine.playSfx('defend');
   } else if (res.playerMissed) {
     soundEngine.playSfx('miss');
+  } else if (actionType === 'finisher') {
+    soundEngine.playSfx(run.player.classId === 'berserker' ? 'finisher_berserker' : 'finisher_rogue');
   } else if (res.playerDidCrit) {
     soundEngine.playSfx('crit');
   } else if (actionType === 'skill') {
@@ -1652,6 +1655,27 @@ function handleCombatAction(actionType) {
     soundEngine.playSfx('attack_strong');
   } else {
     soundEngine.playSfx('attack_quick');
+  }
+
+  if (res.didRiposte) {
+    setTimeout(() => soundEngine.playSfx('riposte'), Math.round(140 / app.combatSpeed));
+  }
+  if (res.triggeredBreak) {
+    setTimeout(() => soundEngine.playSfx('guard_break'), Math.round(160 / app.combatSpeed));
+  }
+  if (Array.isArray(res.enemyAppliedStatuses)) {
+    if (res.enemyAppliedStatuses.includes('bleed')) {
+      setTimeout(() => soundEngine.playSfx('bleed'), Math.round(180 / app.combatSpeed));
+    }
+    if (res.enemyAppliedStatuses.includes('poison')) {
+      setTimeout(() => soundEngine.playSfx('poison'), Math.round(180 / app.combatSpeed));
+    }
+    if (res.enemyAppliedStatuses.includes('vulnerable')) {
+      setTimeout(() => soundEngine.playSfx('vulnerable'), Math.round(240 / app.combatSpeed));
+    }
+  }
+  if (res.gainedMomentum > 0 && !res.defended && actionType !== 'quick') {
+    setTimeout(() => soundEngine.playSfx('momentum_gain'), Math.round(220 / app.combatSpeed));
   }
 
   if (res.triggeredPhase2) {
@@ -2113,6 +2137,9 @@ function getFocusableElements(scope) {
 
 function getElementFocusAnchor(el) {
   if (!el) return null;
+  if (el.dataset?.action) {
+    return `combat:${el.dataset.action}`;
+  }
   if (el.dataset?.invContainer) {
     return `slot:${el.dataset.invContainer}:${el.dataset.invKey}`;
   }
@@ -2190,8 +2217,10 @@ function getDefaultScopeFocusIndex(scope, els) {
     const enterIdx = els.findIndex((el) => el.id === 'cs-enter-tavern');
     if (enterIdx !== -1) return enterIdx;
   } else if (scope === 'combat') {
-    const defendIdx = els.findIndex((el) => el.classList.contains('defend-btn'));
-    if (defendIdx !== -1) return defendIdx;
+    if ((app.run?.combat?.playerStatuses?.stunnedTurns || 0) > 0) {
+      const defendIdx = els.findIndex((el) => el.dataset.action === 'defend');
+      if (defendIdx !== -1) return defendIdx;
+    }
     const quickIdx = els.findIndex((el) => el.dataset.action === 'quick');
     if (quickIdx !== -1) return quickIdx;
   }
@@ -2263,7 +2292,9 @@ function syncScopeFocus(scope, preserveIndex = false) {
     }
     const lostMochilaAction =
       scope === 'modal' && app.inventoryModalOpen && String(app.kbdFocus.anchor || '').startsWith('act:');
-    if (nextIdx === -1 && !lostMochilaAction && app.kbdFocus.index >= 0) {
+    const lostCombatAction =
+      scope === 'combat' && String(app.kbdFocus.anchor || '').startsWith('combat:');
+    if (nextIdx === -1 && !lostMochilaAction && !lostCombatAction && app.kbdFocus.index >= 0) {
       nextIdx = Math.min(app.kbdFocus.index, els.length - 1);
     }
   }
@@ -2275,7 +2306,8 @@ function moveOrConfirmScope(scope, action) {
   if (!els.length) return false;
   if (action === 'up' || action === 'left' || action === 'down' || action === 'right') {
     const cur = app.kbdFocus.scope === scope ? app.kbdFocus.index : -1;
-    const useSpatial2D = scope === 'modal' && (app.inventoryModalOpen || app.shopModalOpen);
+    const useSpatial2D =
+      scope === 'combat' || (scope === 'modal' && (app.inventoryModalOpen || app.shopModalOpen));
     let nextIdx;
     if (useSpatial2D && cur >= 0 && cur < els.length) {
       const rects = els.map((el) => el.getBoundingClientRect());
@@ -2643,11 +2675,11 @@ window.addEventListener('keydown', (e) => {
     else if (key === '2') handleUnifiedAction('shoulderRight');
   } else if (app.run.mode === 'combat') {
     if (key === '1') handleCombatAction('quick');
-    else if (key === '2') {
-      const stunned = (app.run.combat?.playerStatuses?.stunnedTurns || 0) > 0;
-      handleCombatAction(stunned ? 'defend' : 'strong');
-    } else if (key === '3') handleCombatAction('potion');
+    else if (key === '2') handleCombatAction('strong');
+    else if (key === '3') handleCombatAction('defend');
     else if (key === '4') handleCombatAction('skill');
+    else if (key === '5') handleCombatAction('finisher');
+    else if (key === '6') handleCombatAction('potion');
     else if (key === 'tab') {
       e.preventDefault();
       handleUnifiedAction('shoulderRight');

@@ -85,8 +85,8 @@ export function renderCharacterSelect(
           </div>
 
           <div class="cs-section">
-            <div class="cs-label">HABILIDAD DE CLASE · ${cls.skill.name.toUpperCase()}</div>
-            <p class="cs-skill-desc">${cls.skill.description}</p>
+            <div class="cs-label">KIT TÁCTICO · ${cls.skill.name.toUpperCase()} &amp; ${cls.finisher.name.toUpperCase()}</div>
+            <p class="cs-skill-desc"><strong>[1⚡] ${cls.skill.name}:</strong> ${cls.skill.description}<br><strong>[2⚡] ${cls.finisher.name}:</strong> ${cls.finisher.description}</p>
           </div>
         </div>
 

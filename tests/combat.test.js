@@ -33,12 +33,12 @@ function makeHero(overrides = {}) {
 test('ataque rápido usa Suerte para crítico determinista sin energía ni escudo', () => {
   const hero = makeHero({ luck: 100, armor: 0 });
   const combat = createCombat(hero, 'bandit', createCorruptionState());
-  // rng = 0.0 -> hit (100% prec) + crit (11 * 1.6 = 18 - 1 arm = 17 -> HP 32 -> 15)
+  // rng = 0.0 -> hit (100% prec) + crit (11 * 1.6 = 18 - 1 arm = 17 -> HP 40 -> 23)
   performPlayerAction(combat, hero, 'quick', () => 0.0);
 
   assert.equal(combat.lastResult.playerDidCrit, true);
   assert.equal(combat.lastResult.playerMissed, false);
-  assert.equal(combat.enemy.hp, 15);
+  assert.equal(combat.enemy.hp, 23);
   assert.equal(hero.hp, 45);
   assert.equal(hero.gold, 12);
 });
@@ -49,7 +49,7 @@ test('alta corrupción reduce precisión (puede fallar) pero sube daño y recomp
   const combat = createCombat(hero, 'bandit', corrupted);
 
   assert.equal(combat.accuracy, 70);
-  assert.ok(combat.enemy.hp > 32);
+  assert.ok(combat.enemy.hp > 40);
   assert.ok(combat.enemy.attack > 7);
 
   // Forzar fallo con rng = 0.95 (>= 0.60 para golpe fuerte con 70-10 = 60% prec)
@@ -122,10 +122,12 @@ test('eventos visuales flotantes (FALLO, CRÍTICO, daño, oro, purificación) y 
   assert.equal(missCombat.lastEnemyAnim, 'miss');
   assert.ok(missCombat.lastPopups.some((p) => p.target === 'enemy' && p.kind === 'miss' && p.text === 'FALLO'));
 
-  // Badges: Serpiente tras 1 ataque anuncia PRÓX. PERFORA; Berserker con Provocar muestra FURIA
+  // Badges: Serpiente tras 1 ataque anuncia PRÓX. PERFORA; tras ganar 1⚡ con Rápido, Tajo Desgarrador muestra FURIA
   const snakeBadges = getCombatStatusBadges(missCombat);
   assert.ok(snakeBadges.enemy.some((b) => b.label === 'PRÓX. PERFORA'));
 
+  performPlayerAction(missCombat, hero, 'quick', () => 0.1);
+  assert.ok(missCombat.momentum >= 1);
   performPlayerAction(missCombat, hero, 'skill', () => 0.1);
   const furyBadges = getCombatStatusBadges(missCombat);
   assert.ok(furyBadges.player.some((b) => b.label.startsWith('FURIA')));
@@ -138,17 +140,17 @@ test('eventos visuales flotantes (FALLO, CRÍTICO, daño, oro, purificación) y 
 });
 
 test('rasgos de armas funcionan en combate (perforar, precisión, robo de vida y maldición)', () => {
-  // 1) Maza de hierro: ignora 1 de armadura enemiga (Bandido tiene 1 ARM -> daño completo 11, 32 -> 21)
+  // 1) Maza de hierro: ignora 1 de armadura enemiga (Bandido tiene 1 ARM -> daño completo 11, 40 -> 29)
   const maceHero = makeHero({ attack: 11, luck: 0, equipment: { weapon: 'iron_mace' } });
   const c1 = createCombat(maceHero, 'bandit', createCorruptionState());
   performPlayerAction(c1, maceHero, 'quick', () => 0.5);
-  assert.equal(c1.enemy.hp, 21); // 32 - 11 = 21
+  assert.equal(c1.enemy.hp, 29); // 40 - 11 = 29
 
-  // 2) Alabarda de ruina: ignora 100% de armadura (Guardián tiene 2 ARM -> daño completo 12, 78 -> 66)
+  // 2) Alabarda de ruina: ignora 100% de armadura (Guardián tiene 2 ARM -> daño completo 12, 92 -> 80)
   const halberdHero = makeHero({ attack: 12, luck: 0, equipment: { weapon: 'ruin_halberd' } });
   const c2 = createCombat(halberdHero, 'ruins_guardian', createCorruptionState());
   performPlayerAction(c2, halberdHero, 'quick', () => 0.5);
-  assert.equal(c2.enemy.hp, 66); // 78 - 12 = 66
+  assert.equal(c2.enemy.hp, 80); // 92 - 12 = 80
 
   // 3) Lanza del vigía: +5% precisión y badge en combate
   const spearHero = makeHero({ attack: 10, luck: 0, equipment: { weapon: 'watch_spear' } });
@@ -159,14 +161,14 @@ test('rasgos de armas funcionan en combate (perforar, precisión, robo de vida y
   assert.ok(spearBadges.player.some((b) => b.label === '+5% PREC.'));
 
   // 4) Guadaña de niebla: drena +2 HP al golpear (mata serpiente de 1 golpe y cura de 40 -> 42)
-  const scytheHero = makeHero({ hp: 40, maxHp: 52, attack: 25, luck: 0, equipment: { weapon: 'mist_scythe' } });
+  const scytheHero = makeHero({ hp: 40, maxHp: 52, attack: 35, luck: 0, equipment: { weapon: 'mist_scythe' } });
   const c4 = createCombat(scytheHero, 'snake', createCorruptionState());
   performPlayerAction(c4, scytheHero, 'quick', () => 0.5);
   assert.equal(c4.status, 'victory');
   assert.equal(scytheHero.hp, 42);
 
   // 5) Filo del Abismo: cuesta -2 HP al atacar pero nunca baja de 1 HP por sí solo
-  const abyssHero = makeHero({ hp: 2, maxHp: 52, attack: 30, luck: 0, equipment: { weapon: 'abyss_blade' } });
+  const abyssHero = makeHero({ hp: 2, maxHp: 52, attack: 35, luck: 0, equipment: { weapon: 'abyss_blade' } });
   const c5 = createCombat(abyssHero, 'snake', createCorruptionState());
   performPlayerAction(c5, abyssHero, 'quick', () => 0.5);
   assert.equal(c5.status, 'victory');
@@ -188,16 +190,16 @@ test('pasivas de armaduras, amuletos y anillos en combate', () => {
   assert.ok(badges.player.some((b) => b.label === 'ESPINAS 2'));
   assert.ok(badges.player.some((b) => b.label === '1.ER GOLPE -40%'));
 
-  // Guardián pega 11 -> reducido 40% = 7 -> Espinas devuelven 2 (78 - (5-2=3) - 2 = 73 HP)
+  // Guardián pega 11 -> reducido 40% = 7 -> Espinas devuelven 2 (92 - (5-2=3) - 2 = 87 HP)
   performPlayerAction(c1, tank, 'quick', () => 0.5);
   assert.equal(tank.hp, 43); // 50 - 7 = 43
-  assert.equal(c1.enemy.hp, 73);
+  assert.equal(c1.enemy.hp, 87);
 
   // 2) Anillo vampírico (+4 HP al conectar crítico) + Sortija del saqueador (+35% Oro)
   const critHero = makeHero({
     hp: 30,
     maxHp: 52,
-    attack: 30,
+    attack: 35,
     luck: 100,
     equipment: { ring: 'vampiric_ring' },
   });
@@ -209,7 +211,7 @@ test('pasivas de armaduras, amuletos y anillos en combate', () => {
   const looter = makeHero({
     hp: 40,
     maxHp: 52,
-    attack: 30,
+    attack: 45,
     luck: 0,
     equipment: { ring: 'looter_ring' },
   });
@@ -219,12 +221,12 @@ test('pasivas de armaduras, amuletos y anillos en combate', () => {
   assert.equal(cGold.rewards.gold, 9);
 
   // 3) Collar de incienso (purifyOnWin = 2) y Corazón maldito (-3 HP al ganar, mín. 1 HP)
-  const collarHero = makeHero({ attack: 30, luck: 0, equipment: { amulet: 'incense_collar' } });
+  const collarHero = makeHero({ attack: 35, luck: 0, equipment: { amulet: 'incense_collar' } });
   const cCollar = createCombat(collarHero, 'snake', createCorruptionState());
   performPlayerAction(cCollar, collarHero, 'quick', () => 0.5);
   assert.equal(cCollar.rewards.purifyOnWin, 2);
 
-  const cursedHero = makeHero({ hp: 2, maxHp: 52, attack: 30, luck: 0, equipment: { amulet: 'cursed_heart' } });
+  const cursedHero = makeHero({ hp: 2, maxHp: 52, attack: 35, luck: 0, equipment: { amulet: 'cursed_heart' } });
   const cCursed = createCombat(cursedHero, 'snake', createCorruptionState());
   performPlayerAction(cCursed, cursedHero, 'quick', () => 0.5);
   assert.equal(cCursed.status, 'victory');
@@ -245,7 +247,7 @@ test('nuevos enemigos y jefes de Áreas 2 y 3 (Cultista, Caballero Hueco y Seño
   assert.equal(cCult.lastResult.corruptionDrain, 1);
 
   // 2) Caballero Hueco suelta Llave Abisal al vencerlo
-  const killer = makeHero({ hp: 100, maxHp: 100, attack: 120, luck: 0 });
+  const killer = makeHero({ hp: 100, maxHp: 100, attack: 130, luck: 0 });
   const cKnight = createCombat(killer, 'hollow_knight', createCorruptionState());
   performPlayerAction(cKnight, killer, 'quick', () => 0.5);
   assert.equal(cKnight.status, 'victory');
@@ -256,8 +258,8 @@ test('nuevos enemigos y jefes de Áreas 2 y 3 (Cultista, Caballero Hueco y Seño
   const cLord = createCombat(challenger, 'mist_lord', createCorruptionState());
   const lordBadges = getCombatStatusBadges(cLord);
   assert.ok(lordBadges.enemy.some((b) => b.label === 'DRENA +4 HP'));
-  performPlayerAction(cLord, challenger, 'quick', () => 0.5); // 148 - (20-3=17) = 131 + 4 = 135
-  assert.equal(cLord.enemy.hp, 135);
+  performPlayerAction(cLord, challenger, 'quick', () => 0.5); // 164 - (20-3=17) = 147 + 4 = 151
+  assert.equal(cLord.enemy.hp, 151);
 
   const finisher = makeHero({ hp: 100, maxHp: 100, attack: 200, luck: 0 });
   const cFinal = createCombat(finisher, 'mist_lord', createCorruptionState());
@@ -274,15 +276,19 @@ test('combate táctico: Sangrado al atacar, Aturdimiento táctico, Incienso puri
   assert.equal(cWolf.lastResult.appliedStatus, 'bleed');
   assert.equal(cWolf.playerStatuses.bleedTurns, 2);
 
-  // Si decide defender contra Mordisco Feroz con Sangrado activo, NO activa Sangrado (sigue 2T) y mitiga 50% (8*0.5=4 -> 39 HP)
+  // Si decide defender contra Mordisco Feroz con Sangrado activo, NO activa Sangrado (sigue 2T), mitiga 55% (8*0.45=4 -> 39 HP) y Contraataca (-1 postura)
   performPlayerAction(cWolf, h1, 'defend', () => 0.5);
   assert.equal(cWolf.lastResult.defended, true);
+  assert.equal(cWolf.lastResult.didRiposte, true);
+  assert.equal(cWolf.lastResult.triggeredBreak, false);
   assert.equal(cWolf.playerStatuses.bleedTurns, 2);
   assert.equal(h1.hp, 39);
 
-  // Al atacar sí activa Sangrado (-3 HP antes de atacar) + golpe del lobo (7) -> 39 - 3 - 7 = 29 HP
+  // Al atacar sí activa Sangrado (-3 HP antes de atacar) y ese golpe rápido quiebra la postura restante del lobo (1 -> 0), cancelando su ataque (39 - 3 = 36 HP)
   performPlayerAction(cWolf, h1, 'quick', () => 0.5);
-  assert.equal(h1.hp, 29);
+  assert.equal(cWolf.lastResult.triggeredBreak, true);
+  assert.equal(cWolf.lastResult.enemyDealt, 0);
+  assert.equal(h1.hp, 36);
 
   // Frasco de incienso limpia el Sangrado restante y restaura pasos
   const cor = advanceCorruption(createCorruptionState(), 12).state;
@@ -316,13 +322,76 @@ test('combate táctico: Sangrado al atacar, Aturdimiento táctico, Incienso puri
   assert.equal(cBoss.playerStatuses.stunnedTurns, 0);
   assert.equal(cBoss.turn, turnBefore + 1);
 
-  // Ahora conectamos un golpe fuerte para bajar al Guardián <= 50% HP (78/2 = 39) y despertar Fase II
+  // Ahora conectamos un golpe fuerte para bajar al Guardián <= 50% HP (92/2 = 46) y despertar Fase II
   hero.attack = 35;
   performPlayerAction(cBoss, hero, 'quick', () => 0.5);
   assert.equal(cBoss.bossPhase2, true);
   assert.equal(cBoss.lastResult.triggeredPhase2, true);
   assert.ok(cBoss.lastVfx.includes('boss_phase2'));
   assert.equal(getNextEnemyIntent(cBoss).id, 'ruin_crush');
+});
+
+test('v0.1.31: Postura, Quiebre cancela ataque, Guardia/Parry, Impulso y estados sobre enemigos', () => {
+  // 1) Postura y Quiebre (Serpiente tiene 3 de postura: Rápido -1 + Rompeguardia -2 = 0 -> ¡QUEBRADO!)
+  const hero = makeHero({ hp: 52, maxHp: 52, attack: 8, armor: 0, luck: 0 });
+  const cBreak = createCombat(hero, 'snake', createCorruptionState());
+  assert.equal(cBreak.enemy.posture, 3);
+
+  performPlayerAction(cBreak, hero, 'quick', () => 0.5); // -1 postura -> 2/3, gana +1 ⚡
+  assert.equal(cBreak.enemy.posture, 2);
+  assert.equal(cBreak.momentum, 1);
+
+  const hpBeforeBreak = hero.hp;
+  performPlayerAction(cBreak, hero, 'strong', () => 0.5); // -2 postura -> 0 -> QUEBRADO, cancela ataque de Serpiente (solo aplica tick del veneno previo -3)
+  assert.equal(cBreak.lastResult.triggeredBreak, true);
+  assert.equal(cBreak.lastResult.enemyDealt, 0);
+  assert.equal(cBreak.enemyStatuses.brokenTurns, 1);
+  assert.equal(getNextEnemyIntent(cBreak).id, 'broken');
+  assert.equal(hero.hp, hpBeforeBreak - 3);
+
+  // Siguiente turno con enemigo Quebrado: +40% de daño (8 * 1.4 = 11), luego recupera postura a 3
+  performPlayerAction(cBreak, hero, 'quick', () => 0.5);
+  assert.equal(cBreak.lastResult.playerDealt, 11);
+  assert.equal(cBreak.enemyStatuses.brokenTurns, 0);
+  assert.equal(cBreak.enemy.posture, 3);
+
+  // 2) Guardia / Parry contra Bandido: bloquea robo de oro, mitiga 55%, genera +1 ⚡ y lanza Contraataque
+  const rogue = makeHero({ classId: 'rogue', hp: 40, maxHp: 40, attack: 10, armor: 0, luck: 0, gold: 20 });
+  const cParry = createCombat(rogue, 'bandit', createCorruptionState());
+  performPlayerAction(cParry, rogue, 'defend', () => 0.5);
+  assert.equal(cParry.lastResult.defended, true);
+  assert.equal(cParry.lastResult.didRiposte, true);
+  assert.ok(cParry.lastResult.riposteDealt > 0);
+  assert.equal(rogue.gold, 20); // no le roba oro al bloquear
+  assert.equal(cParry.momentum, 1);
+
+  // 2b) Guardia / Parry contra Serpiente también bloquea Veneno
+  const snakeGuard = createCombat(makeHero({ hp: 40, maxHp: 40, attack: 10, armor: 0, luck: 0 }), 'snake', createCorruptionState());
+  performPlayerAction(snakeGuard, makeHero({ hp: 40, maxHp: 40, attack: 10, armor: 0, luck: 0 }), 'defend', () => 0.5);
+  assert.equal(snakeGuard.lastResult.appliedStatus, null);
+  assert.equal(snakeGuard.playerStatuses.poisonTurns, 0);
+
+  // 3) Impulso insuficiente bloquea Remate (2⚡), luego Pícara ejecuta Paso Venenoso (1⚡) y Asesinar (2⚡)
+  const blocked = performPlayerAction(cParry, rogue, 'finisher', () => 0.5);
+  assert.equal(blocked.lastResult.blockedByMomentum, true);
+
+  performPlayerAction(cParry, rogue, 'skill', () => 0.5); // gasta 1⚡, aplica Veneno + Vulnerable
+  assert.equal(cParry.momentum, 0);
+  assert.ok(cParry.enemyStatuses.poisonTurns >= 2);
+  assert.equal(cParry.enemyStatuses.vulnerableTurns, 2);
+
+  performPlayerAction(cParry, rogue, 'quick', () => 0.0); // hit + crit -> +1⚡ +1⚡ = 2⚡
+  assert.equal(cParry.momentum, 2);
+  const cFinish = createCombat(makeHero({ classId: 'berserker', attack: 12, luck: 0 }), 'ruins_guardian', createCorruptionState());
+  cFinish.momentum = 1;
+  performPlayerAction(cFinish, makeHero({ classId: 'berserker', attack: 12, luck: 0 }), 'skill', () => 0.5); // aplica Sangrado (3T)
+  assert.ok(cFinish.enemyStatuses.bleedTurns >= 2);
+  cFinish.momentum = 2;
+  const guardianBefore = cFinish.enemy.hp;
+  performPlayerAction(cFinish, makeHero({ classId: 'berserker', attack: 12, luck: 0 }), 'finisher', () => 0.5); // 12*2.4 = 29 - 1 arm = 28 + bleed tick
+  assert.equal(cFinish.lastResult.usedFinisher, true);
+  assert.ok(cFinish.lastResult.playerDealt >= 28);
+  assert.ok(cFinish.enemy.hp < guardianBefore - 28);
 });
 
 
