@@ -494,8 +494,8 @@ function openOptionsModal() {
           <button id="opt-mute-btn" class="retro-btn" type="button">${app.audio.muted ? 'SILENCIADO [M]' : 'ACTIVO [M]'}</button>
         </div>
         <div class="options-toggle-row">
-          <span>MÚSICA PORTADA/TABERNA</span>
-          <button id="opt-music-mode-btn" class="retro-btn" type="button">${app.audio.musicMode === 'custom' ? 'CAZADOR DE SOMBRAS' : 'FM PC-98 CLÁSICO'}</button>
+          <span>BANDA SONORA</span>
+          <button id="opt-music-mode-btn" class="retro-btn" type="button">${app.audio.musicMode === 'custom' ? 'PISTAS PERSONALIZADAS' : 'FM PC-98 CLÁSICO'}</button>
         </div>
         <div class="audio-slider-row">
           <label for="opt-slider-music">MÚSICA</label>
@@ -538,7 +538,7 @@ function openOptionsModal() {
     saveAudio(app.audio);
     soundEngine.applyVolumes(app.audio);
     soundEngine.playSfx('ui_click');
-    optMusicMode.textContent = app.audio.musicMode === 'custom' ? 'CAZADOR DE SOMBRAS' : 'FM PC-98 CLÁSICO';
+    optMusicMode.textContent = app.audio.musicMode === 'custom' ? 'PISTAS PERSONALIZADAS' : 'FM PC-98 CLÁSICO';
     renderAudioControls();
   });
 

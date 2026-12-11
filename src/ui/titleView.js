@@ -38,7 +38,7 @@ export function renderTitleScreen(container, { savedCount, selectedIndex, audioS
     {
       id: 'options',
       label: 'OPCIONES',
-      sub: `Audio ${audioState?.muted ? 'Silenciado' : 'Activo'} · ${audioState?.musicMode === 'fm' ? 'FM PC-98' : 'Cazador de Sombras'} · CRT`,
+      sub: `Audio ${audioState?.muted ? 'Silenciado' : 'Activo'} · ${audioState?.musicMode === 'fm' ? 'FM PC-98' : 'Pistas MP3'} · CRT`,
       disabled: false,
     },
     {

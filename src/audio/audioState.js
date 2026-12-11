@@ -1,6 +1,9 @@
 export const CUSTOM_MUSIC_TRACKS = {
-  title: 'assets/audio/cazador-de-sombras.mp3',
-  tavern: 'assets/audio/cazador-de-sombras.mp3',
+  title: 'assets/audio/menu-principal.mp3',
+  tavern: 'assets/audio/taberna.mp3',
+  explore_day: 'assets/audio/exploracion.mp3',
+  explore_corrupted: 'assets/audio/exploracion.mp3',
+  explore_night: 'assets/audio/exploracion.mp3',
 };
 
 export const VALID_MUSIC_MODES = ['custom', 'fm'];
