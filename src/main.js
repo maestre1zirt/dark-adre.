@@ -2306,18 +2306,18 @@ function moveOrConfirmScope(scope, action) {
   if (!els.length) return false;
   if (action === 'up' || action === 'left' || action === 'down' || action === 'right') {
     const cur = app.kbdFocus.scope === scope ? app.kbdFocus.index : -1;
-    const useSpatial2D =
-      scope === 'combat' || (scope === 'modal' && (app.inventoryModalOpen || app.shopModalOpen));
     let nextIdx;
-    if (useSpatial2D && cur >= 0 && cur < els.length) {
+    if (cur >= 0 && cur < els.length) {
       const rects = els.map((el) => el.getBoundingClientRect());
       nextIdx = findSpatialNavTargetIndex(rects, cur, action);
     } else {
       const delta = action === 'up' || action === 'left' ? -1 : 1;
       nextIdx = getNextModalFocusIndex(els.length, cur, delta);
     }
-    applyKbdFocus(scope, nextIdx, { previewMochila: true });
-    soundEngine.playSfx('ui_click');
+    if (nextIdx !== cur) {
+      applyKbdFocus(scope, nextIdx, { previewMochila: true });
+      soundEngine.playSfx('ui_click');
+    }
     return true;
   }
   if (action === 'confirm') {
@@ -2502,16 +2502,19 @@ function handleUnifiedAction(action) {
 
   if (app.screen === 'title') {
     const disabledIds = hasAnySavedSlot(app.slots) ? [] : ['load_game'];
-    if (action === 'up' || action === 'left') {
+    if (action === 'up') {
       app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, -1, disabledIds);
       soundEngine.playSfx('ui_click');
       updateTitleCursorDom();
       return true;
     }
-    if (action === 'down' || action === 'right') {
+    if (action === 'down') {
       app.titleIndex = moveMenuSelection(TITLE_MENU_ITEMS, app.titleIndex, 1, disabledIds);
       soundEngine.playSfx('ui_click');
       updateTitleCursorDom();
+      return true;
+    }
+    if (action === 'left' || action === 'right') {
       return true;
     }
     if (action === 'confirm') {

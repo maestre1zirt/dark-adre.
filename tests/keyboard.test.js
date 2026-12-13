@@ -90,3 +90,74 @@ test('findSpatialNavTargetIndex navega 2D por filas y columnas hasta acciones', 
   // Al borde derecho de la fila envuelve al inicio de esa misma fila
   assert.equal(findSpatialNavTargetIndex(rects, 3, 'right'), 0);
 });
+
+test('findSpatialNavTargetIndex ignora botones laterales escalonados al moverse arriba/abajo', () => {
+  // Simula fila con desfase vertical (8px entre derecha e izquierda) y una tarjeta muy arriba en la columna derecha
+  const rects = [
+    { left: 100, top: 80, width: 140, height: 60 }, // 0: arriba-izq
+    { left: 260, top: 80, width: 140, height: 60 }, // 1: arriba-der (alineado verticalmente con 3)
+    { left: 100, top: 200, width: 140, height: 34 }, // 2: abajo-izq (ligeramente más arriba que 3)
+    { left: 260, top: 208, width: 140, height: 34 }, // 3: abajo-der
+  ];
+
+  // Desde abajo-der al pulsar 'up' debe subir a arriba-der (1), nunca saltar lateralmente a 2
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'up'), 1);
+  // Desde arriba-izq al pulsar 'down' debe bajar a abajo-izq (2)
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'down'), 2);
+  // Desde abajo-izq al pulsar 'right' debe cruzar a abajo-der (3) pese al desfase de 8px
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'right'), 3);
+  // Desde abajo-der al pulsar 'left' debe cruzar a abajo-izq (2)
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'left'), 2);
+});
+
+test('findSpatialNavTargetIndex navega correctamente cuadrículas 2x2 (charselect)', () => {
+  const rects = [
+    { left: 80, top: 120, width: 120, height: 48 }, // 0: PÍCARO (arriba-izq)
+    { left: 220, top: 120, width: 120, height: 48 }, // 1: PÍCARA (arriba-der)
+    { left: 80, top: 200, width: 120, height: 34 }, // 2: MUJER (abajo-izq)
+    { left: 220, top: 200, width: 120, height: 34 }, // 3: HOMBRE (abajo-der)
+    { left: 80, top: 260, width: 260, height: 38 }, // 4: COMENZAR AVENTURA
+  ];
+
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'up'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'left'), 2);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'left'), 3);
+  assert.equal(findSpatialNavTargetIndex(rects, 1, 'down'), 3);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'down'), 4);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'up'), 4);
+});
+
+test('findSpatialNavTargetIndex mantiene quieto izq/der en listas verticales de una sola columna', () => {
+  const rects = [
+    { left: 100, top: 100, width: 260, height: 36 },
+    { left: 100, top: 148, width: 260, height: 36 },
+    { left: 100, top: 196, width: 260, height: 36 },
+  ];
+
+  assert.equal(findSpatialNavTargetIndex(rects, 1, 'left'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 1, 'right'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'up'), 2);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'down'), 0);
+});
+
+test('findSpatialNavTargetIndex navega cuadrículas 3x2 (combate) de forma estricta', () => {
+  const rects = [
+    { left: 40, top: 300, width: 110, height: 42 }, // 0: R0C0
+    { left: 160, top: 300, width: 110, height: 42 }, // 1: R0C1
+    { left: 280, top: 300, width: 110, height: 42 }, // 2: R0C2
+    { left: 40, top: 352, width: 110, height: 42 }, // 3: R1C0
+    { left: 160, top: 352, width: 110, height: 42 }, // 4: R1C1
+    { left: 280, top: 352, width: 110, height: 42 }, // 5: R1C2
+  ];
+
+  assert.equal(findSpatialNavTargetIndex(rects, 4, 'up'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 1, 'down'), 4);
+  assert.equal(findSpatialNavTargetIndex(rects, 4, 'left'), 3);
+  assert.equal(findSpatialNavTargetIndex(rects, 4, 'right'), 5);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'up'), 2);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'left'), 2);
+
+  // Si R1C0 y R1C1 están deshabilitados, pulsar izquierda desde R1C2 no debe saltar diagonalmente arriba a R0C1
+  const sparseCombat = [rects[0], rects[1], rects[2], rects[5]];
+  assert.equal(findSpatialNavTargetIndex(sparseCombat, 3, 'left'), 3);
+});
