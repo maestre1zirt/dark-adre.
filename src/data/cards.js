@@ -122,6 +122,7 @@ export const CARDS = {
     typeLabel: 'ATAQUE',
     cost: 1,
     icon: 'spear',
+    art: 'assets/cards/card-pierce-thrust.jpg',
     baseDamage: 7,
     hits: 1,
     pierceShield: true,
@@ -429,4 +430,24 @@ export function getStarterDeckForClass(classId) {
     'field_hearth',
     'field_crimson',
   ].slice(0, 12);
+}
+
+const CARD_CATALOG_TYPE_ORDER = ['attack', 'defense', 'tactic', 'field'];
+
+export function getCardCatalogIds() {
+  const cards = Object.values(CARDS);
+  const ordered = [];
+  for (const type of CARD_CATALOG_TYPE_ORDER) {
+    for (const card of cards) {
+      if (card.type === type) ordered.push(card.id);
+    }
+  }
+  return ordered;
+}
+
+export function getCardIllustrationStats() {
+  const cards = Object.values(CARDS);
+  const total = cards.length;
+  const illustrated = cards.filter((c) => Boolean(c.art)).length;
+  return { total, illustrated, pending: total - illustrated };
 }

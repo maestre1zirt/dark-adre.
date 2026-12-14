@@ -1,7 +1,9 @@
 import {
   CARD_OPPONENTS,
   CARD_OPPONENT_ORDER,
+  getCardCatalogIds,
   getCardData,
+  getCardIllustrationStats,
   getFieldConfig,
   getStarterDeckForClass,
 } from '../data/cards.js';
@@ -128,28 +130,38 @@ function buildAmbientFieldHtml(theme) {
   return '';
 }
 
-function summarizeDeckComposition(classId) {
-  const deck = getStarterDeckForClass(classId);
+function summarizeCardListComposition(cardIds) {
   const counts = { attack: 0, defense: 0, tactic: 0, field: 0 };
-  for (const cardId of deck) {
+  for (const cardId of cardIds) {
     const card = getCardData(cardId);
     if (card && counts[card.type] !== undefined) {
       counts[card.type] += 1;
     }
   }
-  return { total: deck.length, counts, deck };
+  return { total: cardIds.length, counts, list: cardIds };
+}
+
+function summarizeDeckComposition(classId) {
+  const deck = getStarterDeckForClass(classId);
+  const summary = summarizeCardListComposition(deck);
+  return { total: summary.total, counts: summary.counts, deck };
 }
 
 export function renderCardLobbyView(
   container,
   meta,
-  { selectedClassId, selectedGender, heroName, tavernNotice },
+  { selectedClassId, selectedGender, heroName, tavernNotice, lobbyTab = 'deck' },
   handlers
 ) {
   const variant = getClassVariant(selectedClassId, selectedGender);
   const displayName = (heroName || '').trim() || variant.defaultName;
   const gold = meta.gold || 0;
   const deckInfo = summarizeDeckComposition(selectedClassId);
+  const catalogIds = getCardCatalogIds();
+  const artStats = getCardIllustrationStats();
+  const isCatalog = lobbyTab === 'catalog';
+  const activeList = isCatalog ? catalogIds : deckInfo.deck;
+  const activeSummary = isCatalog ? summarizeCardListComposition(catalogIds) : deckInfo;
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
@@ -202,33 +214,63 @@ export function renderCardLobbyView(
 
         <div class="card-lobby-deck panel">
           <div class="panel-header">
-            <span>MAZO INICIAL · ${displayName.toUpperCase()} (${variant.classTitle.toUpperCase()})</span>
-            <span class="muted-text">${deckInfo.total} CARTAS · ${BASE_MAX_ENERGY}⚡/TURNO</span>
+            <span>${isCatalog ? 'CATÁLOGO COMPLETO DE CARTAS' : `MAZO INICIAL · ${displayName.toUpperCase()} (${variant.classTitle.toUpperCase()})`}</span>
+            <span class="card-art-progress-badge">${artStats.illustrated}/${artStats.total} ILUSTRADAS</span>
+          </div>
+          <div class="card-lobby-tabs-row">
+            <div class="card-lobby-tabs" role="tablist">
+              <button
+                type="button"
+                class="card-lobby-tab ${!isCatalog ? 'active' : ''}"
+                data-card-lobby-tab="deck"
+                role="tab"
+                aria-selected="${!isCatalog}"
+              >
+                MI MAZO (${deckInfo.total})
+              </button>
+              <button
+                type="button"
+                class="card-lobby-tab ${isCatalog ? 'active' : ''}"
+                data-card-lobby-tab="catalog"
+                role="tab"
+                aria-selected="${isCatalog}"
+              >
+                CATÁLOGO (${catalogIds.length})
+              </button>
+            </div>
+            <span class="muted-text card-energy-cap">${BASE_MAX_ENERGY}⚡/TURNO</span>
           </div>
           <div class="card-deck-summary-chips">
-            <span class="status-chip bleed">ATAQUE: ${deckInfo.counts.attack}</span>
-            <span class="status-chip buff">DEFENSA: ${deckInfo.counts.defense}</span>
-            <span class="status-chip vuln">TÁCTICA: ${deckInfo.counts.tactic}</span>
-            <span class="status-chip heal">CAMPO: ${deckInfo.counts.field}</span>
+            <span class="status-chip bleed">ATAQUE: ${activeSummary.counts.attack}</span>
+            <span class="status-chip buff">DEFENSA: ${activeSummary.counts.defense}</span>
+            <span class="status-chip vuln">TÁCTICA: ${activeSummary.counts.tactic}</span>
+            <span class="status-chip heal">CAMPO: ${activeSummary.counts.field}</span>
           </div>
           <div class="card-deck-list">
-            ${deckInfo.deck
-              .map((cardId) => {
+            ${activeList
+              .map((cardId, idx) => {
                 const c = getCardData(cardId);
                 if (!c) return '';
                 return `
-                  <div class="card-deck-mini type-${c.type}">
+                  <button
+                    type="button"
+                    class="card-deck-mini type-${c.type} ${c.art ? 'has-art' : 'is-pending-art'}"
+                    data-inspect-card="${c.id}"
+                    data-inspect-card-idx="${idx}"
+                    title="Abrir ${c.name} en el visor 3D"
+                  >
                     <span class="card-mini-cost">${c.cost}⚡</span>
                     ${c.art ? `<img class="card-mini-thumb" src="${c.art}" alt="${c.name}">` : iconImgHtml(c.icon)}
                     <span class="card-mini-name">${c.name}</span>
+                    <span class="card-mini-art-dot ${c.art ? 'ready' : 'pending'}" title="${c.art ? 'Arte PC-98 listo' : 'Icono temporal'}"></span>
                     <span class="card-mini-type">${c.typeLabel}</span>
-                  </div>
+                  </button>
                 `;
               })
               .join('')}
           </div>
           <p class="muted-text" style="font-size:17px;line-height:1.1;">
-            Usa teclas 1–5, flechas/mando o mouse. Las cartas de Campo alteran el tablero con bufos y nerfeos globales durante 3 turnos.
+            Selecciona cualquier carta para verla en grande y girarla en 3D · En duelo: teclas 1–5, flechas/mando o mouse.
           </p>
         </div>
       </div>
@@ -244,6 +286,326 @@ export function renderCardLobbyView(
       handlers.onStartDuel?.(btn.dataset.cardOpponent);
     });
   });
+
+  container.querySelectorAll('[data-card-lobby-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onChangeLobbyTab?.(btn.dataset.cardLobbyTab);
+    });
+  });
+
+  container.querySelectorAll('[data-inspect-card]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      handlers.onInspectCard?.({
+        list: activeList,
+        index: Number(btn.dataset.inspectCardIdx || 0),
+      });
+    });
+  });
+}
+
+function buildCardInspectorPills(card, fieldInfo) {
+  const pills = [];
+  if (card.type === 'attack') {
+    const hitsLabel = (card.hits || 1) > 1 ? ` ×${card.hits}` : '';
+    pills.push(`${card.baseDamage}${hitsLabel} DAÑO`);
+    if (card.pierceShield) pills.push('IGNORA ESCUDO/ARM');
+    if (card.pierceShieldPct) pills.push('PERFORA 50%');
+    if (card.critBonus) pills.push(`+${card.critBonus}% CRÍT`);
+    if (card.applyStatus) {
+      const label = card.applyStatus.type === 'bleed' ? 'SANGRADO' : 'VENENO';
+      pills.push(`${label} -${card.applyStatus.dmg} (${card.applyStatus.turns}T)`);
+    }
+  } else if (card.type === 'defense') {
+    if (card.shield) pills.push(`+${card.shield} ESCUDO`);
+    if (card.gainArmor) pills.push(`+${card.gainArmor} ARMADURA`);
+    if (card.riposte) pills.push(`RÉPLICA ${card.riposte}`);
+  } else if (card.type === 'tactic') {
+    if (card.gainFury) pills.push(`FURIA +${card.gainFury}%`);
+    if (card.gainEnergy) pills.push(`+${card.gainEnergy}⚡ ENERGÍA`);
+    if (card.enemyWeakTurns) pills.push(`DEBILITA ${card.enemyWeakTurns}T`);
+    if (card.enemyVulnTurns) pills.push(`VULNERABLE ${card.enemyVulnTurns}T`);
+    if (card.selfDamage) pills.push(`COSTE -${card.selfDamage} HP`);
+  } else if (card.type === 'field' && fieldInfo) {
+    pills.push(`DURACIÓN ${card.fieldTurns || 3} TURNOS`);
+  }
+  if (card.draw) pills.push(`ROBA ${card.draw}`);
+  return pills;
+}
+
+function attachCard3DController(sceneEl, rigEl) {
+  let baseRotX = 0;
+  let baseRotY = 0;
+  let hoverX = 0;
+  let hoverY = 0;
+  let isDragging = false;
+  let startClientX = 0;
+  let startClientY = 0;
+  let dragStartRotX = 0;
+  let dragStartRotY = 0;
+
+  const clampX = (deg) => Math.max(-65, Math.min(65, deg));
+
+  const renderTransform = (sheenOpacity = 0.28) => {
+    const rx = clampX(baseRotX + hoverX);
+    const ry = baseRotY + hoverY;
+    rigEl.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    sceneEl.style.setProperty('--sheen-opacity', String(sheenOpacity));
+  };
+
+  const updateSheenFromCoords = (nx, ny, opacity = 0.9) => {
+    const sx = Math.max(8, Math.min(92, Math.round(50 + nx * 38)));
+    const sy = Math.max(8, Math.min(92, Math.round(45 + ny * 38)));
+    sceneEl.style.setProperty('--sheen-x', `${sx}%`);
+    sceneEl.style.setProperty('--sheen-y', `${sy}%`);
+    renderTransform(opacity);
+  };
+
+  const onPointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    isDragging = true;
+    hoverX = 0;
+    hoverY = 0;
+    startClientX = e.clientX;
+    startClientY = e.clientY;
+    dragStartRotX = baseRotX;
+    dragStartRotY = baseRotY;
+    sceneEl.classList.add('is-dragging');
+    sceneEl.setPointerCapture?.(e.pointerId);
+    renderTransform(0.9);
+  };
+
+  const onPointerMove = (e) => {
+    const rect = sceneEl.getBoundingClientRect();
+    const nx = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) * 2 - 1 : 0;
+    const ny = rect.height > 0 ? ((e.clientY - rect.top) / rect.height) * 2 - 1 : 0;
+    if (isDragging) {
+      const dx = e.clientX - startClientX;
+      const dy = e.clientY - startClientY;
+      baseRotY = dragStartRotY + dx * 0.65;
+      baseRotX = clampX(dragStartRotX - dy * 0.45);
+      updateSheenFromCoords(Math.sin((baseRotY * Math.PI) / 180), Math.sin((baseRotX * Math.PI) / 180), 0.95);
+      return;
+    }
+    hoverX = -ny * 15;
+    hoverY = nx * 18;
+    updateSheenFromCoords(nx, ny, 0.85);
+  };
+
+  const onPointerLeave = () => {
+    if (isDragging) return;
+    hoverX = 0;
+    hoverY = 0;
+    sceneEl.style.setProperty('--sheen-x', '50%');
+    sceneEl.style.setProperty('--sheen-y', '35%');
+    renderTransform(0.28);
+  };
+
+  const endDrag = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    sceneEl.classList.remove('is-dragging');
+    if (e?.pointerId !== undefined) {
+      try {
+        sceneEl.releasePointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore capture release errors
+      }
+    }
+    renderTransform(0.42);
+  };
+
+  const flip = () => {
+    hoverX = 0;
+    hoverY = 0;
+    baseRotY += 180;
+    renderTransform(0.9);
+  };
+
+  const reset = () => {
+    hoverX = 0;
+    hoverY = 0;
+    baseRotX = 0;
+    baseRotY = 0;
+    sceneEl.style.setProperty('--sheen-x', '50%');
+    sceneEl.style.setProperty('--sheen-y', '35%');
+    renderTransform(0.28);
+  };
+
+  const nudge = (deltaX, deltaY) => {
+    hoverX = 0;
+    hoverY = 0;
+    baseRotX = clampX(baseRotX + deltaX);
+    baseRotY += deltaY;
+    updateSheenFromCoords(Math.sin((baseRotY * Math.PI) / 180), Math.sin((baseRotX * Math.PI) / 180), 0.85);
+  };
+
+  sceneEl.addEventListener('pointerdown', onPointerDown);
+  sceneEl.addEventListener('pointermove', onPointerMove);
+  sceneEl.addEventListener('pointerleave', onPointerLeave);
+  sceneEl.addEventListener('pointerup', endDrag);
+  sceneEl.addEventListener('pointercancel', endDrag);
+  sceneEl.addEventListener('dblclick', flip);
+
+  renderTransform(0.28);
+
+  return {
+    flip,
+    reset,
+    nudge,
+    getRotation: () => ({ rotX: baseRotX, rotY: baseRotY }),
+  };
+}
+
+export function renderCardInspectorModal(
+  overlay,
+  { list = [], index = 0, sourceLabel = 'CATÁLOGO' },
+  handlers = {}
+) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const safeIndex = ((index % list.length) + list.length) % list.length;
+  const card = getCardData(list[safeIndex]);
+  if (!card) return null;
+
+  const fieldInfo = card.fieldId ? getFieldConfig(card.fieldId) : null;
+  const pills = buildCardInspectorPills(card, fieldInfo);
+
+  overlay.innerHTML = `
+    <div class="card-inspector-shell" role="dialog" aria-modal="true" aria-label="Visor 3D de ${card.name}">
+      <div class="card-inspector-topbar">
+        <div class="card-inspector-badges">
+          <span class="card-inspector-source">${sourceLabel} · CARTA ${safeIndex + 1} / ${list.length}</span>
+          <span class="card-inspector-art-status ${card.art ? 'ready' : 'pending'}">
+            ${card.art ? 'ARTE PC-98 LISTO' : 'ICONO TEMPORAL'}
+          </span>
+        </div>
+        <button id="card-inspector-close-btn" class="retro-btn" type="button">VOLVER [ESC]</button>
+      </div>
+
+      <div class="card-inspector-stage-row">
+        <button
+          id="card-inspector-prev-btn"
+          class="retro-btn card-inspector-nav-btn"
+          type="button"
+          aria-label="Carta anterior"
+          title="Carta anterior (←)"
+        >
+          ◀
+        </button>
+
+        <div class="card-3d-scene" id="card-3d-scene" title="Mueve el cursor o arrastra para girar en 3D · Doble clic para voltear">
+          <div class="card-3d-rig" id="card-3d-rig">
+            <div class="card-3d-face card-3d-front card-type-${card.type}">
+              <div class="card-3d-head">
+                <span class="card-cost-orb card-3d-cost">${card.cost}⚡</span>
+                <span class="card-3d-type-tag">${card.typeLabel}</span>
+                <span class="card-3d-slot-tag">#${String(safeIndex + 1).padStart(2, '0')}</span>
+              </div>
+
+              <div class="card-3d-art-window ${card.art ? 'has-art' : 'is-icon-fallback'}">
+                ${
+                  card.art
+                    ? `<img class="card-3d-art-img" src="${card.art}" alt="${card.name}" draggable="false">`
+                    : `<div class="card-3d-fallback-box">
+                         ${iconImgHtml(card.icon)}
+                         <span>ILUSTRACIÓN PENDIENTE</span>
+                       </div>`
+                }
+              </div>
+
+              <div class="card-3d-title">${card.name.toUpperCase()}</div>
+              <div class="card-3d-divider" aria-hidden="true"><span>◆</span></div>
+
+              <div class="card-3d-body">
+                <p class="card-3d-desc">${card.description}</p>
+                ${
+                  pills.length
+                    ? `<div class="card-3d-pills">${pills.map((p) => `<span class="card-3d-pill">${p}</span>`).join('')}</div>`
+                    : ''
+                }
+                ${
+                  fieldInfo
+                    ? `<div class="card-3d-field-note">
+                         <div class="card-3d-field-buff">+ ${fieldInfo.buffText}</div>
+                         <div class="card-3d-field-nerf">- ${fieldInfo.nerfText}</div>
+                       </div>`
+                    : ''
+                }
+              </div>
+
+              <div class="card-3d-footer">
+                <span>DARK ADRE</span>
+                <span>${card.art ? 'EDICIÓN PC-98' : 'BOCETO TÁCTICO'}</span>
+              </div>
+              <div class="card-3d-sheen" aria-hidden="true"></div>
+            </div>
+
+            <div class="card-3d-face card-3d-back">
+              <div class="card-3d-back-frame">
+                <div class="card-3d-back-emblem">
+                  <div class="card-3d-back-diamond">
+                    ${iconImgHtml('sword')}
+                  </div>
+                </div>
+                <div class="card-3d-back-brand">DARK ADRE</div>
+                <div class="card-3d-back-sub">EL ÚLTIMO RESCOLDO · CARTAS TÁCTICAS</div>
+              </div>
+              <div class="card-3d-sheen" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <button
+          id="card-inspector-next-btn"
+          class="retro-btn card-inspector-nav-btn"
+          type="button"
+          aria-label="Carta siguiente"
+          title="Carta siguiente (→)"
+        >
+          ▶
+        </button>
+      </div>
+
+      <div class="card-inspector-controls">
+        <div class="card-inspector-buttons">
+          <button id="card-inspector-flip-btn" class="retro-btn primary" type="button">VOLTEAR 180° [F]</button>
+          <button id="card-inspector-reset-btn" class="retro-btn" type="button">CENTRAR [R]</button>
+        </div>
+        <div class="card-inspector-hint">
+          Arrastra para girar 360° · ←/→ Navegar cartas · W/A/S/D Girar 3D · F Voltear · ESC Volver
+        </div>
+      </div>
+    </div>
+  `;
+
+  const sceneEl = overlay.querySelector('#card-3d-scene');
+  const rigEl = overlay.querySelector('#card-3d-rig');
+  const controller = sceneEl && rigEl ? attachCard3DController(sceneEl, rigEl) : null;
+
+  overlay.querySelector('#card-inspector-close-btn')?.addEventListener('click', () => {
+    handlers.onClose?.();
+  });
+  overlay.querySelector('#card-inspector-prev-btn')?.addEventListener('click', () => {
+    handlers.onNavigate?.(-1);
+  });
+  overlay.querySelector('#card-inspector-next-btn')?.addEventListener('click', () => {
+    handlers.onNavigate?.(1);
+  });
+  overlay.querySelector('#card-inspector-flip-btn')?.addEventListener('click', () => {
+    handlers.onFlipSound?.();
+    controller?.flip();
+  });
+  overlay.querySelector('#card-inspector-reset-btn')?.addEventListener('click', () => {
+    handlers.onFlipSound?.();
+    controller?.reset();
+  });
+
+  overlay.onclick = (e) => {
+    if (e.target === overlay) {
+      handlers.onClose?.();
+    }
+  };
+
+  return controller;
 }
 
 function buildCardDynamicText(card, preview) {

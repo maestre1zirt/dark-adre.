@@ -78,7 +78,7 @@ import {
   unlockWaystone,
 } from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
-import { renderCardDuelView, renderCardLobbyView } from './ui/cardCombatView.js';
+import { renderCardDuelView, renderCardInspectorModal, renderCardLobbyView } from './ui/cardCombatView.js';
 import { renderCombatView } from './ui/combatView.js';
 import { createGamepadController } from './input/gamepadController.js';
 import {
@@ -163,6 +163,7 @@ const app = {
   tavernMode: 'hub', // 'intro' | 'innkeeper_menu' | 'hub' | 'card_lobby' | 'card_duel'
   tavernIntroStep: 0,
   tavernNotice: '',
+  cardLobbyTab: 'deck', // 'deck' | 'catalog'
   meta: createMetaState(),
   inventory: createInitialInventory(),
   worlds: {},
@@ -178,6 +179,12 @@ const app = {
   inventoryStatusMsg: '',
   shopModalOpen: false,
   shopStatusMsg: '',
+  cardInspectorOpen: false,
+  cardInspectorList: [],
+  cardInspectorIndex: 0,
+  cardInspectorSource: 'MI MAZO',
+  cardInspectorController: null,
+  cardInspectorReturnAnchor: null,
   kbdFocus: { scope: null, index: -1, anchor: null },
   run: null,
   cardDuel: null,
@@ -268,13 +275,72 @@ function closeModal() {
   app.modalOpen = false;
   app.inventoryModalOpen = false;
   app.shopModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.cardInspectorController = null;
+  dom.modalOverlay.onclick = null;
   dom.modalOverlay.classList.add('hidden');
+}
+
+function renderCardInspectorOverlay() {
+  if (!app.cardInspectorOpen || !app.cardInspectorList.length) return;
+  app.cardInspectorController = renderCardInspectorModal(
+    dom.modalOverlay,
+    {
+      list: app.cardInspectorList,
+      index: app.cardInspectorIndex,
+      sourceLabel: app.cardInspectorSource,
+    },
+    {
+      onClose: () => closeCardInspector(),
+      onNavigate: (delta) => stepCardInspector(delta),
+      onFlipSound: () => soundEngine.playSfx('ui_click'),
+    }
+  );
+}
+
+function openCardInspector(list, index = 0) {
+  if (!Array.isArray(list) || list.length === 0) return;
+  const count = list.length;
+  app.cardInspectorReturnAnchor = app.kbdFocus.scope === 'tavern' ? app.kbdFocus.anchor : null;
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.shopModalOpen = false;
+  app.cardInspectorOpen = true;
+  app.cardInspectorList = [...list];
+  app.cardInspectorIndex = ((index % count) + count) % count;
+  app.cardInspectorSource = app.cardLobbyTab === 'catalog' ? 'CATÁLOGO' : 'MI MAZO';
+  dom.modalOverlay.classList.remove('hidden');
+  renderCardInspectorOverlay();
+  soundEngine.playSfx('ui_click');
+}
+
+function stepCardInspector(delta) {
+  if (!app.cardInspectorOpen || !app.cardInspectorList.length) return;
+  const count = app.cardInspectorList.length;
+  app.cardInspectorIndex = (((app.cardInspectorIndex + delta) % count) + count) % count;
+  renderCardInspectorOverlay();
+  soundEngine.playSfx('ui_click');
+}
+
+function closeCardInspector() {
+  if (!app.cardInspectorOpen) return;
+  const returnAnchor = app.cardInspectorReturnAnchor;
+  app.cardInspectorReturnAnchor = null;
+  soundEngine.playSfx('ui_click');
+  closeModal();
+  if (app.screen === 'tavern' && app.tavernMode === 'card_lobby') {
+    app.kbdFocus = { scope: 'tavern', index: -1, anchor: returnAnchor };
+    syncScopeFocus('tavern', Boolean(returnAnchor));
+  }
 }
 
 function showModal(title, bodyHtml, buttonLabel, onConfirm) {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
   app.shopModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.cardInspectorController = null;
+  dom.modalOverlay.onclick = null;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card">
       <div class="modal-title">${title}</div>
@@ -1937,6 +2003,7 @@ function renderAll() {
           selectedGender: app.selectedGender,
           heroName: app.heroName,
           tavernNotice: app.tavernNotice,
+          lobbyTab: app.cardLobbyTab,
         },
         {
           onExitToHub: () => {
@@ -1945,6 +2012,13 @@ function renderAll() {
             renderAll();
           },
           onStartDuel: (opponentId) => startCardDuel(opponentId),
+          onChangeLobbyTab: (tab) => {
+            if (tab === app.cardLobbyTab) return;
+            soundEngine.playSfx('ui_click');
+            app.cardLobbyTab = tab;
+            renderAll();
+          },
+          onInspectCard: ({ list, index }) => openCardInspector(list, index),
         }
       );
     } else if (app.tavernMode === 'card_duel' && app.cardDuel) {
@@ -2267,7 +2341,11 @@ function getFocusableElements(scope) {
     return Array.from(root.querySelectorAll('button.inv-slot.modal-slot, button.retro-btn:not(:disabled)'));
   }
   if (scope === 'tavern') {
-    return Array.from(root.querySelectorAll('button.area-pill:not(:disabled), button.card-item:not(:disabled), button.retro-btn:not(:disabled)'));
+    return Array.from(
+      root.querySelectorAll(
+        'button.area-pill:not(:disabled), button.card-lobby-tab:not(:disabled), button.card-deck-mini:not(:disabled), button.card-item:not(:disabled), button.retro-btn:not(:disabled)'
+      )
+    );
   }
   if (scope === 'combat') {
     return Array.from(root.querySelectorAll('button.combat-btn:not(:disabled)'));
@@ -2297,6 +2375,12 @@ function getElementFocusAnchor(el) {
   }
   if (el.dataset?.cardOpponent) {
     return `card-opp:${el.dataset.cardOpponent}`;
+  }
+  if (el.dataset?.cardLobbyTab) {
+    return `card-tab:${el.dataset.cardLobbyTab}`;
+  }
+  if (el.dataset?.inspectCardIdx !== undefined) {
+    return `card-mini:${app.cardLobbyTab}:${el.dataset.inspectCardIdx}`;
   }
   if (el.id) return `id:${el.id}`;
   return null;
@@ -2355,6 +2439,10 @@ function getDefaultScopeFocusIndex(scope, els) {
     if (filledIdx !== -1) return filledIdx;
     const closeIdx = els.findIndex((el) => el.id === 'inv-modal-close-btn');
     if (closeIdx !== -1) return closeIdx;
+  }
+  if (scope === 'modal' && app.cardInspectorOpen) {
+    const flipIdx = els.findIndex((el) => el.id === 'card-inspector-flip-btn');
+    if (flipIdx !== -1) return flipIdx;
   }
   if (scope === 'tavern') {
     if (app.tavernMode === 'intro') {
@@ -2552,6 +2640,10 @@ function handleUnifiedAction(action) {
       renderAll();
       return true;
     }
+    if (app.cardInspectorOpen) {
+      closeCardInspector();
+      return true;
+    }
     if (app.shopModalOpen) {
       app.shopModalOpen = false;
       app.shopStatusMsg = '';
@@ -2588,6 +2680,10 @@ function handleUnifiedAction(action) {
       soundEngine.playSfx('ui_click');
       closeInventoryModal();
       renderAll();
+      return true;
+    }
+    if (app.cardInspectorOpen) {
+      closeCardInspector();
       return true;
     }
     if (app.shopModalOpen) {
@@ -2656,6 +2752,30 @@ function handleUnifiedAction(action) {
   }
 
   if (app.modalOpen) {
+    if (app.cardInspectorOpen) {
+      if (action === 'left' || action === 'shoulderLeft') {
+        stepCardInspector(-1);
+        return true;
+      }
+      if (action === 'right' || action === 'shoulderRight') {
+        stepCardInspector(1);
+        return true;
+      }
+      if (action === 'up') {
+        app.cardInspectorController?.nudge(18, 0);
+        return true;
+      }
+      if (action === 'down') {
+        app.cardInspectorController?.nudge(-18, 0);
+        return true;
+      }
+      if (action === 'quickAction' || action === 'confirm') {
+        app.cardInspectorController?.flip();
+        soundEngine.playSfx('ui_click');
+        return true;
+      }
+      return false;
+    }
     if (app.inventoryModalOpen) {
       if (action === 'quickAction') {
         const els = getFocusableElements('modal');
@@ -2774,7 +2894,7 @@ let modalObserverWasOpen = false;
 const modalFocusObserver = new MutationObserver(() => {
   const isOpen = !dom.modalOverlay.classList.contains('hidden');
   if (isOpen) {
-    const preserve = modalObserverWasOpen && (app.inventoryModalOpen || app.shopModalOpen);
+    const preserve = modalObserverWasOpen && (app.inventoryModalOpen || app.shopModalOpen || app.cardInspectorOpen);
     queueMicrotask(() => {
       if (!dom.modalOverlay.classList.contains('hidden')) {
         syncScopeFocus('modal', preserve);
@@ -2842,6 +2962,51 @@ window.addEventListener('keydown', (e) => {
   if (key === 'h') {
     handleUnifiedAction('help');
     return;
+  }
+
+  if (app.modalOpen && app.cardInspectorOpen) {
+    if (key === 'arrowleft') {
+      e.preventDefault();
+      stepCardInspector(-1);
+      return;
+    }
+    if (key === 'arrowright') {
+      e.preventDefault();
+      stepCardInspector(1);
+      return;
+    }
+    if (key === 'w' || key === 'arrowup') {
+      e.preventDefault();
+      app.cardInspectorController?.nudge(18, 0);
+      return;
+    }
+    if (key === 's' || key === 'arrowdown') {
+      e.preventDefault();
+      app.cardInspectorController?.nudge(-18, 0);
+      return;
+    }
+    if (key === 'a') {
+      e.preventDefault();
+      app.cardInspectorController?.nudge(0, -28);
+      return;
+    }
+    if (key === 'd') {
+      e.preventDefault();
+      app.cardInspectorController?.nudge(0, 28);
+      return;
+    }
+    if (key === 'f' || isModalConfirmKey(key)) {
+      e.preventDefault();
+      app.cardInspectorController?.flip();
+      soundEngine.playSfx('ui_click');
+      return;
+    }
+    if (key === 'r') {
+      e.preventDefault();
+      app.cardInspectorController?.reset();
+      soundEngine.playSfx('ui_click');
+      return;
+    }
   }
 
   const navDelta = getModalNavDelta(key);

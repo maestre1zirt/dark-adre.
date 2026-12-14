@@ -6,6 +6,8 @@ import {
   CARD_OPPONENTS,
   CARDS,
   FIELD_EFFECTS,
+  getCardCatalogIds,
+  getCardIllustrationStats,
   getStarterDeckForClass,
 } from '../src/data/cards.js';
 import {
@@ -233,6 +235,7 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
 
 test('las cartas ilustradas y los 4 terrenos de Campo tienen arte PC-98 válido en disco', () => {
   const expectedCardArts = [
+    'pierce_thrust',
     'savage_cleave',
     'iron_guard',
     'battle_fury',
@@ -310,4 +313,19 @@ test('cada tipo de carta registra VFX, SFX específicos y actualiza lastTableCar
   assert.equal(duel.lastTableCard?.owner, 'enemy');
   assert.ok(duel.lastTableCard?.name);
   assert.ok(duel.lastTableCard?.outcome);
+});
+
+test('getCardCatalogIds y getCardIllustrationStats devuelven las 19 cartas ordenadas y conteo exacto de artes', () => {
+  const catalogIds = getCardCatalogIds();
+  assert.equal(catalogIds.length, 19);
+  assert.equal(new Set(catalogIds).size, 19);
+
+  const types = catalogIds.map((id) => CARDS[id].type);
+  const firstDefense = types.indexOf('defense');
+  const firstTactic = types.indexOf('tactic');
+  const firstField = types.indexOf('field');
+  assert.ok(firstDefense > 0 && firstTactic > firstDefense && firstField > firstTactic);
+
+  const stats = getCardIllustrationStats();
+  assert.deepEqual(stats, { total: 19, illustrated: 8, pending: 11 });
 });
