@@ -21,7 +21,7 @@ export const AREAS = {
     name: 'Área 1 · Valle de Ceniza',
     shortName: 'ÁREA 1',
     recommendedLevel: 'Nv. 1–3',
-    subtitle: 'Senderos musgosos envueltos en la primera niebla corrupta.',
+    subtitle: 'Senderos musgosos y caminos antiguos en torno a El Último Rescoldo.',
     bossId: 'ruins_guardian',
     bossName: 'Guardián de las Ruinas',
     nextAreaId: 2,
@@ -95,7 +95,7 @@ export const AREAS = {
     name: 'Área 3 · Ciudadela del Abismo',
     shortName: 'ÁREA 3',
     recommendedLevel: 'Nv. 5–7',
-    subtitle: 'Corazón de la corrupción donde aguarda el Señor de la Niebla.',
+    subtitle: 'Ruinas oscuras del confín donde aguarda el Señor de la Niebla.',
     bossId: 'mist_lord',
     bossName: 'Señor de la Niebla',
     nextAreaId: null,
@@ -136,4 +136,102 @@ export const AREAS = {
 
 export function getAreaConfig(areaId = 1) {
   return AREAS[Number(areaId)] || AREAS[1];
+}
+
+export const WORLD_BIOME_ORDER = ['ash_valley', 'shadow_mire', 'iron_barrens', 'abyss_citadel'];
+
+export const WORLD_BIOMES = {
+  ash_valley: {
+    id: 'ash_valley',
+    areaId: 1,
+    name: 'Valle de Ceniza',
+    shortName: 'VALLE DE CENIZA',
+    recommendedLevel: 'Nv. 1–3',
+    defaultFieldId: 'neutral',
+    bossId: 'ruins_guardian',
+    bossName: 'Guardián de las Ruinas',
+    enemyPool: ['snake', 'bandit', 'ash_wolf', 'bandit', 'snake', 'ash_wolf'],
+    chestGoldRange: [10, 20],
+    chestLootTable: 'chest',
+    bossLootTable: 'boss_area1',
+    palette: AREAS[1].palette,
+  },
+  shadow_mire: {
+    id: 'shadow_mire',
+    areaId: 2,
+    name: 'Ciénaga Sombría',
+    shortName: 'CIÉNAGA SOMBRÍA',
+    recommendedLevel: 'Nv. 3–5',
+    defaultFieldId: 'cursed_mire',
+    bossId: 'hollow_knight',
+    bossName: 'Caballero Hueco',
+    enemyPool: ['snake', 'mist_cultist', 'mire_stalker', 'wraith', 'mist_cultist', 'mire_stalker'],
+    chestGoldRange: [18, 30],
+    chestLootTable: 'chest_area2',
+    bossLootTable: 'boss_area2',
+    palette: AREAS[2].palette,
+  },
+  iron_barrens: {
+    id: 'iron_barrens',
+    areaId: 2,
+    name: 'Páramo de Hierro',
+    shortName: 'PÁRAMO DE HIERRO',
+    recommendedLevel: 'Nv. 4–6',
+    defaultFieldId: 'iron_barrens',
+    bossId: null,
+    bossName: null,
+    enemyPool: ['bandit', 'ash_wolf', 'wraith', 'mist_cultist', 'mire_stalker'],
+    chestGoldRange: [20, 34],
+    chestLootTable: 'chest_area2',
+    bossLootTable: 'boss_area2',
+    palette: {
+      groundBg: '#121318',
+      mossDots: '#1f232c',
+      tuftMain: '#384354',
+      tuftDry: '#615442',
+      roadOuter: '#3a3430',
+      roadInner: '#524943',
+      roadStone: '#6b635c',
+      roadCrack: '#241e1b',
+      miniRoad: '#766d66',
+      miniMeadow: '#29303b',
+      miniForest: '#1b2029',
+      miniRock: '#59606d',
+    },
+  },
+  abyss_citadel: {
+    id: 'abyss_citadel',
+    areaId: 3,
+    name: 'Ciudadela del Abismo',
+    shortName: 'CIUDADELA ABISAL',
+    recommendedLevel: 'Nv. 5–7',
+    defaultFieldId: 'crimson_mist',
+    bossId: 'mist_lord',
+    bossName: 'Señor de la Niebla',
+    enemyPool: ['abyss_sentinel', 'mist_cultist', 'mire_stalker', 'wraith', 'abyss_sentinel'],
+    chestGoldRange: [26, 44],
+    chestLootTable: 'chest_area3',
+    bossLootTable: 'boss_area3',
+    palette: AREAS[3].palette,
+  },
+};
+
+export function getBiomeConfig(biomeId = 'ash_valley') {
+  return WORLD_BIOMES[biomeId] || WORLD_BIOMES.ash_valley;
+}
+
+export function getBiomeAt(x, y, width = 64, height = 64) {
+  const cx = Math.floor(width / 2);
+  const cy = Math.floor(height / 2);
+  const dist = Math.hypot(x - cx, y - cy);
+  if (dist <= width * 0.25) {
+    return WORLD_BIOMES.ash_valley;
+  }
+  if (y < cy) {
+    return WORLD_BIOMES.shadow_mire;
+  }
+  if (x < cx + Math.floor(width * 0.14)) {
+    return WORLD_BIOMES.iron_barrens;
+  }
+  return WORLD_BIOMES.abyss_citadel;
 }

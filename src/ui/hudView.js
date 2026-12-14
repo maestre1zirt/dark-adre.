@@ -1,16 +1,17 @@
+import { getBiomeAt } from '../data/areas.js';
 import { getHeroPortrait } from '../data/classes.js';
 import { getItemData } from '../data/items.js';
-import { getCorruptionPercent, getCorruptionTier } from '../engine/corruption.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
+import { getExploredPercent, getNearestBossObjective, getUnlockedWaystones } from '../engine/world.js';
 import { iconImgHtml } from './sprites.js';
 
-export function renderStatsPanel(container, player, tier) {
+export function renderStatsPanel(container, player, biome) {
   const titleText = player.heroName ? player.heroName.toUpperCase() : 'ESTADÍSTICAS';
-  const tierLabel = tier ? tier.label : 'LÚCIDO';
+  const biomeLabel = biome?.shortName ? biome.shortName.toUpperCase() : 'MUNDO ABIERTO';
   container.innerHTML = `
     <div class="panel-header">
       <span>${titleText}</span>
-      <span class="tier-text ${tier?.id || 'lucid'}">${tierLabel}</span>
+      <span class="tier-text lucid">${biomeLabel}</span>
     </div>
     <div class="stats-rows">
       <div class="stat-row">
@@ -30,7 +31,7 @@ export function renderStatsPanel(container, player, tier) {
         <span class="stat-val crit">${player.luck}%</span>
       </div>
       <div class="stat-row">
-        <span class="stat-left">${iconImgHtml('adaptation')}<span>ADAPTACIÓN</span></span>
+        <span class="stat-left">${iconImgHtml('adaptation')}<span>EXPLORACIÓN</span></span>
         <span class="stat-val adapt">${player.adaptation || 0}</span>
       </div>
       <div class="stat-row">
@@ -110,7 +111,7 @@ export function renderInventoryPanel(container, player, handlers) {
   });
 }
 
-function drawCorruptionWatchCanvas(canvas, percent, tierId) {
+function drawExplorationCompassCanvas(canvas, objective, playerPos) {
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -118,26 +119,14 @@ function drawCorruptionWatchCanvas(canvas, percent, tierId) {
   const h = canvas.height;
   const cx = Math.floor(w / 2);
   const cy = Math.floor(h / 2);
-  const r = 28;
+  const r = 30;
 
   ctx.clearRect(0, 0, w, h);
 
-  // Correas de cuero arriba y abajo
-  ctx.fillStyle = '#3c221d';
-  ctx.fillRect(cx - 10, 2, 20, 16);
-  ctx.fillRect(cx - 10, h - 18, 20, 16);
-  ctx.fillStyle = '#5c362c';
-  ctx.fillRect(cx - 8, 4, 16, 12);
-  ctx.fillRect(cx - 8, h - 16, 16, 12);
-
-  // Corona lateral derecha del reloj
-  ctx.fillStyle = '#b58d46';
-  ctx.fillRect(cx + r + 1, cy - 4, 5, 8);
-
-  // Bisel dorado PC-98
+  // Aro exterior bronce/oro PC-98
   ctx.fillStyle = '#7d6448';
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#d4a957';
@@ -145,98 +134,117 @@ function drawCorruptionWatchCanvas(canvas, percent, tierId) {
   ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Esfera interior oscura
-  ctx.save();
+  ctx.fillStyle = '#12080c';
   ctx.beginPath();
   ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
-  ctx.clip();
+  ctx.fill();
 
-  ctx.fillStyle = '#12080c';
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  // Marcas cardinales N/S/E/O
+  ctx.fillStyle = '#e7c468';
+  ctx.fillRect(cx - 1, cy - r + 2, 2, 5);
+  ctx.fillStyle = '#a08c7a';
+  ctx.fillRect(cx - 1, cy + r - 7, 2, 5);
+  ctx.fillRect(cx - r + 2, cy - 1, 5, 2);
+  ctx.fillRect(cx + r - 7, cy - 1, 5, 2);
 
-  // Líquido de corrupción subiendo desde abajo
-  const fillHeight = Math.round(((r * 2) * percent) / 100);
-  if (fillHeight > 0) {
-    ctx.fillStyle = tierId === 'abyss' || tierId === 'consumed' ? '#b92638' : '#7b2238';
-    ctx.fillRect(cx - r, cy + r - fillHeight, r * 2, fillHeight);
-    ctx.fillStyle = '#d95367';
-    ctx.fillRect(cx - r, cy + r - fillHeight, r * 2, 2);
+  if (objective && playerPos) {
+    const dx = objective.x - playerPos.x;
+    const dy = objective.y - playerPos.y;
+    const angle = Math.atan2(dy, dx);
+    const tipX = Math.round(cx + Math.cos(angle) * (r - 6));
+    const tipY = Math.round(cy + Math.sin(angle) * (r - 6));
+    const tailX = Math.round(cx - Math.cos(angle) * 10);
+    const tailY = Math.round(cy - Math.sin(angle) * 10);
+
+    ctx.strokeStyle = '#57d9e6';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tailX, tailY);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#b93c3c';
+    ctx.fillRect(tipX - 3, tipY - 3, 6, 6);
+  } else {
+    // Todos los jefes derrotados: emblema dorado
+    ctx.fillStyle = '#f2d06b';
+    ctx.fillRect(cx - 5, cy - 5, 10, 10);
   }
-  ctx.restore();
 
-  // Marcas horarias (12, 3, 6, 9)
-  ctx.fillStyle = '#dec2a6';
-  ctx.fillRect(cx - 1, cy - r + 2, 2, 4);
-  ctx.fillRect(cx - 1, cy + r - 6, 2, 4);
-  ctx.fillRect(cx - r + 2, cy - 1, 4, 2);
-  ctx.fillRect(cx + r - 6, cy - 1, 4, 2);
-
-  // Aguja corrupta girando según el % de corrupción
-  const angle = -Math.PI / 2 + (percent / 100) * Math.PI * 2;
-  const handLen = r - 7;
-  const hx = Math.round(cx + Math.cos(angle) * handLen);
-  const hy = Math.round(cy + Math.sin(angle) * handLen);
-  ctx.strokeStyle = '#fff4e3';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(hx, hy);
-  ctx.stroke();
-
-  ctx.fillStyle = '#d4a957';
+  ctx.fillStyle = '#fff4e3';
   ctx.fillRect(cx - 2, cy - 2, 4, 4);
 }
 
-export function renderCorruptionWatchPanel(container, corruption, adaptation = 0) {
-  const percent = getCorruptionPercent(corruption);
-  const tier = getCorruptionTier(corruption, adaptation);
+function getCardinalDirection(dx, dy) {
+  if (dx === 0 && dy === 0) return 'AQUÍ';
+  const angle = Math.atan2(dy, dx);
+  const dirs = ['E', 'SE', 'S', 'SO', 'O', 'NO', 'N', 'NE'];
+  const idx = Math.round(angle / (Math.PI / 4));
+  return dirs[(idx + 8) % 8];
+}
 
-  const drainLabel =
-    tier.drainInterval === 0
-      ? 'sin pérdida de HP'
-      : tier.drainInterval === 1
-        ? '-1 HP/paso'
-        : `-1 HP/${tier.drainInterval} pasos`;
+export function renderExplorationCompassPanel(container, world, player, meta, handlers = {}) {
+  const biome = getBiomeAt(world.playerPos.x, world.playerPos.y, world.width, world.height);
+  const exploredPct = getExploredPercent(world);
+  const unlockedStones = getUnlockedWaystones(world);
+  const totalStones = Object.keys(world.waystones || {}).length || 6;
+  const defeatedBosses = Array.isArray(meta?.defeatedBosses) ? meta.defeatedBosses : [];
+  const totalBosses = Object.keys(world.bossLairs || {}).length || 3;
+  const nearestBoss = getNearestBossObjective(world, defeatedBosses);
 
-  const effectSummary =
-    tier.id === 'abyss'
-      ? `Niebla letal: +25% Daño, ${drainLabel}, brotan enemigos (+2 Conoc.)`
-      : tier.id === 'corrupted'
-        ? `Niebla densa: +15% Daño, ${drainLabel} (+1 Conoc. y +35% Oro)`
-        : 'Aire respirable: 100% Precisión. Regresa a la Taberna o busca una hoguera.';
+  let bossHint = 'Todos los señores han caído. Explora libremente Dark Adre.';
+  if (nearestBoss && !nearestBoss.allCleared) {
+    const dir = getCardinalDirection(nearestBoss.x - world.playerPos.x, nearestBoss.y - world.playerPos.y);
+    bossHint = `Rastro: ${nearestBoss.bossName} (${nearestBoss.dist} pasos al ${dir})`;
+  }
 
   container.innerHTML = `
-    <div class="watch-panel">
+    <div class="watch-panel compass-panel">
       <div class="watch-dial-col">
-        <canvas id="watch-canvas" class="watch-canvas" width="84" height="84"></canvas>
+        <canvas id="compass-canvas" class="watch-canvas compass-canvas" width="84" height="84"></canvas>
       </div>
       <div class="watch-info">
         <div class="watch-header-row">
-          <span class="tier-badge ${tier.id}">${tier.label}</span>
-          <span class="watch-steps">${corruption.stepsLeft}/${corruption.maxSteps} PASOS</span>
-          <span class="watch-acc">PREC ${tier.accuracy}%</span>
+          <span class="tier-badge lucid">${biome.name.toUpperCase()}</span>
+          <span class="watch-steps">${biome.recommendedLevel} · (${world.playerPos.x},${world.playerPos.y})</span>
+          <span class="watch-acc">JEFES ${defeatedBosses.length}/${totalBosses}</span>
         </div>
 
         <div class="corruption-bar-wrap">
           <div class="corruption-track">
-            <div class="corruption-fill ${tier.id}" style="width:${percent}%"></div>
-            <div class="corruption-marker" style="left:35%" title="35% Corrompido"></div>
-            <div class="corruption-marker" style="left:70%" title="70% Abismo"></div>
+            <div class="corruption-fill lucid" style="width:${exploredPct}%"></div>
           </div>
           <div class="corruption-ticks">
-            <span>0% LÚCIDO</span>
-            <span>35% CORROMPIDO</span>
-            <span>70% ABISMO</span>
-            <span>100% MUERTE</span>
+            <span>EXPLORADO: ${exploredPct}%</span>
+            <span>PIEDRAS: ${unlockedStones.length}/${totalStones}</span>
+            <span>COMBATE: CARTAS</span>
           </div>
         </div>
 
-        <div class="watch-desc">${effectSummary}</div>
+        <div class="watch-desc compass-footer-row">
+          <span>${bossHint}</span>
+          <span class="compass-actions">
+            <button id="btn-world-fast-travel" class="retro-btn compass-btn" type="button" ${unlockedStones.length > 0 ? '' : 'disabled'} title="Viaje rápido gratuito entre Piedras de Senda">VIAJE RÁPIDO</button>
+            <button id="btn-world-tavern" class="retro-btn primary compass-btn" type="button" title="Regresar al Último Rescoldo">TABERNA</button>
+          </span>
+        </div>
       </div>
     </div>
   `;
 
-  drawCorruptionWatchCanvas(container.querySelector('#watch-canvas'), percent, tier.id);
+  drawExplorationCompassCanvas(
+    container.querySelector('#compass-canvas'),
+    nearestBoss && !nearestBoss.allCleared ? nearestBoss : null,
+    world.playerPos
+  );
+  container.querySelector('#btn-world-fast-travel')?.addEventListener('click', () => handlers.onOpenFastTravel?.());
+  container.querySelector('#btn-world-tavern')?.addEventListener('click', () => handlers.onReturnTavern?.());
+}
+
+export function renderCorruptionWatchPanel(container, worldOrCorruption, playerOrAdapt, meta, handlers) {
+  if (worldOrCorruption?.tiles) {
+    renderExplorationCompassPanel(container, worldOrCorruption, playerOrAdapt, meta, handlers);
+  }
 }
 
 export function renderPortraitDock(imgEl, emoteEl, dockEl, classId, gender, emote) {

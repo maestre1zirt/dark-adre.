@@ -6,17 +6,21 @@ import {
   CARD_OPPONENTS,
   CARDS,
   FIELD_EFFECTS,
+  WORLD_ENEMY_DECKS,
   getCardCatalogIds,
   getCardIllustrationStats,
   getOpponentDeck,
   getStarterDeckForClass,
+  getWorldEnemyDeckProfile,
 } from '../src/data/cards.js';
+import { ENEMIES } from '../src/data/enemies.js';
 import {
   BASE_MAX_ENERGY,
   ENEMY_HAND_SIZE,
   HAND_SIZE,
   beginEnemyTurn,
   chooseNextEnemyCard,
+  computeWorldCardRewards,
   createCardDuel,
   endPlayerTurn,
   finishEnemyTurn,
@@ -510,4 +514,54 @@ test('sistema progresivo de combos (niveles 2 a 5) emite rayos VFX y audio FM es
   assert.equal(duel.lastTableCard.comboTier, 5);
   assert.ok(duel.lastArenaVfx.includes('combo_tier_5'));
   assert.ok(duel.lastSfx.includes('combo_tier_5'));
+});
+
+test('todos los monstruos y jefes del mundo abierto tienen mazos de 12 cartas y campo regional persistente', () => {
+  for (const enemyId of Object.keys(ENEMIES)) {
+    const profile = getWorldEnemyDeckProfile(enemyId);
+    assert.ok(WORLD_ENEMY_DECKS[enemyId], `Falta perfil de mazo para ${enemyId}`);
+    assert.equal(profile.deck.length, 12, `Mazo inválido para ${enemyId}`);
+    for (const cardId of profile.deck) {
+      assert.ok(CARDS[cardId], `Carta desconocida ${cardId} para ${enemyId}`);
+    }
+  }
+
+  const duel = createCardDuel({
+    classId: 'berserker',
+    heroName: 'Torin',
+    stats: { maxHp: 52, armor: 2, attack: 9, luck: 5 },
+    worldEnemy: {
+      ...ENEMIES.wraith,
+      id: 'wraith',
+      biomeId: 'shadow_mire',
+      biomeName: 'Ciénaga Sombría',
+      startFieldId: 'cursed_mire',
+    },
+    currentPlayerHp: 31,
+    rng: NO_CRIT_RNG,
+  });
+
+  assert.equal(duel.isWorldCombat, true);
+  assert.equal(duel.player.hp, 31);
+  assert.equal(duel.field.id, 'cursed_mire');
+  assert.equal(duel.field.owner, 'world');
+
+  // El campo del bioma persiste tras cerrar el turno rival
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.id, 'cursed_mire');
+  assert.equal(duel.field.owner, 'world');
+
+  // Sobreescribir con carta de Campo sí dura 3 turnos
+  duel.hand = ['field_hearth'];
+  duel.energy = 3;
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.id, 'hearth_ember');
+  assert.equal(duel.field.owner, 'player');
+  assert.equal(duel.field.turnsLeft, 3);
+
+  const bossRewards = computeWorldCardRewards('mist_lord', 'abyss_citadel', { luck: 5 }, () => 0.1);
+  assert.equal(bossRewards.isBoss, true);
+  assert.ok(bossRewards.gold > 0);
+  assert.ok(bossRewards.knowledge >= 3);
+  assert.ok(bossRewards.itemId);
 });

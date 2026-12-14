@@ -121,7 +121,7 @@ test('eventos aleatorios del valle aplican sus consecuencias correctamente', () 
   const meta = createMetaState();
   const run = createRunState(meta, 'berserker', 77);
   const msg = resolveEventChoice('blood_altar', 0, run, meta);
-  assert.ok(msg.includes('+12 Oro'));
+  assert.ok(msg.includes('+16 Oro'));
   assert.equal(meta.knowledge, 1);
   assert.equal(run.player.hp, 46);
 });

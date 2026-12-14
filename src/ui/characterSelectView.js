@@ -1,5 +1,4 @@
 import { CLASS_ORDER, CLASSES, getClassVariant, getDefaultHeroName } from '../data/classes.js';
-import { getMaxStepsForAdaptation } from '../engine/corruption.js';
 import { computePlayerStats } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -120,12 +119,12 @@ export function renderCharacterSelect(
               <div class="board-stat-val">${iconImgHtml('crit')}<span>${stats.luck}%</span></div>
             </div>
             <div class="board-stat">
-              <div class="muted-text">ADAPT.</div>
+              <div class="muted-text">EXPLOR.</div>
               <div class="board-stat-val">${iconImgHtml('adaptation')}<span>${stats.adaptation}</span></div>
             </div>
           </div>
           <div class="muted-text" style="font-size:17px;text-align:center;">
-            Reloj Corrupto inicial: ${getMaxStepsForAdaptation(stats.adaptation)} pasos máx.
+            Mundo Abierto continuo (64×64) · Sin corrupción ni pérdida de partida.
           </div>
 
           <div class="cs-footer-actions">

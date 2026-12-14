@@ -1,10 +1,14 @@
+import { getBiomeConfig } from '../data/areas.js';
 import {
   getCardData,
   getCardOpponent,
   getFieldConfig,
   getOpponentDeck,
   getStarterDeckForClass,
+  getWorldEnemyDeckProfile,
 } from '../data/cards.js';
+import { ENEMIES } from '../data/enemies.js';
+import { LOOT_TABLES } from '../data/items.js';
 
 export const BASE_MAX_ENERGY = 3;
 export const HAND_SIZE = 5;
@@ -258,23 +262,95 @@ export function getEnemyCardIntent(duel) {
   };
 }
 
+export function computeWorldCardRewards(enemyId, biomeId = 'ash_valley', player = {}, rng = Math.random) {
+  const spec = ENEMIES[enemyId] || ENEMIES.bandit;
+  const biome = getBiomeConfig(biomeId);
+  const [minGold, maxGold] = spec.gold || [5, 10];
+  const exploreBonus = Math.floor((player.adaptation || 0) * 0.8);
+  const gold = minGold + Math.floor(rng() * (maxGold - minGold + 1)) + exploreBonus;
+  const knowledge = spec.knowledge || 1;
+  const dropChance = spec.isBoss
+    ? 1
+    : Math.min(0.88, 0.45 + Math.max(0, player.luck || 15) * 0.004 + Math.max(0, player.adaptation || 0) * 0.02);
+  let itemId = null;
+  if (rng() < dropChance) {
+    const tableName = spec.isBoss ? biome.bossLootTable || 'boss_area1' : biome.chestLootTable || 'chest';
+    const pool = LOOT_TABLES[tableName] || LOOT_TABLES.chest;
+    itemId = pool[Math.floor(rng() * pool.length)] || null;
+  }
+  return {
+    gold,
+    knowledge,
+    itemId,
+    isBoss: Boolean(spec.isBoss),
+    isFinalBoss: Boolean(spec.isFinalBoss),
+    dropsKey: spec.dropsKey || null,
+  };
+}
+
 export function createCardDuel({
   classId = 'berserker',
   heroName = 'Aventurero',
   gender = 'female',
   stats = {},
   opponentId = 'varek_practice',
+  worldEnemy = null,
+  currentPlayerHp = null,
   rng = Math.random,
 } = {}) {
-  const opp = getCardOpponent(opponentId);
+  const isWorldCombat = Boolean(worldEnemy);
+  const opp = worldEnemy
+    ? (() => {
+        const spec = ENEMIES[worldEnemy.enemyId] || ENEMIES.bandit;
+        const deckProf = getWorldEnemyDeckProfile(spec.id);
+        const biome = getBiomeConfig(worldEnemy.biomeId || 'ash_valley');
+        return {
+          id: spec.id,
+          title: `${biome.shortName} · ${spec.isBoss ? 'JEFE' : 'ENCUENTRO'}`,
+          name: spec.name,
+          portrait: spec.portrait,
+          hp: spec.hp,
+          armor: spec.armor || 0,
+          baseEnergy: deckProf.baseEnergy || 2,
+          maxEnergy: deckProf.maxEnergy || 3,
+          enrageEnergy: deckProf.enrageEnergy || 0,
+          attackBonus: deckProf.attackBonus || 0,
+          luck: deckProf.luck || 12,
+          deck: deckProf.deck,
+          isBoss: Boolean(spec.isBoss),
+          isFinalBoss: Boolean(spec.isFinalBoss),
+          startFieldId: worldEnemy.startFieldId || biome.defaultFieldId || 'neutral',
+          biomeId: biome.id,
+          rewards: worldEnemy.rewards || computeWorldCardRewards(spec.id, biome.id, stats, rng),
+          betGold: 0,
+          rewardGold: 0,
+          rewardKnowledge: spec.knowledge || 1,
+          intents: spec.intents || [],
+        };
+      })()
+    : getCardOpponent(opponentId);
+
   const starterDeck = getStarterDeckForClass(classId);
   const drawPile = shuffleCards(starterDeck, rng);
-  const enemyDrawPile = shuffleCards(getOpponentDeck(opp.id), rng);
+  const enemyDeck = isWorldCombat ? [...(opp.deck || [])] : getOpponentDeck(opp.id);
+  const enemyDrawPile = shuffleCards(enemyDeck, rng);
   const maxHp = Math.max(46, Number(stats.maxHp) || 50);
+  const initialHp =
+    currentPlayerHp !== null && currentPlayerHp !== undefined
+      ? Math.max(1, Math.min(maxHp, Number(currentPlayerHp) || maxHp))
+      : maxHp;
   const enemyBaseEnergy = opp.baseEnergy || BASE_MAX_ENERGY;
   const enemyMaxEnergy = opp.maxEnergy || enemyBaseEnergy;
+  const startFieldId = opp.startFieldId || 'neutral';
+  const startFieldCfg = getFieldConfig(startFieldId);
 
   const duel = {
+    isWorldCombat,
+    worldEnemyId: isWorldCombat ? opp.id : null,
+    isBoss: Boolean(opp.isBoss),
+    isFinalBoss: Boolean(opp.isFinalBoss),
+    biomeId: opp.biomeId || null,
+    rewards: opp.rewards || null,
     opponentId: opp.id,
     opponentTitle: opp.title,
     betGold: opp.betGold || 0,
@@ -294,14 +370,14 @@ export function createCardDuel({
     lastComboCount: 0,
     lastComboSynergy: '',
     field: {
-      id: 'neutral',
-      turnsLeft: 0,
-      owner: null,
+      id: startFieldCfg.id,
+      turnsLeft: startFieldCfg.id !== 'neutral' ? 99 : 0,
+      owner: startFieldCfg.id !== 'neutral' ? 'world' : null,
     },
     player: {
       name: heroName,
       maxHp,
-      hp: maxHp,
+      hp: initialHp,
       armor: Number(stats.armor) || 1,
       attackBonus: Math.max(0, Math.floor(((Number(stats.attack) || 11) - 10) / 2)),
       luck: Number(stats.luck) || 15,
@@ -326,8 +402,22 @@ export function createCardDuel({
       maxHp: opp.hp,
       hp: opp.hp,
       armor: opp.armor || 0,
-      attackBonus: opp.id === 'varek_practice' ? 0 : opp.id === 'varek_wager' ? 1 : 2,
-      luck: opp.id === 'varek_practice' ? 8 : opp.id === 'varek_wager' ? 14 : 18,
+      attackBonus:
+        opp.attackBonus !== undefined
+          ? opp.attackBonus
+          : opp.id === 'varek_practice'
+            ? 0
+            : opp.id === 'varek_wager'
+              ? 1
+              : 2,
+      luck:
+        opp.luck !== undefined
+          ? opp.luck
+          : opp.id === 'varek_practice'
+            ? 8
+            : opp.id === 'varek_wager'
+              ? 14
+              : 18,
       shield: 0,
       riposte: 0,
       energy: enemyBaseEnergy,
@@ -1164,7 +1254,7 @@ export function finishEnemyTurn(duel, { rng = Math.random, preserveTurnFeedback 
   }
 
   duel.turn += 1;
-  if (duel.field.id !== 'neutral') {
+  if (duel.field.id !== 'neutral' && duel.field.owner !== 'world') {
     duel.field.turnsLeft -= 1;
     if (duel.field.turnsLeft <= 0) {
       duel.field = { id: 'neutral', turnsLeft: 0, owner: null };

@@ -79,6 +79,9 @@ export function createMetaState(saved = null) {
       runs: Math.max(0, Number(saved.runs) || 0),
       keys: normalizeKeysList(saved.keys),
       unlockedAreas: normalizeUnlockedAreas(saved.unlockedAreas),
+      defeatedBosses: Array.isArray(saved.defeatedBosses)
+        ? [...new Set(saved.defeatedBosses.filter((id) => typeof id === 'string'))]
+        : [],
     };
   }
   return {
@@ -99,7 +102,16 @@ export function createMetaState(saved = null) {
     runs: 0,
     keys: [],
     unlockedAreas: [1],
+    defeatedBosses: [],
   };
+}
+
+export function recordBossDefeated(meta, bossId) {
+  if (!meta || !bossId) return false;
+  if (!Array.isArray(meta.defeatedBosses)) meta.defeatedBosses = [];
+  if (meta.defeatedBosses.includes(bossId)) return false;
+  meta.defeatedBosses.push(bossId);
+  return true;
 }
 
 export function grantAreaKey(meta, keyId) {
@@ -314,7 +326,7 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
     areaId: world.areaId || 1,
     mode: 'explore',
     emote: 'normal',
-    message: 'Sales de El Último Rescoldo. Regresa a la Taberna antes de que la niebla consuma tu reloj.',
+    message: 'Exploras el Mundo Abierto de Dark Adre. Las Piedras de Senda permiten viaje rápido gratis.',
     corruption,
     world,
     combat: null,

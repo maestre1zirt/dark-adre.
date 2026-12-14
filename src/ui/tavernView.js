@@ -1,11 +1,10 @@
-import { AREA_KEYS, AREA_ORDER, getAreaConfig } from '../data/areas.js';
+import { WORLD_BIOME_ORDER, WORLD_BIOMES } from '../data/areas.js';
 import { CLASSES, getClassVariant } from '../data/classes.js';
 import {
   INNKEEPER_NAME,
   INNKEEPER_PORTRAIT,
   getInnkeeperIntroLines,
 } from '../data/tavernLore.js';
-import { getMaxStepsForAdaptation } from '../engine/corruption.js';
 import {
   BACKPACK_SIZE,
   computePlayerStats,
@@ -40,12 +39,9 @@ export function renderTavern(
   const upgradeCost = getUpgradeCost(level);
   const canUpgrade = meta.knowledge >= upgradeCost;
   const muted = Boolean(audioState?.muted);
-  const maxSteps = getMaxStepsForAdaptation(stats.adaptation);
   const bagUsed = countBackpackItems(inventory?.backpack);
   const gold = inventory?.gold ?? 15;
-  const unlockedAreas = Array.isArray(meta.unlockedAreas) ? meta.unlockedAreas : [1];
-  const ownedKeys = Array.isArray(meta.keys) ? meta.keys : [];
-  const currentArea = getAreaConfig(activeAreaId);
+  const defeatedBosses = Array.isArray(meta.defeatedBosses) ? meta.defeatedBosses : [];
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
 
@@ -172,7 +168,7 @@ export function renderTavern(
     { key: 'armor', label: 'ARMADURA', icon: 'armor_heavy', val: `${stats.armor}`, gain: '+1 ARM' },
     { key: 'attack', label: 'ATAQUE', icon: 'sword', val: `${stats.attack}`, gain: '+1 ATQ' },
     { key: 'luck', label: 'SUERTE', icon: 'crit', val: `${stats.luck}%`, gain: '+3% SUE' },
-    { key: 'adaptation', label: 'ADAPT.', icon: 'adaptation', val: `${stats.adaptation}`, gain: '+1 (+3p)' },
+    { key: 'adaptation', label: 'EXPLOR.', icon: 'adaptation', val: `${stats.adaptation}`, gain: '+1 Visión' },
   ];
 
   container.innerHTML = `
@@ -180,15 +176,15 @@ export function renderTavern(
       <div class="tavern-top">
         <div class="tavern-brand">
           <div class="tavern-title">DARK ADRE</div>
-          <p class="tavern-subtitle">El fuego de El Último Rescoldo crepita antes de cruzar el valle maldito.</p>
+          <p class="tavern-subtitle">El fuego de El Último Rescoldo aguarda en el corazón del mundo abierto.</p>
           <div class="tavern-meta-row">
             <div class="tavern-meta-card">
               <span class="tavern-meta-label">CONOC.</span>
               <span class="tavern-meta-val">${meta.knowledge}</span>
             </div>
             <div class="tavern-meta-card">
-              <span class="tavern-meta-label">VICTORIAS</span>
-              <span class="tavern-meta-val">${meta.victories}</span>
+              <span class="tavern-meta-label">JEFES</span>
+              <span class="tavern-meta-val">${defeatedBosses.length}/3</span>
             </div>
             <div class="tavern-meta-card">
               <span class="tavern-meta-label">ORO</span>
@@ -196,37 +192,19 @@ export function renderTavern(
             </div>
           </div>
           ${topControlsHtml}
-          ${
-            ownedKeys.length > 0
-              ? `<div class="tavern-keys-row">${ownedKeys
-                  .map((kid) => `<span class="key-badge">🗝 ${(AREA_KEYS[kid]?.name || kid).toUpperCase()}</span>`)
-                  .join('')}</div>`
-              : ''
-          }
           ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
         </div>
 
         <div class="tavern-board wide-board">
           <div class="board-head">
             <span class="board-class-name">${displayName.toUpperCase()} · ${variant.classTitle.toUpperCase()}</span>
-            <span class="board-level">NV ${level} · ${maxSteps} PASOS MÁX.</span>
+            <span class="board-level">NV ${level} · MUNDO ABIERTO (64×64)</span>
           </div>
 
           <div class="area-selector-row">
-            ${AREA_ORDER.map((id) => {
-              const area = getAreaConfig(id);
-              const unlocked = unlockedAreas.includes(id);
-              const active = currentArea.id === id;
-              return `
-                <button
-                  type="button"
-                  class="area-pill ${active ? 'active' : ''}"
-                  data-select-area="${id}"
-                  ${unlocked ? '' : 'disabled title="Derrota al Jefe anterior y abre su Portón para desbloquear"'}
-                >
-                  ${unlocked ? `${area.shortName} · ${area.name.split('· ')[1]} <span class="area-rec-lvl">${area.recommendedLevel}</span>` : `${area.shortName} (SELLADA)`}
-                </button>
-              `;
+            ${WORLD_BIOME_ORDER.map((bid) => {
+              const b = WORLD_BIOMES[bid];
+              return `<span class="area-pill active" style="cursor:default;">${b.shortName} <span class="area-rec-lvl">${b.recommendedLevel}</span></span>`;
             }).join('')}
           </div>
 
@@ -264,11 +242,11 @@ export function renderTavern(
                 SUBIR NIVEL (${upgradeCost} CONOC.)
               </button>
               <button id="btn-start-run" class="retro-btn primary">
-                SALIR AL VALLE
+                EXPLORAR MUNDO ABIERTO
               </button>
               ${
                 unlockedWaystones.length > 0
-                  ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada (-3 pasos)">VIAJE RÁPIDO (3 PASOS)</button>`
+                  ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada (Gratis)">VIAJE RÁPIDO (GRATIS)</button>`
                   : ''
               }
             </div>

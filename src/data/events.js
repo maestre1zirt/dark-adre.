@@ -1,83 +1,77 @@
 import { addItem } from '../engine/state.js';
-import { advanceCorruption, purifyCorruption } from '../engine/corruption.js';
 
 export const WORLD_EVENTS = {
   blood_altar: {
     id: 'blood_altar',
     title: 'ALTAR DE CENIZA',
     description:
-      'Un altar cubierto de hollín aún guarda brasas rojas. Puedes ofrecer tu sangre por poder o purificar el ambiente.',
+      'Un altar antiguo cubierto de hollín aún guarda brasas tibias. Puedes ofrendar vitalidad por oro y saber, o descansar junto al fuego.',
     choices: [
       {
-        label: 'Ofrecer sangre (-6 HP, +12 Oro, +1 Conoc.)',
+        label: 'Ofrecer sangre (-6 HP, +16 Oro, +1 Conoc.)',
         apply(run, meta) {
           run.player.hp = Math.max(1, run.player.hp - 6);
-          run.player.gold += 12;
+          run.player.gold += 16;
           meta.knowledge += 1;
-          return 'Sangras sobre la piedra: obtienes +12 Oro y +1 Conocimiento.';
+          return 'Ofrendas unas gotas sobre la piedra: obtienes +16 Oro y +1 Conocimiento.';
         },
       },
       {
-        label: 'Avivar brasas (+5 pasos en el Reloj)',
+        label: 'Descansar junto a las brasas (+10 HP)',
         apply(run) {
-          const pur = purifyCorruption(run.corruption, 5);
-          run.corruption = pur.state;
-          return `El humo sagrado despeja la niebla (+${pur.stepsRestored} pasos).`;
+          const healed = Math.min(run.player.maxHp - run.player.hp, 10);
+          run.player.hp += healed;
+          return `El calor de las brasas cierra tus heridas (+${healed} HP).`;
         },
       },
     ],
   },
   fallen_corpse: {
     id: 'fallen_corpse',
-    title: 'CADÁVER DE EXPLORADOR',
+    title: 'CAMPAMENTO ABANDONADO',
     description:
-      'Un viajero yace rígido junto al camino, aferrado a su morral y a un reloj detenido.',
+      'Un viajero cayó junto al sendero aferrado a su morral de provisiones y mapas viejos.',
     choices: [
       {
-        label: 'Saquear morral (+10 Oro, Frasco de incienso)',
+        label: 'Recoger provisiones (+12 Oro, Poción menor)',
         apply(run) {
-          run.player.gold += 10;
-          const added = addItem(run.player, 'incense_flask');
-          const adv = advanceCorruption(run.corruption, 1);
-          run.corruption = adv.state;
-          return `Recoges +10 Oro${added.added ? ' y un Frasco de incienso' : ' (pociones llenas)'}. La niebla te roza (-1 paso).`;
+          run.player.gold += 12;
+          const added = addItem(run.player, 'potion_minor');
+          return `Recoges +12 Oro${added.added ? ' y una Poción menor' : ' (inventario lleno)'}.`;
         },
       },
       {
-        label: 'Dar sepultura (+1 Conoc., +3 pasos)',
+        label: 'Estudiar sus mapas y honrarlo (+2 Conoc., +5 HP)',
         apply(run, meta) {
-          meta.knowledge += 1;
-          const pur = purifyCorruption(run.corruption, 3);
-          run.corruption = pur.state;
-          return `Honras sus restos: +1 Conocimiento y +${pur.stepsRestored} pasos en tu reloj.`;
+          meta.knowledge += 2;
+          const healed = Math.min(run.player.maxHp - run.player.hp, 5);
+          run.player.hp += healed;
+          return `Honras sus restos y estudias su diario: +2 Conocimiento y +${healed} HP.`;
         },
       },
     ],
   },
   dark_spring: {
     id: 'dark_spring',
-    title: 'MANANTIAL TURBIO',
+    title: 'MANANTIAL ANTIGUO',
     description:
-      'Agua gris brota entre raíces retorcidas. Puede cerrar heridas, pero la niebla se adhiere a ella.',
+      'Agua cristalina y helada brota entre raíces centenarias en mitad del bosque.',
     choices: [
       {
-        label: 'Beber del manantial (+14 HP, -3 pasos)',
+        label: 'Beber del manantial (+18 HP)',
         apply(run) {
-          const healed = Math.min(run.player.maxHp - run.player.hp, 14);
+          const healed = Math.min(run.player.maxHp - run.player.hp, 18);
           run.player.hp += healed;
-          const adv = advanceCorruption(run.corruption, 3);
-          run.corruption = adv.state;
-          return `Bebes el agua fría (+${healed} HP), pero la corrupción avanza (-3 pasos).`;
+          return `Bebes agua pura del valle y recuperas +${healed} HP.`;
         },
       },
       {
-        label: 'Lavar tu rostro (+4 pasos, +3 HP)',
+        label: 'Llenar un frasco y refrescarte (Poción menor, +6 HP)',
         apply(run) {
-          const healed = Math.min(run.player.maxHp - run.player.hp, 3);
+          const healed = Math.min(run.player.maxHp - run.player.hp, 6);
           run.player.hp += healed;
-          const pur = purifyCorruption(run.corruption, 4);
-          run.corruption = pur.state;
-          return `Refrescas tu mente: +${healed} HP y +${pur.stepsRestored} pasos.`;
+          const added = addItem(run.player, 'potion_minor');
+          return `Recuperas +${healed} HP${added.added ? ' y guardas una Poción menor' : ''}.`;
         },
       },
     ],

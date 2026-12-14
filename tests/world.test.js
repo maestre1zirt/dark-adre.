@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getBiomeAt, WORLD_BIOME_ORDER } from '../src/data/areas.js';
 import {
   GRID_SIZE,
+  WAYSTONE_TRAVEL_COST,
   activateWatchtower,
   createWorld,
   getExploredPercent,
+  getNearestBossObjective,
   getUnlockedWaystones,
   getWaystoneList,
   inspectMinimapTile,
   isWalkable,
   markShrineUsed,
+  maybeTriggerFogAmbush,
   movePlayer,
   populateWorldEncounters,
   restoreWorldMap,
@@ -18,20 +22,42 @@ import {
   unlockWaystone,
 } from '../src/engine/world.js';
 
-test('mundo aleatorio 24x24 con Taberna física, spawn adyacente y Ruinas lejanas', () => {
+test('mundo abierto continuo 64x64 con Taberna central (32,32), 4 biomas y 3 guaridas de Jefes', () => {
   const w1 = createWorld(101);
   const w2 = createWorld(202);
   assert.equal(w1.width, GRID_SIZE);
-  assert.equal(w1.height, 24);
+  assert.equal(w1.height, 64);
+  assert.equal(WAYSTONE_TRAVEL_COST, 0);
   assert.notDeepEqual(w1.tiles, w2.tiles);
 
+  assert.deepEqual(w1.tavernPos, { x: 32, y: 32 });
   assert.equal(w1.tiles[w1.tavernPos.y][w1.tavernPos.x], 'tavern');
   assert.equal(w1.tiles[w1.ruinsPos.y][w1.ruinsPos.x], 'ruins');
-  assert.equal(w1.enemies[`${w1.ruinsPos.x},${w1.ruinsPos.y}`], 'ruins_guardian');
   assert.equal(isWalkable(w1, w1.spawnPos.x, w1.spawnPos.y), true);
 
+  assert.equal(w1.bossLairs.length, 3);
+  for (const lair of w1.bossLairs) {
+    assert.equal(w1.tiles[lair.y][lair.x], 'ruins');
+    assert.equal(w1.enemies[`${lair.x},${lair.y}`], lair.bossId);
+  }
+
+  // Verificar los 4 biomas en distintas zonas del mapa 64x64
+  const seenBiomes = new Set([
+    getBiomeAt(32, 32, 64, 64).id,
+    getBiomeAt(8, 8, 64, 64).id,
+    getBiomeAt(55, 8, 64, 64).id,
+    getBiomeAt(8, 55, 64, 64).id,
+    getBiomeAt(55, 55, 64, 64).id,
+  ]);
+  for (const bid of WORLD_BIOME_ORDER) {
+    assert.ok(seenBiomes.has(bid), `Falta bioma ${bid}`);
+  }
+
+  // Emboscadas por niebla corrupta eliminadas en Mundo Abierto
+  assert.equal(maybeTriggerFogAmbush(), null);
+
   // Entrar caminando a la Taberna desde el spawn adyacente
-  const enter = movePlayer(w1, w1.tavernPos.x, w1.tavernPos.y, 2.8);
+  const enter = movePlayer(w1, w1.tavernPos.x, w1.tavernPos.y, 4);
   assert.equal(enter.moved, true);
   assert.equal(enter.enteredTavern, true);
 });
@@ -64,7 +90,7 @@ test('serializeWorldMap y restoreWorldMap preservan mapa desbloqueado', () => {
   assert.equal(getExploredPercent(restored), getExploredPercent(w));
 });
 
-test('createWorld incluye 2 Atalayas, 2 Piedras de Senda y 2 Obeliscos Purificadores caminables', () => {
+test('createWorld incluye 6 Atalayas, 6 Piedras de Senda y 5 Santuarios caminables', () => {
   const w = createWorld(555);
   let watchtowers = 0;
   let waystones = 0;
@@ -86,10 +112,10 @@ test('createWorld incluye 2 Atalayas, 2 Piedras de Senda y 2 Obeliscos Purificad
     }
   }
 
-  assert.equal(watchtowers, 2);
-  assert.equal(waystones, 2);
-  assert.equal(shrines, 2);
-  assert.equal(getWaystoneList(w).length, 2);
+  assert.equal(watchtowers, 6);
+  assert.equal(waystones, 6);
+  assert.equal(shrines, 5);
+  assert.equal(getWaystoneList(w).length, 6);
   assert.equal(getUnlockedWaystones(w).length, 0);
 });
 
@@ -149,33 +175,31 @@ test('restoreWorldMap migra mapas previos sin monumentos conservando niebla expl
   const migrated = restoreWorldMap(legacySaved);
   assert.ok(migrated);
   assert.equal(migrated.fog[22][22], 1);
-  assert.equal(getWaystoneList(migrated).length, 2);
+  assert.equal(getWaystoneList(migrated).length, 6);
 });
 
-test('3 Áreas progresivas generan Portón en Áreas 1 y 2, Jefe propio e inspectMinimapTile funciona', () => {
-  const a1 = createWorld(111, 222, 1);
-  const a2 = createWorld(111, 222, 2);
-  const a3 = createWorld(111, 222, 3);
+test('brújula de jefes detecta objetivo más cercano e inspectMinimapTile funciona sin portones', () => {
+  const w = createWorld(111, 222);
 
-  assert.equal(a1.areaId, 1);
-  assert.equal(a2.areaId, 2);
-  assert.equal(a3.areaId, 3);
+  const countTile = (world, t) =>
+    world.tiles.reduce((acc, row) => acc + row.filter((c) => c === t).length, 0);
 
-  assert.equal(a1.enemies[`${a1.ruinsPos.x},${a1.ruinsPos.y}`], 'ruins_guardian');
-  assert.equal(a2.enemies[`${a2.ruinsPos.x},${a2.ruinsPos.y}`], 'hollow_knight');
-  assert.equal(a3.enemies[`${a3.ruinsPos.x},${a3.ruinsPos.y}`], 'mist_lord');
+  assert.equal(countTile(w, 'area_gate'), 0);
 
-  const countTile = (w, t) =>
-    w.tiles.reduce((acc, row) => acc + row.filter((c) => c === t).length, 0);
+  const nearest1 = getNearestBossObjective(w, []);
+  assert.ok(nearest1 && nearest1.bossId);
+  assert.ok(nearest1.dist > 0);
+  assert.equal(nearest1.allCleared, false);
 
-  assert.equal(countTile(a1, 'area_gate'), 1);
-  assert.equal(countTile(a2, 'area_gate'), 1);
-  assert.equal(countTile(a3, 'area_gate'), 0);
+  const allBosses = w.bossLairs.map((l) => l.bossId);
+  const clearedObj = getNearestBossObjective(w, allBosses);
+  assert.ok(clearedObj);
+  assert.equal(clearedObj.allCleared, true);
 
-  // inspectMinimapTile identifica Taberna y devuelve null en niebla 0
-  const tavInfo = inspectMinimapTile(a1, a1.tavernPos.x, a1.tavernPos.y, { unlockedAreas: [1] });
+  // inspectMinimapTile identifica Taberna, Santuario de Bendición y devuelve null en niebla 0
+  const tavInfo = inspectMinimapTile(w, w.tavernPos.x, w.tavernPos.y, {});
   assert.equal(tavInfo.title, 'TABERNA');
-  a1.fog[0][0] = 0;
-  delete a1.chests['0,0'];
-  assert.equal(inspectMinimapTile(a1, 0, 0, { unlockedAreas: [1] }), null);
+  w.fog[0][0] = 0;
+  delete w.chests['0,0'];
+  assert.equal(inspectMinimapTile(w, 0, 0, {}), null);
 });

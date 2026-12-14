@@ -1,16 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCombat, performPlayerAction } from '../src/engine/combat.js';
-import { advanceCorruption, restAtWorldCampfire } from '../src/engine/corruption.js';
+import { getBiomeAt } from '../src/data/areas.js';
+import { ENEMIES } from '../src/data/enemies.js';
+import { computeWorldCardRewards, createCardDuel, endPlayerTurn, playCard } from '../src/engine/cardCombat.js';
 import {
   addItem,
   allocateStatPoint,
   createMetaState,
   createRunState,
   equipFromBackpack,
+  recordBossDefeated,
   upgradeClass,
 } from '../src/engine/state.js';
-import { clearTileEnemy, isWalkable, movePlayer, populateWorldEncounters } from '../src/engine/world.js';
+import {
+  clearTileEnemy,
+  getExplorationVisionRadius,
+  isWalkable,
+  movePlayer,
+  populateWorldEncounters,
+} from '../src/engine/world.js';
 
 function findPathToEnemy(world) {
   const start = world.playerPos;
@@ -36,21 +44,25 @@ function findPathToEnemy(world) {
   return null;
 }
 
-test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera y regreso a Taberna', () => {
+test('flujo completo: mundo abierto 64x64 sin corrupción, encuentro con cartas, botín y regreso seguro', () => {
   const meta = createMetaState({ knowledge: 4 });
   assert.equal(upgradeClass(meta, 'berserker').upgraded, true);
   assert.equal(allocateStatPoint(meta, 'berserker', 'adaptation').allocated, true);
 
   const run = createRunState(meta, 'berserker', 2026, { gender: 'male', heroName: 'Torin' });
-  assert.equal(run.corruption.maxSteps, 43);
+  assert.equal(run.world.width, 64);
+  assert.equal(run.world.height, 64);
+
   const path = findPathToEnemy(run.world);
   assert.ok(path && path.length >= 1);
 
+  const visionRadius = getExplorationVisionRadius(run.player.adaptation);
+  assert.ok(visionRadius >= 4);
+
   let encounterEnemyId = null;
   for (const step of path) {
-    const res = movePlayer(run.world, step.x, step.y, 2.8);
+    const res = movePlayer(run.world, step.x, step.y, visionRadius);
     assert.equal(res.moved, true);
-    run.corruption = advanceCorruption(run.corruption, 1).state;
     if (res.encounterEnemyId) {
       encounterEnemyId = res.encounterEnemyId;
       break;
@@ -58,23 +70,41 @@ test('flujo completo: mundo 24x24 persistente, reloj corrupto, combate, hoguera 
   }
 
   assert.ok(encounterEnemyId);
-  assert.ok(run.corruption.stepsLeft < 43);
+  const biome = getBiomeAt(run.world.playerPos.x, run.world.playerPos.y, run.world.width, run.world.height);
+  const duel = createCardDuel({
+    classId: run.classId,
+    heroName: run.player.heroName,
+    gender: run.gender,
+    stats: run.player,
+    worldEnemy: {
+      ...ENEMIES[encounterEnemyId],
+      id: encounterEnemyId,
+      biomeId: biome.id,
+      biomeName: biome.name,
+      startFieldId: biome.fieldId,
+    },
+    currentPlayerHp: run.player.hp,
+  });
 
-  const combat = createCombat(run.player, encounterEnemyId, run.corruption);
-  let guard = 0;
-  while (combat.status === 'active' && guard < 20) {
-    performPlayerAction(combat, run.player, 'quick', () => 0.25);
-    guard += 1;
+  assert.equal(duel.isWorldCombat, true);
+  duel.enemy.hp = 6;
+  duel.enemy.armor = 0;
+  duel.hand = ['savage_cleave', 'strike', 'iron_guard'];
+  duel.energy = 3;
+  playCard(duel, 0, { rng: () => 0.9 });
+  if (duel.status === 'active') {
+    endPlayerTurn(duel, { rng: () => 0.9 });
   }
+  assert.equal(duel.status, 'victory');
 
-  assert.equal(combat.status, 'victory');
   clearTileEnemy(run.world, run.world.playerPos.x, run.world.playerPos.y);
-  meta.knowledge += combat.rewards.knowledge;
+  const rewards = computeWorldCardRewards(encounterEnemyId, biome.id, run.player, () => 0.4);
+  run.player.gold += rewards.gold;
+  meta.knowledge += rewards.knowledge;
+  assert.ok(rewards.gold > 0);
   assert.ok(meta.knowledge >= 1);
-
-  const rest = restAtWorldCampfire(run.corruption, run.player);
-  run.corruption = rest.corruption;
-  assert.ok(rest.stepsRestored > 0);
+  assert.equal(recordBossDefeated(meta, 'ruins_guardian'), true);
+  assert.equal(meta.defeatedBosses.length, 1);
 
   // Reingresar al mismo mundo conserva terreno y niebla pero reubica encuentros
   const prevTiles = JSON.stringify(run.world.tiles);

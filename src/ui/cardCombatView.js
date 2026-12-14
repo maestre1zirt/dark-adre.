@@ -937,12 +937,12 @@ export function renderCardDuelView(
         <div class="card-field-pill theme-${field.theme}">
           ${iconImgHtml(field.icon)}
           <div class="card-field-pill-text">
-            <span class="card-field-name">CAMPO: ${field.name.toUpperCase()}${duel.field.turnsLeft > 0 ? ` (${duel.field.turnsLeft}T)` : ''}</span>
+            <span class="card-field-name">CAMPO: ${field.name.toUpperCase()}${duel.field.owner === 'world' ? ' (BIOMA)' : duel.field.turnsLeft > 0 ? ` (${duel.field.turnsLeft}T)` : ''}</span>
             <span class="card-field-mods">${field.buffText} · <em>${field.nerfText}</em></span>
           </div>
         </div>
 
-        <button id="card-forfeit-btn" class="retro-btn" type="button">RETIRARSE [ESC]</button>
+        <button id="card-forfeit-btn" class="retro-btn" type="button">${duel.isWorldCombat ? 'HUIR [ESC]' : 'RETIRARSE [ESC]'}</button>
       </div>
 
       <div class="card-duel-middle">
@@ -996,13 +996,20 @@ export function renderCardDuelView(
         ${
           duel.status === 'active'
             ? `<button id="card-end-turn-btn" class="retro-btn ${isEnemyTurn ? '' : 'primary'}" type="button" ${isEnemyTurn ? 'disabled' : ''}>${isEnemyTurn ? 'TURNO RIVAL...' : 'FIN DE TURNO [E]'}</button>`
-            : `<div class="card-result-actions">
-                 <span class="card-result-tag ${isVictory ? 'win' : 'lose'}">
-                   ${isVictory ? `¡VICTORIA! +${duel.rewardGold} ORO · +${duel.rewardKnowledge} CONOC.` : 'DERROTA EN LA MESA'}
-                 </span>
-                 <button id="card-rematch-btn" class="retro-btn primary" type="button">JUGAR OTRA VEZ</button>
-                 <button id="card-exit-btn" class="retro-btn" type="button">VOLVER A LA MESA</button>
-               </div>`
+            : duel.isWorldCombat
+              ? `<div class="card-result-actions">
+                   <span class="card-result-tag ${isVictory ? 'win' : 'lose'}">
+                     ${isVictory ? '¡ENEMIGO DERROTADO!' : 'DERROTA EN COMBATE'}
+                   </span>
+                   <button id="card-exit-btn" class="retro-btn primary" type="button">${isVictory ? 'RECOGER BOTÍN' : 'CONTINUAR'}</button>
+                 </div>`
+              : `<div class="card-result-actions">
+                   <span class="card-result-tag ${isVictory ? 'win' : 'lose'}">
+                     ${isVictory ? `¡VICTORIA! +${duel.rewardGold} ORO · +${duel.rewardKnowledge} CONOC.` : 'DERROTA EN LA MESA'}
+                   </span>
+                   <button id="card-rematch-btn" class="retro-btn primary" type="button">JUGAR OTRA VEZ</button>
+                   <button id="card-exit-btn" class="retro-btn" type="button">VOLVER A LA MESA</button>
+                 </div>`
         }
       </div>
 

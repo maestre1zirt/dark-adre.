@@ -1,4 +1,4 @@
-import { getAreaConfig } from '../data/areas.js';
+import { getAreaConfig, getBiomeAt } from '../data/areas.js';
 import { ENEMIES } from '../data/enemies.js';
 import { isAdjacent, isWalkable } from '../engine/world.js';
 import { getSpriteCanvas } from './sprites.js';
@@ -198,12 +198,12 @@ function drawTerrainTile(ctx, type, x, y, px, py, world, tick, area, options = {
 export function renderWorldCanvas(
   canvas,
   world,
-  corruptionTierId = 'lucid',
+  _corruptionTierId = 'lucid',
   hoverTile = null,
   tick = 0,
   options = {}
 ) {
-  const area = getAreaConfig(world.areaId || 1);
+  const fallbackArea = getAreaConfig(world.areaId || 1);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
@@ -227,7 +227,8 @@ export function renderWorldCanvas(
 
       const px = x * TILE_SIZE - camX;
       const py = y * TILE_SIZE - camY;
-      drawTerrainTile(ctx, world.tiles[y][x], x, y, px, py, world, tick, area, options);
+      const tileBiome = getBiomeAt(x, y, world.width, world.height) || fallbackArea;
+      drawTerrainTile(ctx, world.tiles[y][x], x, y, px, py, world, tick, tileBiome, options);
 
       const k = `${x},${y}`;
       const chest = world.chests?.[k];
@@ -274,14 +275,6 @@ export function renderWorldCanvas(
   ctx.strokeRect(playerPx + 1, playerPy + 1, TILE_SIZE - 2, TILE_SIZE - 2);
   ctx.drawImage(getSpriteCanvas('hero'), playerPx + 5, playerPy + 5, TILE_SIZE - 10, TILE_SIZE - 10);
 
-  if (corruptionTierId === 'corrupted') {
-    ctx.fillStyle = 'rgba(58, 16, 34, 0.18)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  } else if (corruptionTierId === 'abyss' || corruptionTierId === 'consumed') {
-    ctx.fillStyle = 'rgba(84, 14, 28, 0.28)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-
   return { camX, camY, tileSize: TILE_SIZE };
 }
 
@@ -315,12 +308,10 @@ export function screenToMinimapTile(canvas, clientX, clientY, world) {
   };
 }
 
-export function renderMinimap(canvas, world, options = {}) {
-  const area = getAreaConfig(world.areaId || 1);
-  const pal = area.palette;
+export function renderMinimap(canvas, world) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-  const cell = Math.floor(canvas.width / world.width);
+  const cell = Math.max(1, Math.floor(canvas.width / world.width));
 
   ctx.fillStyle = '#0d0609';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -330,6 +321,7 @@ export function renderMinimap(canvas, world, options = {}) {
       const fog = world.fog[y][x];
       if (fog === 0) continue;
 
+      const pal = getBiomeAt(x, y, world.width, world.height).palette;
       const type = world.tiles[y][x];
       const k = `${x},${y}`;
       let color = '#241d20';
@@ -343,13 +335,6 @@ export function renderMinimap(canvas, world, options = {}) {
       else if (type === 'watchtower') color = '#ffe082';
       else if (type === 'waystone') color = world.unlockedWaystones?.[k] ? '#57d9e6' : '#7a8c99';
       else if (type === 'purify_shrine') color = world.usedShrines?.[k] ? '#666670' : '#d8f4ff';
-      else if (type === 'area_gate') {
-        const isOpen =
-          area.nextAreaId && Array.isArray(options.unlockedAreas)
-            ? options.unlockedAreas.includes(area.nextAreaId)
-            : false;
-        color = isOpen ? '#c78ff0' : '#8a4b8f';
-      }
 
       ctx.fillStyle = color;
       ctx.fillRect(x * cell, y * cell, cell, cell);
@@ -361,15 +346,15 @@ export function renderMinimap(canvas, world, options = {}) {
 
       if (world.chests?.[k] && !world.chests[k].opened) {
         ctx.fillStyle = '#f2d06b';
-        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+        ctx.fillRect(x * cell, y * cell, Math.max(2, cell), Math.max(2, cell));
       }
       if (fog === 2 && world.events?.[k] && !world.events[k].resolved) {
         ctx.fillStyle = '#b87bbd';
-        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+        ctx.fillRect(x * cell, y * cell, Math.max(2, cell), Math.max(2, cell));
       }
       if (fog === 2 && world.enemies[k]) {
         ctx.fillStyle = '#e25a5a';
-        ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+        ctx.fillRect(x * cell, y * cell, Math.max(2, cell), Math.max(2, cell));
       }
     }
   }
@@ -380,11 +365,11 @@ export function renderMinimap(canvas, world, options = {}) {
       const [cx, cy] = k.split(',').map(Number);
       if (world.fog[cy]?.[cx] === 0) {
         ctx.fillStyle = '#ffe082';
-        ctx.fillRect(cx * cell + 1, cy * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2));
+        ctx.fillRect(cx * cell, cy * cell, Math.max(2, cell), Math.max(2, cell));
       }
     }
   }
 
   ctx.fillStyle = '#fff4d6';
-  ctx.fillRect(world.playerPos.x * cell + 1, world.playerPos.y * cell + 1, cell - 2, cell - 2);
+  ctx.fillRect(world.playerPos.x * cell, world.playerPos.y * cell, Math.max(2, cell), Math.max(2, cell));
 }

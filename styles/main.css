@@ -382,8 +382,8 @@ html, body {
   width: 100%;
   height: 100%;
   display: grid;
-  grid-template-columns: 188px 1fr;
-  grid-template-rows: 1fr 142px;
+  grid-template-columns: 198px 1fr;
+  grid-template-rows: 1fr 136px;
   gap: 4px;
   padding: 4px;
   background: #090406;
@@ -412,8 +412,8 @@ html, body {
 }
 
 #minimap-canvas {
-  width: 118px;
-  height: 118px;
+  width: 128px;
+  height: 128px;
   image-rendering: pixelated;
   border: 1px solid #3c262b;
   cursor: crosshair;
@@ -450,20 +450,20 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  gap: 5px;
-  padding: 5px 8px;
+  gap: 3px;
+  padding: 4px 6px;
   min-height: 0;
 }
 
 .stats-rows {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .tier-text {
   font-family: var(--font-pixel);
-  font-size: 8px;
+  font-size: 7.5px;
 }
 
 .tier-text.lucid { color: #7db96c; }
@@ -475,10 +475,15 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 2px 4px;
+  padding: 1px 3px;
   border-bottom: 1px solid #29161c;
   font-family: var(--font-pixel);
-  font-size: 9.5px;
+  font-size: 9px;
+}
+
+.stat-row .pixel-icon {
+  width: 15px;
+  height: 15px;
 }
 
 .stat-row:last-child {
@@ -1844,6 +1849,10 @@ html, body {
   transition: width 0.2s ease;
 }
 
+.corruption-fill.lucid {
+  background: linear-gradient(to right, #3a6e4c, #6eb878);
+}
+
 .corruption-fill.abyss,
 .corruption-fill.consumed {
   background: linear-gradient(to right, #8a1d32, #d43548);
@@ -1870,6 +1879,50 @@ html, body {
   font-size: 17px;
   line-height: 1.05;
   color: var(--text-main);
+}
+
+.compass-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compass-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.compass-btn {
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+/* MODO COMBATE CON CARTAS A PANTALLA COMPLETA EN MUNDO ABIERTO */
+#game-screen.card-combat-active .multipanel-grid {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  padding: 0;
+  gap: 0;
+}
+
+#game-screen.card-combat-active .left-sidebar,
+#game-screen.card-combat-active .bottom-hud,
+#game-screen.card-combat-active .portrait-dock,
+#game-screen.card-combat-active .stage-banner {
+  display: none !important;
+}
+
+#game-screen.card-combat-active .main-stage {
+  grid-row: 1;
+  grid-column: 1;
+  border: none;
+}
+
+#game-screen.card-combat-active #combat-viewport {
+  padding: 0;
+  gap: 0;
 }
 
 .event-choices {
