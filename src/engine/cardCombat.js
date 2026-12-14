@@ -8,6 +8,7 @@ import {
 export const BASE_MAX_ENERGY = 3;
 export const HAND_SIZE = 5;
 export const MAX_HAND_SIZE = 8;
+export const ENEMY_HAND_SIZE = 4;
 
 export function shuffleCards(list, rng = Math.random) {
   const copy = [...list];
@@ -314,6 +315,8 @@ export function createCardDuel({
       hp: opp.hp,
       armor: opp.armor || 0,
       shield: 0,
+      handCount: ENEMY_HAND_SIZE,
+      maxHand: ENEMY_HAND_SIZE,
       intents: opp.intents,
       intentIndex: 0,
       statuses: {
@@ -336,13 +339,18 @@ export function createCardDuel({
     lastSfx: [],
     lastPlayerAnim: '',
     lastEnemyAnim: '',
+    lastActionType: 'deal',
+    lastDrawnCount: 0,
+    lastSourceHandIndex: -1,
+    lastSourceHandCount: 0,
+    lastEnemyHandRefilled: false,
     lastPlayedCard: null,
     lastOpponentAction: null,
     lastTableCard: null,
     log: [`Empieza el duelo táctico contra ${opp.name}.`],
   };
 
-  drawCards(duel, HAND_SIZE, rng);
+  duel.lastDrawnCount = drawCards(duel, HAND_SIZE, rng);
   return duel;
 }
 
@@ -366,6 +374,12 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
     return { played: false, reason: 'HP demasiado bajo para este pacto.' };
   }
 
+  const prevHandLen = duel.hand.length;
+  const sourceSlotOffset =
+    prevHandLen > 1
+      ? Number(((handIndex - (prevHandLen - 1) / 2) / ((prevHandLen - 1) / 2)).toFixed(2))
+      : 0;
+
   duel.seq += 1;
   duel.lastVfx = [];
   duel.lastPlayerVfx = [];
@@ -375,7 +389,13 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
   duel.lastSfx = [];
   duel.lastPlayerAnim = '';
   duel.lastEnemyAnim = '';
+  duel.lastActionType = 'player_play';
+  duel.lastDrawnCount = 0;
+  duel.lastSourceHandIndex = handIndex;
+  duel.lastSourceHandCount = prevHandLen;
+  duel.lastEnemyHandRefilled = false;
   duel.lastPlayedCard = { id: card.id, name: card.name, type: card.type, typeLabel: card.typeLabel };
+  addSfx(duel, 'card_whoosh');
   duel.energy = Math.max(0, duel.energy - card.cost);
   duel.hand.splice(handIndex, 1);
   duel.discardPile.push(cardId);
@@ -463,7 +483,7 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
     }
 
     if (card.draw) {
-      drawCards(duel, card.draw, rng);
+      duel.lastDrawnCount += drawCards(duel, card.draw, rng);
       outcomeParts.push(`Roba ${card.draw}`);
     }
 
@@ -529,7 +549,7 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
       outcomeParts.push(`Réplica ${player.riposte}`);
     }
     if (card.draw) {
-      drawCards(duel, card.draw, rng);
+      duel.lastDrawnCount += drawCards(duel, card.draw, rng);
       outcomeParts.push(`Roba ${card.draw}`);
     }
     addArenaVfx(duel, 'cast_defense');
@@ -588,7 +608,7 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
       outcomeParts.push(`+${card.gainEnergy} ⚡`);
     }
     if (card.draw) {
-      drawCards(duel, card.draw, rng);
+      duel.lastDrawnCount += drawCards(duel, card.draw, rng);
       outcomeParts.push(`Roba ${card.draw}`);
     }
     addArenaVfx(duel, 'cast_tactic');
@@ -604,6 +624,13 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
       outcome: outcomeParts.join(' · ') || card.description,
     };
     appendLog(duel, `Jugaste ${card.name}.`);
+  }
+
+  if (duel.lastTableCard) {
+    duel.lastTableCard.sourceSlotOffset = sourceSlotOffset;
+  }
+  if (duel.lastDrawnCount > 0) {
+    addSfx(duel, 'card_draw');
   }
 
   if (enemy.hp <= 0) {
@@ -628,6 +655,11 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
   duel.lastSfx = [];
   duel.lastPlayerAnim = '';
   duel.lastEnemyAnim = '';
+  duel.lastActionType = 'enemy_play';
+  duel.lastDrawnCount = 0;
+  duel.lastSourceHandIndex = -1;
+  duel.lastSourceHandCount = 0;
+  duel.lastEnemyHandRefilled = false;
   duel.lastPlayedCard = null;
 
   const player = duel.player;
@@ -674,6 +706,12 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
   enemy.shield = 0;
   const intent = getEnemyCardIntent(duel);
   enemy.intentIndex += 1;
+  enemy.handCount = Math.max(0, (enemy.handCount ?? ENEMY_HAND_SIZE) - 1);
+  if (enemy.handCount === 0) {
+    enemy.handCount = enemy.maxHand || ENEMY_HAND_SIZE;
+    duel.lastEnemyHandRefilled = true;
+  }
+  addSfx(duel, 'card_whoosh');
   addSfx(duel, 'enemy_card_reveal');
   const enemyOutcomeParts = [];
 
@@ -819,7 +857,7 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
   player.shield = 0;
   player.riposte = 0;
   duel.energy = duel.maxEnergy;
-  drawCards(duel, HAND_SIZE, rng);
+  duel.lastDrawnCount = drawCards(duel, HAND_SIZE, rng);
   addSfx(duel, 'card_draw');
 
   return { ended: true, status: 'active' };

@@ -835,6 +835,10 @@ export function createSoundEngine(initialState) {
         playNoise(sfxGain, t, 0.065, { filterType: 'bandpass', freq: 2600, q: 1.4, gain: 0.22 });
         playFmNote(sfxGain, 660, t + 0.01, 0.055, { carrierType: 'triangle', modIndex: 1.0, gain: 0.18, endFreq: 920 });
         break;
+      case 'card_whoosh':
+        playNoise(sfxGain, t, 0.085, { filterType: 'bandpass', freq: 1350, q: 1.1, gain: 0.20 });
+        playFmNote(sfxGain, 520, t, 0.075, { carrierType: 'triangle', modRatio: 1, modIndex: 0.7, gain: 0.14, endFreq: 240 });
+        break;
       case 'card_play':
         playNoise(sfxGain, t, 0.05, { filterType: 'highpass', freq: 1500, q: 1.2, gain: 0.22 });
         playFmNote(sfxGain, 440, t, 0.07, { carrierType: 'square', modRatio: 1.5, modIndex: 1.5, gain: 0.19, endFreq: 660 });

@@ -12,6 +12,7 @@ import {
 } from '../src/data/cards.js';
 import {
   BASE_MAX_ENERGY,
+  ENEMY_HAND_SIZE,
   HAND_SIZE,
   createCardDuel,
   endPlayerTurn,
@@ -328,4 +329,49 @@ test('getCardCatalogIds y getCardIllustrationStats devuelven las 19 cartas orden
 
   const stats = getCardIllustrationStats();
   assert.deepEqual(stats, { total: 19, illustrated: 8, pending: 11 });
+});
+
+test('mano del rival (abanico), descuento por turno, recarga y metadatos de lanzamiento/robo 3D', () => {
+  const duel = createCardDuel({
+    classId: 'rogue',
+    heroName: 'Kael',
+    stats: { maxHp: 46, attack: 11, armor: 1 },
+    opponentId: 'varek_practice',
+    rng: NO_CRIT_RNG,
+  });
+
+  assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE);
+  assert.equal(duel.lastActionType, 'deal');
+  assert.equal(duel.lastDrawnCount, HAND_SIZE);
+
+  // Jugar carta con robo suma whoosh, sourceSlotOffset y lastDrawnCount
+  duel.hand = ['strike', 'spark_surge', 'iron_guard'];
+  duel.drawPile = ['strike', 'twin_slash', 'strike', 'strike', 'strike', 'strike'];
+  duel.energy = 3;
+
+  playCard(duel, 1, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastActionType, 'player_play');
+  assert.ok(duel.lastSfx.includes('card_whoosh'));
+  assert.ok(duel.lastSfx.includes('card_draw'));
+  assert.equal(typeof duel.lastTableCard?.sourceSlotOffset, 'number');
+  assert.equal(duel.lastDrawnCount, 1);
+
+  // Al terminar turnos, la mano rival baja 4 -> 3 -> 2 -> 1 y se recarga a 4
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastActionType, 'enemy_play');
+  assert.ok(duel.lastSfx.includes('card_whoosh'));
+  assert.ok(duel.lastSfx.includes('enemy_card_reveal'));
+  assert.equal(duel.enemy.handCount, 3);
+  assert.equal(duel.lastEnemyHandRefilled, false);
+  assert.equal(duel.lastDrawnCount, HAND_SIZE);
+
+  duel.player.hp = 99;
+  duel.player.maxHp = 99;
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.enemy.handCount, 2);
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.enemy.handCount, 1);
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE);
+  assert.equal(duel.lastEnemyHandRefilled, true);
 });

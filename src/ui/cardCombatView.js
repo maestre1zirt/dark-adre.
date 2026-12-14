@@ -97,19 +97,132 @@ function buildArenaVfxHtml(vfxList) {
   return elements.join('');
 }
 
+function buildCombatantOrbsHtml(entity, isHero) {
+  return `
+    <div class="card-stat-orbs-bar">
+      <div class="stat-orb orb-hp ${isHero ? 'hero' : 'enemy'}" title="HP ${entity.hp}/${entity.maxHp}">
+        ${iconImgHtml('heart')}
+        <span class="stat-orb-val">${entity.hp}</span>
+        <span class="stat-orb-sub">/${entity.maxHp}</span>
+      </div>
+      <div class="stat-orb orb-shield ${entity.shield > 0 ? 'is-active' : ''}" title="Escudo ${entity.shield}">
+        ${iconImgHtml('shield')}
+        <span class="stat-orb-val">${entity.shield}</span>
+        <span class="stat-orb-sub">ESC</span>
+      </div>
+      <div class="stat-orb orb-armor" title="Armadura ${entity.armor}">
+        ${iconImgHtml('armor_heavy')}
+        <span class="stat-orb-val">${entity.armor}</span>
+        <span class="stat-orb-sub">ARM</span>
+      </div>
+    </div>
+  `;
+}
+
+function buildCombatantCardHtml({
+  entity,
+  portrait,
+  titleLine,
+  hpPct,
+  isHero,
+  animClass,
+  popups,
+  vfxList,
+  chips,
+  subNote = '',
+}) {
+  return `
+    <div class="card-combatant-card panel ${isHero ? 'hero-side' : 'enemy-side'}">
+      ${buildCombatantOrbsHtml(entity, isHero)}
+      <div class="card-portrait-box full-face ${animClass}">
+        <div class="enemy-float-layer" aria-hidden="true">
+          ${popups
+            .map((p, idx) => `<span class="float-text ${p.kind}" style="animation-delay:${idx * 90}ms">${p.text}</span>`)
+            .join('')}
+        </div>
+        <div class="combat-vfx-layer" aria-hidden="true">
+          ${buildTargetVfxHtml(vfxList)}
+        </div>
+        <img src="${portrait}" alt="${entity.name}" class="card-combatant-portrait">
+        <div class="card-portrait-overlay">
+          <div class="card-portrait-name">${titleLine}</div>
+          <div class="enemy-hp-bar compact">
+            <div class="enemy-hp-fill ${isHero ? 'hero-hp' : ''}" style="width:${hpPct}%"></div>
+          </div>
+          ${
+            chips.length > 0
+              ? `<div class="status-chips portrait-chips">${chips
+                  .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
+                  .join('')}</div>`
+              : subNote
+                ? `<div class="card-portrait-sub">${subNote}</div>`
+                : ''
+          }
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildEnemyHandFanHtml(enemy, isFreshRefill) {
+  const count = Math.max(0, enemy?.handCount ?? 4);
+  const step = count <= 4 ? 7.5 : 5.5;
+  return `
+    <div class="enemy-hand-dock" aria-label="Cartas del rival: ${count}">
+      <div class="enemy-card-fan">
+        ${Array.from({ length: count }, (_, i) => {
+          const offset = i - (count - 1) / 2;
+          const angle = (offset * step).toFixed(2);
+          const fanY = Math.round(offset * offset * 2.1);
+          return `
+            <div
+              class="enemy-fan-card ${isFreshRefill ? 'anim-enemy-deal' : ''}"
+              style="--efan-angle:${angle}deg; --efan-y:${fanY}px; --edeal-delay:${i * 55}ms;"
+              aria-hidden="true"
+            >
+              <div class="enemy-fan-back-diamond"></div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="enemy-hand-count">
+        <span>MANO RIVAL: ${count}</span>
+        ${isFreshRefill ? '<span class="enemy-refill-tag">ROBA</span>' : ''}
+      </div>
+    </div>
+  `;
+}
+
 function buildTableCardHtml(tc, field, isFreshAction) {
   if (!tc) {
     return `<div class="card-open-hint">TERRENO: ${field.name.toUpperCase()}</div>`;
   }
   const actorPrefix = tc.owner === 'enemy' ? `${tc.actorName.toUpperCase()} JUGÓ` : 'JUGASTE';
+  const launchX = tc.owner === 'player' ? Math.round((tc.sourceSlotOffset || 0) * 170) : 0;
+  const animClass = isFreshAction
+    ? tc.owner === 'enemy'
+      ? 'anim-launch-enemy'
+      : 'anim-launch-player'
+    : '';
   return `
-    <div class="table-played-card from-${tc.owner} card-type-${tc.type} ${isFreshAction ? 'anim-card-reveal' : ''}">
-      <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
-      <div class="table-card-art">
-        ${tc.art ? `<img class="table-card-art-img" src="${tc.art}" alt="${tc.name}">` : `<div class="table-card-icon">${iconImgHtml(tc.icon || 'sword')}</div>`}
+    <div class="table-card-stage-3d" style="--launch-x:${launchX}px;">
+      ${isFreshAction ? `<div class="table-impact-ring type-${tc.type}" aria-hidden="true"></div>` : ''}
+      <div class="table-played-card-3d from-${tc.owner} card-type-${tc.type} ${animClass}">
+        <div class="table-card-face table-card-front from-${tc.owner} card-type-${tc.type}">
+          <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
+          <div class="table-card-art">
+            ${tc.art ? `<img class="table-card-art-img" src="${tc.art}" alt="${tc.name}">` : `<div class="table-card-icon">${iconImgHtml(tc.icon || 'sword')}</div>`}
+          </div>
+          <div class="table-card-name">${tc.name.toUpperCase()}</div>
+          <div class="table-card-outcome">${tc.outcome}</div>
+        </div>
+        <div class="table-card-face table-card-back" aria-hidden="true">
+          <div class="table-card-back-frame">
+            <div class="table-card-back-diamond">${iconImgHtml('sword')}</div>
+            <div class="table-card-back-brand">DARK ADRE</div>
+          </div>
+        </div>
       </div>
-      <div class="table-card-name">${tc.name.toUpperCase()}</div>
-      <div class="table-card-outcome">${tc.outcome}</div>
     </div>
   `;
 }
@@ -669,6 +782,18 @@ export function renderCardDuelView(
   const isDefeat = duel.status === 'defeat';
   const handCount = duel.hand.length;
   const fanAngleStep = handCount <= 5 ? 4.8 : handCount <= 6 ? 3.8 : 3.0;
+  const freshDrawStart =
+    isFreshAction && (duel.lastDrawnCount || 0) > 0
+      ? Math.max(0, handCount - duel.lastDrawnCount)
+      : handCount;
+  const enemyChips = badges.enemy;
+  const heroChips =
+    badges.player.length > 0
+      ? badges.player
+      : field.id !== 'neutral'
+        ? [{ label: `TERRENO: ${field.name.toUpperCase()}`, tone: 'heal' }]
+        : [];
+  const enemySubNote = duel.lastOpponentAction ? `Última: ${duel.lastOpponentAction.name}` : '';
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
@@ -697,79 +822,35 @@ export function renderCardDuelView(
       </div>
 
       <div class="card-duel-middle">
-        <div class="card-combatant-card panel hero-side">
-          <div class="card-portrait-box ${playerAnimClass}">
-            <div class="enemy-float-layer" aria-hidden="true">
-              ${playerPopups
-                .map((p, idx) => `<span class="float-text ${p.kind}" style="animation-delay:${idx * 90}ms">${p.text}</span>`)
-                .join('')}
-            </div>
-            <div class="combat-vfx-layer" aria-hidden="true">
-              ${buildTargetVfxHtml(playerVfx)}
-            </div>
-            <img src="${heroPortrait}" alt="${duel.player.name}" class="card-combatant-portrait">
-            ${duel.player.shield > 0 ? `<span class="card-shield-badge">${iconImgHtml('shield')} ${duel.player.shield}</span>` : ''}
-          </div>
-          <div class="card-combatant-info">
-            <div class="enemy-name">${duel.player.name.toUpperCase()} · ${heroClassTitle.toUpperCase()}</div>
-            <div class="enemy-hp-bar">
-              <div class="enemy-hp-fill hero-hp" style="width:${playerHpPct}%"></div>
-            </div>
-            <div class="enemy-stats-grid">
-              <div>${iconImgHtml('heart')} HP ${duel.player.hp}/${duel.player.maxHp}</div>
-              <div>${iconImgHtml('shield')} ESC ${duel.player.shield}</div>
-              <div>${iconImgHtml('armor_heavy')} ARM ${duel.player.armor}</div>
-            </div>
-            ${
-              badges.player.length > 0
-                ? `<div class="status-chips enemy-chips">${badges.player
-                    .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
-                    .join('')}</div>`
-                : field.id !== 'neutral'
-                  ? `<div class="status-chips enemy-chips"><span class="status-chip heal">TERRENO: ${field.name.toUpperCase()}</span></div>`
-                  : '<div class="muted-text" style="font-size:15px;">Listo para jugar cartas.</div>'
-            }
-          </div>
-        </div>
+        ${buildCombatantCardHtml({
+          entity: duel.player,
+          portrait: heroPortrait,
+          titleLine: `${duel.player.name.toUpperCase()} · ${heroClassTitle.toUpperCase()}`,
+          hpPct: playerHpPct,
+          isHero: true,
+          animClass: playerAnimClass,
+          popups: playerPopups,
+          vfxList: playerVfx,
+          chips: heroChips,
+        })}
 
         <div class="card-open-center">
+          ${buildEnemyHandFanHtml(duel.enemy, isFreshAction && Boolean(duel.lastEnemyHandRefilled))}
           ${buildTableCardHtml(duel.lastTableCard, field, isFreshAction)}
         </div>
 
-        <div class="card-combatant-card panel enemy-side">
-          <div class="card-portrait-box ${enemyAnimClass}">
-            <div class="enemy-float-layer" aria-hidden="true">
-              ${enemyPopups
-                .map((p, idx) => `<span class="float-text ${p.kind}" style="animation-delay:${idx * 90}ms">${p.text}</span>`)
-                .join('')}
-            </div>
-            <div class="combat-vfx-layer" aria-hidden="true">
-              ${buildTargetVfxHtml(enemyVfx)}
-            </div>
-            <img src="${duel.enemy.portrait}" alt="${duel.enemy.name}" class="card-combatant-portrait">
-            ${duel.enemy.shield > 0 ? `<span class="card-shield-badge">${iconImgHtml('shield')} ${duel.enemy.shield}</span>` : ''}
-          </div>
-          <div class="card-combatant-info">
-            <div class="enemy-name">${duel.enemy.name.toUpperCase()}</div>
-            <div class="enemy-hp-bar">
-              <div class="enemy-hp-fill" style="width:${enemyHpPct}%"></div>
-            </div>
-            <div class="enemy-stats-grid">
-              <div>${iconImgHtml('heart')} HP ${duel.enemy.hp}/${duel.enemy.maxHp}</div>
-              <div>${iconImgHtml('shield')} ESC ${duel.enemy.shield}</div>
-              <div>${iconImgHtml('armor_heavy')} ARM ${duel.enemy.armor}</div>
-            </div>
-            ${
-              badges.enemy.length > 0
-                ? `<div class="status-chips enemy-chips">${badges.enemy
-                    .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
-                    .join('')}</div>`
-                : duel.lastOpponentAction
-                  ? `<div class="muted-text" style="font-size:15px;">Última: ${duel.lastOpponentAction.name}</div>`
-                  : '<div class="muted-text" style="font-size:15px;">Mazo rival listo.</div>'
-            }
-          </div>
-        </div>
+        ${buildCombatantCardHtml({
+          entity: duel.enemy,
+          portrait: duel.enemy.portrait,
+          titleLine: duel.enemy.name.toUpperCase(),
+          hpPct: enemyHpPct,
+          isHero: false,
+          animClass: enemyAnimClass,
+          popups: enemyPopups,
+          vfxList: enemyVfx,
+          chips: enemyChips,
+          subNote: enemySubNote,
+        })}
       </div>
 
       <div class="card-duel-controls panel">
@@ -783,7 +864,7 @@ export function renderCardDuelView(
         </div>
 
         <div class="card-piles-info">
-          <span>MAZO: <strong>${duel.drawPile.length}</strong></span>
+          <span class="deck-pile-chip ${isFreshAction && (duel.lastDrawnCount || 0) > 0 ? 'anim-deck-pulse' : ''}">MAZO: <strong>${duel.drawPile.length}</strong></span>
           <span>DESCARTE: <strong>${duel.discardPile.length}</strong></span>
           <span class="muted-text">Atajos: 1–5 Jugar · E Fin Turno</span>
         </div>
@@ -815,12 +896,14 @@ export function renderCardDuelView(
                     const offset = idx - (handCount - 1) / 2;
                     const fanAngle = (offset * fanAngleStep).toFixed(2);
                     const fanY = Math.round(offset * offset * 4.2);
+                    const isFreshDealt = idx >= freshDrawStart;
+                    const dealDelayStyle = isFreshDealt ? ` --deal-delay:${(idx - freshDrawStart) * 65}ms;` : '';
                     return `
                       <button
                         type="button"
-                        class="card-item card-type-${card.type} ${playable ? '' : 'unplayable'}"
+                        class="card-item card-type-${card.type} ${playable ? '' : 'unplayable'} ${isFreshDealt ? 'anim-card-deal' : ''}"
                         data-card-index="${idx}"
-                        style="--fan-angle:${fanAngle}deg; --fan-y:${fanY}px; --fan-z:${idx + 2};"
+                        style="--fan-angle:${fanAngle}deg; --fan-y:${fanY}px; --fan-z:${idx + 2};${dealDelayStyle}"
                         ${playable ? '' : 'disabled'}
                         title="${card.description}"
                       >
