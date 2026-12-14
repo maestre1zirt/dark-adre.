@@ -157,7 +157,45 @@ test('findSpatialNavTargetIndex navega cuadrículas 3x2 (combate) de forma estri
   assert.equal(findSpatialNavTargetIndex(rects, 5, 'up'), 2);
   assert.equal(findSpatialNavTargetIndex(rects, 0, 'left'), 2);
 
-  // Si R1C0 y R1C1 están deshabilitados, pulsar izquierda desde R1C2 no debe saltar diagonalmente arriba a R0C1
+  // Si R1C0 y R1C1 están deshabilitados en Combate, pulsar izquierda desde R1C2 no debe saltar diagonalmente arriba a R0C1
   const sparseCombat = [rects[0], rects[1], rects[2], rects[5]];
-  assert.equal(findSpatialNavTargetIndex(sparseCombat, 3, 'left'), 3);
+  assert.equal(findSpatialNavTargetIndex(sparseCombat, 3, 'left', { allowCrossRowHorizontal: false }), 3);
+});
+
+test('findSpatialNavTargetIndex permite cruzar libremente entre panel izquierdo y derecho en charselect', () => {
+  const rects = [
+    { left: 1093, top: 69.28, width: 150, height: 29.69 }, // 0: VOLVER AL MENÚ
+    { left: 55, top: 146.63, width: 254.73, height: 33.69 }, // 1: BERSERKER
+    { left: 317.73, top: 146.63, width: 254.75, height: 33.69 }, // 2: PÍCARA
+    { left: 55, top: 302.64, width: 254.73, height: 33.69 }, // 3: MUJER
+    { left: 317.73, top: 302.64, width: 254.75, height: 33.69 }, // 4: HOMBRE
+    { left: 512.48, top: 458.67, width: 60, height: 31 }, // 5: AUTO
+    { left: 624.48, top: 678.38, width: 600.5, height: 39 }, // 6: ENTRAR A LA TABERNA
+  ];
+
+  assert.equal(findSpatialNavTargetIndex(rects, 6, 'left'), 5);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'left'), 2);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'left'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'right'), 0);
+  assert.equal(findSpatialNavTargetIndex(rects, 4, 'right'), 6);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'right'), 6);
+  assert.equal(findSpatialNavTargetIndex(rects, 5, 'left'), 3);
+});
+
+test('findSpatialNavTargetIndex envuelve verticalmente listas de una columna con anchos mixtos (Opciones)', () => {
+  const rects = [
+    { left: 560, top: 200, width: 140, height: 32 }, // 0: ACTIVO [C] (derecha)
+    { left: 560, top: 244, width: 140, height: 32 }, // 1: SILENCIADO [M] (derecha)
+    { left: 460, top: 288, width: 240, height: 32 }, // 2: PISTAS PERSONALIZADAS
+    { left: 360, top: 380, width: 140, height: 36 }, // 3: CERRAR (centrado)
+  ];
+
+  for (let i = 0; i < rects.length; i += 1) {
+    assert.equal(findSpatialNavTargetIndex(rects, i, 'left'), i);
+    assert.equal(findSpatialNavTargetIndex(rects, i, 'right'), i);
+  }
+  assert.equal(findSpatialNavTargetIndex(rects, 3, 'down'), 0);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'up'), 3);
+  assert.equal(findSpatialNavTargetIndex(rects, 0, 'down'), 1);
+  assert.equal(findSpatialNavTargetIndex(rects, 2, 'down'), 3);
 });

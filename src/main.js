@@ -2146,6 +2146,12 @@ function getElementFocusAnchor(el) {
   if (el.dataset?.invAct) {
     return `act:${el.dataset.invAct}:${el.dataset.quickSlot || ''}`;
   }
+  if (el.dataset?.csClass) {
+    return `cs-class:${el.dataset.csClass}`;
+  }
+  if (el.dataset?.csGender) {
+    return `cs-gender:${el.dataset.csGender}`;
+  }
   if (el.id) return `id:${el.id}`;
   return null;
 }
@@ -2214,6 +2220,10 @@ function getDefaultScopeFocusIndex(scope, els) {
     const startIdx = els.findIndex((el) => el.id === 'btn-start-run');
     if (startIdx !== -1) return startIdx;
   } else if (scope === 'charselect') {
+    const activeClassIdx = els.findIndex((el) => el.dataset?.csClass && el.classList.contains('primary'));
+    if (activeClassIdx !== -1) return activeClassIdx;
+    const firstClassIdx = els.findIndex((el) => Boolean(el.dataset?.csClass));
+    if (firstClassIdx !== -1) return firstClassIdx;
     const enterIdx = els.findIndex((el) => el.id === 'cs-enter-tavern');
     if (enterIdx !== -1) return enterIdx;
   } else if (scope === 'combat') {
@@ -2309,7 +2319,9 @@ function moveOrConfirmScope(scope, action) {
     let nextIdx;
     if (cur >= 0 && cur < els.length) {
       const rects = els.map((el) => el.getBoundingClientRect());
-      nextIdx = findSpatialNavTargetIndex(rects, cur, action);
+      nextIdx = findSpatialNavTargetIndex(rects, cur, action, {
+        allowCrossRowHorizontal: scope !== 'combat',
+      });
     } else {
       const delta = action === 'up' || action === 'left' ? -1 : 1;
       nextIdx = getNextModalFocusIndex(els.length, cur, delta);

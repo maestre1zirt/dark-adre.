@@ -29,7 +29,7 @@ export function getInitialModalFocusIndex(items) {
  * Busca el vecino más natural en una cuadrícula o menú 2D según posición visual real.
  * Prioriza el desplazamiento estricto en el eje pedido y nunca salta de lado si hay un objetivo arriba/abajo (o izq/der).
  */
-export function findSpatialNavTargetIndex(rects, currentIndex, dir) {
+export function findSpatialNavTargetIndex(rects, currentIndex, dir, { allowCrossRowHorizontal = true } = {}) {
   if (!Array.isArray(rects) || rects.length === 0) return -1;
   if (!Number.isFinite(currentIndex) || currentIndex < 0 || currentIndex >= rects.length) {
     return 0;
@@ -56,15 +56,31 @@ export function findSpatialNavTargetIndex(rects, currentIndex, dir) {
     };
   };
 
-  const cur = box(rects[currentIndex]);
+  const boxes = rects.map(box);
+  const cur = boxes[currentIndex];
+
+  let hasSharedRow = false;
+  for (let i = 0; i < boxes.length && !hasSharedRow; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const overlapY = Math.min(boxes[i].bottom, boxes[j].bottom) - Math.max(boxes[i].top, boxes[j].top);
+      const minH = Math.min(boxes[i].height, boxes[j].height);
+      if (minH > 0 && overlapY > minH * 0.35) {
+        hasSharedRow = true;
+        break;
+      }
+    }
+  }
+
+  if (!hasSharedRow && isHorizontal) return currentIndex;
+
   let alignedIdx = -1;
   let alignedScore = Infinity;
   let fallbackIdx = -1;
   let fallbackScore = Infinity;
 
-  for (let i = 0; i < rects.length; i += 1) {
+  for (let i = 0; i < boxes.length; i += 1) {
     if (i === currentIndex) continue;
-    const cand = box(rects[i]);
+    const cand = boxes[i];
 
     let primaryCenter = 0;
     let primaryOverlap = 0;
@@ -107,7 +123,13 @@ export function findSpatialNavTargetIndex(rects, currentIndex, dir) {
         alignedIdx = i;
       }
     } else {
-      if (isHorizontal && crossCenter > Math.max(cur.height, cand.height) * 0.75) continue;
+      if (isHorizontal) {
+        if (!allowCrossRowHorizontal) {
+          if (crossCenter > Math.max(cur.height, cand.height) * 0.75) continue;
+        } else if (primaryCenter * 1.35 < crossCenter) {
+          continue;
+        }
+      }
       const crossWeight = isVertical ? 2.8 : 3.5;
       const centerWeight = isVertical ? 0.4 : 0.5;
       const score = edgeGap * 1.2 + primaryCenter + crossGap * crossWeight + crossCenter * centerWeight;
@@ -121,21 +143,22 @@ export function findSpatialNavTargetIndex(rects, currentIndex, dir) {
   if (alignedIdx !== -1) return alignedIdx;
   if (fallbackIdx !== -1) return fallbackIdx;
 
-  // Sin vecinos en esa dirección: envuelve únicamente dentro de la misma fila/columna alineada
+  // Sin vecinos en esa dirección: envuelve únicamente dentro de la misma fila/columna alineada (o verticalmente en listas de 1 columna)
   let wrapIdx = -1;
   let wrapScore = -Infinity;
   const curCrossSize = isVertical ? cur.width : cur.height;
+  const skipCrossAlignWrap = isVertical && !hasSharedRow;
 
-  for (let i = 0; i < rects.length; i += 1) {
+  for (let i = 0; i < boxes.length; i += 1) {
     if (i === currentIndex) continue;
-    const cand = box(rects[i]);
+    const cand = boxes[i];
     const crossOverlap = isVertical
       ? Math.min(cur.right, cand.right) - Math.max(cur.left, cand.left)
       : Math.min(cur.bottom, cand.bottom) - Math.max(cur.top, cand.top);
     const crossCenter = isVertical ? Math.abs(cand.cx - cur.cx) : Math.abs(cand.cy - cur.cy);
     const candCrossSize = isVertical ? cand.width : cand.height;
 
-    if (crossOverlap <= 0 && crossCenter > Math.max(curCrossSize, candCrossSize) * 0.6) continue;
+    if (!skipCrossAlignWrap && crossOverlap <= 0 && crossCenter > Math.max(curCrossSize, candCrossSize) * 0.6) continue;
 
     let distBack = 0;
     if (dir === 'up') distBack = cand.cy - cur.cy;
