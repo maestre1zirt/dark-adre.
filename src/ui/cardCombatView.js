@@ -80,7 +80,7 @@ function buildTargetVfxHtml(vfxList) {
   return elements.join('');
 }
 
-function buildArenaVfxHtml(vfxList, lastPlayedCard) {
+function buildArenaVfxHtml(vfxList) {
   const elements = [];
   if (Array.isArray(vfxList)) {
     for (const theme of ['ember', 'crimson', 'iron', 'mire']) {
@@ -92,15 +92,24 @@ function buildArenaVfxHtml(vfxList, lastPlayedCard) {
     if (vfxList.includes('cast_defense')) elements.push('<div class="arena-cast-flash cast-defense"></div>');
     if (vfxList.includes('cast_tactic')) elements.push('<div class="arena-cast-flash cast-tactic"></div>');
   }
-  if (lastPlayedCard) {
-    elements.push(
-      `<div class="card-cast-echo type-${lastPlayedCard.type}">
-         <span class="echo-type">${lastPlayedCard.typeLabel}</span>
-         <span class="echo-name">${lastPlayedCard.name.toUpperCase()}</span>
-       </div>`
-    );
-  }
   return elements.join('');
+}
+
+function buildTableCardHtml(tc, field, isFreshAction) {
+  if (!tc) {
+    return `<div class="card-open-hint">TERRENO: ${field.name.toUpperCase()}</div>`;
+  }
+  const actorPrefix = tc.owner === 'enemy' ? `${tc.actorName.toUpperCase()} JUGÓ` : 'JUGASTE';
+  return `
+    <div class="table-played-card from-${tc.owner} card-type-${tc.type} ${isFreshAction ? 'anim-card-reveal' : ''}">
+      <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
+      <div class="table-card-art">
+        ${tc.art ? `<img class="table-card-art-img" src="${tc.art}" alt="${tc.name}">` : `<div class="table-card-icon">${iconImgHtml(tc.icon || 'sword')}</div>`}
+      </div>
+      <div class="table-card-name">${tc.name.toUpperCase()}</div>
+      <div class="table-card-outcome">${tc.outcome}</div>
+    </div>
+  `;
 }
 
 function buildAmbientFieldHtml(theme) {
@@ -288,7 +297,6 @@ export function renderCardDuelView(
   const playerVfx = isFreshAction ? duel.lastPlayerVfx || [] : [];
   const enemyVfx = isFreshAction ? duel.lastEnemyVfx || [] : [];
   const arenaVfx = isFreshAction ? duel.lastArenaVfx || [] : [];
-  const lastPlayedCard = isFreshAction ? duel.lastPlayedCard : null;
   const enemyPopups = isFreshAction ? (duel.lastPopups || []).filter((p) => p.target === 'enemy') : [];
   const playerPopups = isFreshAction ? (duel.lastPopups || []).filter((p) => p.target === 'player') : [];
   const playerAnimClass = isFreshAction && duel.lastPlayerAnim ? `anim-${duel.lastPlayerAnim}` : '';
@@ -303,8 +311,11 @@ export function renderCardDuelView(
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
     <div class="card-duel-layout field-theme-${field.theme} ${fieldAnimClass}">
+      <div class="card-arena-backdrop ${fieldAnimClass}" aria-hidden="true">
+        <img class="card-arena-bg-img" src="${field.art || 'assets/tavern-bg.jpg'}" alt="${field.name}">
+      </div>
       <div class="field-ambient-layer" aria-hidden="true">${buildAmbientFieldHtml(field.theme)}</div>
-      <div class="card-arena-vfx-layer" aria-hidden="true">${isFreshAction ? buildArenaVfxHtml(arenaVfx, lastPlayedCard) : ''}</div>
+      <div class="card-arena-vfx-layer" aria-hidden="true">${isFreshAction ? buildArenaVfxHtml(arenaVfx) : ''}</div>
 
       <div class="card-duel-top">
         <div class="card-duel-title-group">
@@ -352,22 +363,15 @@ export function renderCardDuelView(
                 ? `<div class="status-chips enemy-chips">${badges.player
                     .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
                     .join('')}</div>`
-                : '<div class="muted-text" style="font-size:15px;">Listo para jugar cartas.</div>'
+                : field.id !== 'neutral'
+                  ? `<div class="status-chips enemy-chips"><span class="status-chip heal">TERRENO: ${field.name.toUpperCase()}</span></div>`
+                  : '<div class="muted-text" style="font-size:15px;">Listo para jugar cartas.</div>'
             }
           </div>
         </div>
 
-        <div class="card-center-stage panel">
-          <div class="card-field-banner theme-${field.theme}">
-            ${field.art ? `<img class="card-field-art-thumb" src="${field.art}" alt="${field.name}">` : iconImgHtml(field.icon)}
-            <div>
-              <div class="card-field-banner-title">${field.name.toUpperCase()}</div>
-              <div class="card-field-banner-desc">${field.summary}</div>
-            </div>
-          </div>
-          <div class="card-duel-log" id="card-duel-log">
-            ${duel.log.map((line) => `<div>&gt; ${line}</div>`).join('')}
-          </div>
+        <div class="card-open-center">
+          ${buildTableCardHtml(duel.lastTableCard, field, isFreshAction)}
         </div>
 
         <div class="card-combatant-card panel enemy-side">
@@ -398,7 +402,9 @@ export function renderCardDuelView(
                 ? `<div class="status-chips enemy-chips">${badges.enemy
                     .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
                     .join('')}</div>`
-                : '<div class="muted-text" style="font-size:15px;">Jugada oculta · Mazo rival listo.</div>'
+                : duel.lastOpponentAction
+                  ? `<div class="muted-text" style="font-size:15px;">Última: ${duel.lastOpponentAction.name}</div>`
+                  : '<div class="muted-text" style="font-size:15px;">Mazo rival listo.</div>'
             }
           </div>
         </div>

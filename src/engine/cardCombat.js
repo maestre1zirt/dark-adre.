@@ -337,6 +337,8 @@ export function createCardDuel({
     lastPlayerAnim: '',
     lastEnemyAnim: '',
     lastPlayedCard: null,
+    lastOpponentAction: null,
+    lastTableCard: null,
     log: [`Empieza el duelo táctico contra ${opp.name}.`],
   };
 
@@ -393,6 +395,17 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
     addArenaVfx(duel, 'field_shift');
     addArenaVfx(duel, `field_wave_${nextField.theme}`);
     pushPopup(duel, 'player', nextField.name.toUpperCase(), 'buff');
+    duel.lastTableCard = {
+      owner: 'player',
+      actorName: player.name,
+      id: card.id,
+      name: card.name,
+      type: card.type,
+      typeLabel: card.typeLabel,
+      icon: card.icon,
+      art: card.art || nextField.art || null,
+      outcome: `Terreno: ${nextField.name} (${duel.field.turnsLeft}T)`,
+    };
     appendLog(duel, `Cambiaste el campo a ${nextField.name} (${duel.field.turnsLeft}T).`);
   } else if (card.type === 'attack') {
     const hits = card.hits || 1;
@@ -429,22 +442,29 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
       );
     }
 
+    const outcomeParts = [`-${totalHpLost} HP`];
+    if (totalShieldBroken > 0) outcomeParts.push(`-${totalShieldBroken} Esc.`);
+    if (didCrit) outcomeParts.push('¡CRÍTICO!');
+
     if (card.applyStatus && enemy.hp > 0) {
       setEnemyStatus(enemy, card.applyStatus);
       const tag = card.applyStatus.type === 'poison' ? 'VENENO' : 'SANGRADO';
       pushPopup(duel, 'enemy', tag, card.applyStatus.type);
       addEnemyVfx(duel, card.applyStatus.type === 'poison' ? 'status_poison' : 'status_bleed');
       addSfx(duel, card.applyStatus.type);
+      outcomeParts.push(card.applyStatus.type === 'poison' ? `Veneno -${card.applyStatus.dmg}` : `Sangrado -${card.applyStatus.dmg}`);
     }
 
     if ((field.bonusPoisonOnHit || 0) > 0 && enemy.hp > 0) {
       setEnemyStatus(enemy, { type: 'poison', dmg: field.bonusPoisonOnHit, turns: 2 });
       pushPopup(duel, 'enemy', `CIÉNAGA +VENENO`, 'poison');
       addEnemyVfx(duel, 'status_poison');
+      outcomeParts.push(`Ciénaga +Veneno`);
     }
 
     if (card.draw) {
       drawCards(duel, card.draw, rng);
+      outcomeParts.push(`Roba ${card.draw}`);
     }
 
     duel.lastEnemyAnim = didCrit ? 'crit' : 'hit';
@@ -459,7 +479,29 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
             : 'slash_quick';
     addEnemyVfx(duel, attackVfx);
     addArenaVfx(duel, 'cast_attack');
-    addSfx(duel, didCrit ? 'crit' : card.cost >= 2 ? 'attack_strong' : 'card_play');
+    addSfx(
+      duel,
+      didCrit
+        ? 'crit'
+        : hits > 1
+          ? 'card_twin'
+          : card.pierceShield || card.pierceShieldPct
+            ? 'card_pierce'
+            : card.cost >= 2
+              ? 'attack_strong'
+              : 'card_slash'
+    );
+    duel.lastTableCard = {
+      owner: 'player',
+      actorName: player.name,
+      id: card.id,
+      name: card.name,
+      type: card.type,
+      typeLabel: card.typeLabel,
+      icon: card.icon,
+      art: card.art || null,
+      outcome: outcomeParts.join(' · '),
+    };
     appendLog(
       duel,
       `Jugaste ${card.name}: -${totalHpLost} HP${totalShieldBroken > 0 ? ` (-${totalShieldBroken} Esc.)` : ''}${didCrit ? ' ¡CRÍTICO!' : ''}.`
@@ -470,58 +512,97 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
     pushPopup(duel, 'player', `+${shieldGain} ESCUDO`, 'shield');
     duel.lastPlayerAnim = 'shield';
     addPlayerVfx(duel, 'shield_barrier');
+    addSfx(duel, 'card_shield');
+    const outcomeParts = [`+${shieldGain} Escudo`];
     if (card.gainArmor) {
       player.armor += card.gainArmor;
       pushPopup(duel, 'player', `+${card.gainArmor} ARM`, 'buff');
       addPlayerVfx(duel, 'armor_fortify');
+      addSfx(duel, 'equip');
+      outcomeParts.push(`+${card.gainArmor} ARM`);
     }
     if (card.riposte) {
       player.riposte += card.riposte;
       pushPopup(duel, 'player', `RÉPLICA ${player.riposte}`, 'buff');
       addPlayerVfx(duel, 'riposte_aura');
+      addSfx(duel, 'riposte');
+      outcomeParts.push(`Réplica ${player.riposte}`);
     }
     if (card.draw) {
       drawCards(duel, card.draw, rng);
+      outcomeParts.push(`Roba ${card.draw}`);
     }
     addArenaVfx(duel, 'cast_defense');
-    addSfx(duel, 'card_shield');
+    duel.lastTableCard = {
+      owner: 'player',
+      actorName: player.name,
+      id: card.id,
+      name: card.name,
+      type: card.type,
+      typeLabel: card.typeLabel,
+      icon: card.icon,
+      art: card.art || null,
+      outcome: outcomeParts.join(' · '),
+    };
     appendLog(duel, `Jugaste ${card.name}: +${shieldGain} Escudo${card.riposte ? ` y Réplica ${card.riposte}` : ''}.`);
   } else if (card.type === 'tactic') {
+    const outcomeParts = [];
     if (card.selfDamage) {
       const taken = Math.min(player.hp - 1, card.selfDamage);
       player.hp -= taken;
       pushPopup(duel, 'player', `-${taken} HP`, 'damage');
       duel.lastPlayerAnim = 'hit';
       addPlayerVfx(duel, 'blood_pact');
+      addSfx(duel, 'bleed');
+      outcomeParts.push(`-${taken} HP`);
     }
     if (card.furyTurns) {
       player.buffs.furyTurns = Math.max(player.buffs.furyTurns, card.furyTurns);
       pushPopup(duel, 'player', `FURIA +30%`, 'buff');
       duel.lastPlayerAnim = 'buff';
       addPlayerVfx(duel, 'fury_aura');
+      addSfx(duel, 'skill');
+      outcomeParts.push(`Furia +30% (${card.furyTurns}T)`);
     }
     if (card.enemyWeakTurns) {
       setEnemyStatus(enemy, { type: 'weak', turns: card.enemyWeakTurns });
       pushPopup(duel, 'enemy', `DEBILITADO`, 'warn');
       duel.lastEnemyAnim = 'hit';
       addEnemyVfx(duel, 'hex_curse');
+      addSfx(duel, 'card_hex');
+      outcomeParts.push('Debilita -30%');
     }
     if (card.enemyVulnTurns) {
       setEnemyStatus(enemy, { type: 'vuln', turns: card.enemyVulnTurns });
       pushPopup(duel, 'enemy', `VULNERABLE`, 'vuln');
       duel.lastEnemyAnim = 'hit';
       addEnemyVfx(duel, 'hex_curse');
+      addSfx(duel, 'card_hex');
+      outcomeParts.push('Vulnerable +30%');
     }
     if (card.gainEnergy) {
       duel.energy += card.gainEnergy;
       pushPopup(duel, 'player', `+${card.gainEnergy} ⚡`, 'buff');
       addPlayerVfx(duel, 'energy_spark');
+      addSfx(duel, 'card_energy');
+      outcomeParts.push(`+${card.gainEnergy} ⚡`);
     }
     if (card.draw) {
       drawCards(duel, card.draw, rng);
+      outcomeParts.push(`Roba ${card.draw}`);
     }
     addArenaVfx(duel, 'cast_tactic');
-    addSfx(duel, 'skill');
+    duel.lastTableCard = {
+      owner: 'player',
+      actorName: player.name,
+      id: card.id,
+      name: card.name,
+      type: card.type,
+      typeLabel: card.typeLabel,
+      icon: card.icon,
+      art: card.art || null,
+      outcome: outcomeParts.join(' · ') || card.description,
+    };
     appendLog(duel, `Jugaste ${card.name}.`);
   }
 
@@ -593,12 +674,15 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
   enemy.shield = 0;
   const intent = getEnemyCardIntent(duel);
   enemy.intentIndex += 1;
+  addSfx(duel, 'enemy_card_reveal');
+  const enemyOutcomeParts = [];
 
   if (intent.effectiveShield > 0) {
     enemy.shield += intent.effectiveShield;
     pushPopup(duel, 'enemy', `+${intent.effectiveShield} ESC`, 'shield');
     addEnemyVfx(duel, 'shield_barrier');
     addSfx(duel, 'card_shield');
+    enemyOutcomeParts.push(`+${intent.effectiveShield} Escudo`);
   }
 
   if (intent.fieldId) {
@@ -611,6 +695,7 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
     addSfx(duel, 'field_shift');
     addArenaVfx(duel, 'field_shift');
     addArenaVfx(duel, `field_wave_${nextField.theme}`);
+    enemyOutcomeParts.push(`Terreno: ${nextField.name}`);
     appendLog(duel, `${enemy.name} cambió el campo a ${nextField.name}!`);
   }
 
@@ -621,35 +706,44 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
       duel.lastPlayerAnim = 'hit';
       addPlayerVfx(duel, 'player_hurt');
       addSfx(duel, 'player_hit');
+      enemyOutcomeParts.push(`-${hitRes.hpLost} HP`);
       if (intent.drainHp) {
         const drained = Math.min(enemy.maxHp - enemy.hp, intent.drainHp);
         enemy.hp += drained;
-        if (drained > 0) pushPopup(duel, 'enemy', `+${drained} HP`, 'heal');
+        if (drained > 0) {
+          pushPopup(duel, 'enemy', `+${drained} HP`, 'heal');
+          enemyOutcomeParts.push(`Drena +${drained} HP`);
+        }
       }
       if ((currentField.unshieldedPlayerPoison || 0) > 0 && hitRes.shieldBlocked === 0) {
         setPlayerStatus(player, { type: 'poison', dmg: currentField.unshieldedPlayerPoison, turns: 2 });
         pushPopup(duel, 'player', 'VENENO (Ciénaga)', 'poison');
         addPlayerVfx(duel, 'status_poison');
+        enemyOutcomeParts.push('Ciénaga +Veneno');
       }
     } else if (hitRes.shieldBlocked > 0) {
       pushPopup(duel, 'player', `BLOQUEADO (${hitRes.shieldBlocked})`, 'shield');
       duel.lastPlayerAnim = 'shield';
       addPlayerVfx(duel, 'shield_barrier');
       addSfx(duel, 'defend');
+      enemyOutcomeParts.push(`Bloqueado (${hitRes.shieldBlocked})`);
     }
 
     if (player.riposte > 0 && enemy.hp > 0) {
       const counter = applyShieldThenArmorDamage(enemy, player.riposte);
-      pushPopup(duel, 'enemy', `RÉPLICA -${counter.hpLost || counter.shieldBlocked}`, 'crit');
+      const dmgC = counter.hpLost || counter.shieldBlocked;
+      pushPopup(duel, 'enemy', `RÉPLICA -${dmgC}`, 'crit');
       duel.lastEnemyAnim = 'hit';
       addEnemyVfx(duel, 'riposte_counter');
       addSfx(duel, 'riposte');
+      enemyOutcomeParts.push(`Réplica -${dmgC}`);
     }
   }
 
   if (intent.applyStatus) {
     setPlayerStatus(player, intent.applyStatus);
     pushPopup(duel, 'player', intent.applyStatus.type === 'poison' ? 'VENENO' : 'SANGRADO', intent.applyStatus.type);
+    enemyOutcomeParts.push(intent.applyStatus.type === 'poison' ? `Veneno -${intent.applyStatus.dmg}` : `Sangrado -${intent.applyStatus.dmg}`);
   }
   if (intent.applyPlayerStatus) {
     setPlayerStatus(player, intent.applyPlayerStatus);
@@ -659,7 +753,23 @@ export function endPlayerTurn(duel, { rng = Math.random } = {}) {
       intent.applyPlayerStatus.type === 'weak' ? 'DEBILITADO' : 'VULNERABLE',
       'warn'
     );
+    enemyOutcomeParts.push(intent.applyPlayerStatus.type === 'weak' ? 'Debilita' : 'Vulnerable');
   }
+
+  const oppCardType = intent.fieldId ? 'field' : intent.type === 'defend' ? 'defense' : intent.type === 'debuff' ? 'tactic' : 'attack';
+  const oppTypeLabel = intent.fieldId ? 'CAMPO RIVAL' : intent.type === 'defend' ? 'DEFENSA RIVAL' : intent.type === 'debuff' ? 'MALDICIÓN' : 'ATAQUE RIVAL';
+  duel.lastOpponentAction = {
+    owner: 'enemy',
+    actorName: enemy.name,
+    id: intent.id,
+    name: intent.label,
+    type: oppCardType,
+    typeLabel: oppTypeLabel,
+    icon: intent.icon || 'sword',
+    art: intent.fieldId ? getFieldConfig(intent.fieldId).art || null : null,
+    outcome: enemyOutcomeParts.join(' · ') || intent.summary,
+  };
+  duel.lastTableCard = duel.lastOpponentAction;
 
   appendLog(duel, `${enemy.name} usó ${intent.label} (${intent.summary}).`);
 

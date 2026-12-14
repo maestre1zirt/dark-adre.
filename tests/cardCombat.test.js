@@ -231,12 +231,22 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
   assert.equal(loseDuel.status, 'defeat');
 });
 
-test('las 4 cartas de muestra y sus campos asociados tienen arte PC-98 válido en disco', () => {
-  const sampleIds = ['savage_cleave', 'iron_guard', 'battle_fury', 'field_hearth'];
-  for (const id of sampleIds) {
-    assert.ok(CARDS[id]?.art, `Falta art en carta muestra ${id}`);
+test('las cartas ilustradas y los 4 terrenos de Campo tienen arte PC-98 válido en disco', () => {
+  const expectedCardArts = [
+    'savage_cleave',
+    'iron_guard',
+    'battle_fury',
+    'field_hearth',
+    'field_crimson',
+    'field_iron',
+    'field_mire',
+  ];
+  for (const id of expectedCardArts) {
+    assert.ok(CARDS[id]?.art, `Falta art en carta ${id}`);
   }
-  assert.ok(FIELD_EFFECTS.hearth_ember?.art, 'Falta art en campo hearth_ember');
+  for (const fid of ['neutral', 'hearth_ember', 'crimson_mist', 'iron_barrens', 'cursed_mire']) {
+    assert.ok(FIELD_EFFECTS[fid]?.art, `Falta art en terreno ${fid}`);
+  }
 
   for (const entry of [...Object.values(CARDS), ...Object.values(FIELD_EFFECTS)]) {
     if (!entry.art) continue;
@@ -246,18 +256,25 @@ test('las 4 cartas de muestra y sus campos asociados tienen arte PC-98 válido e
   }
 });
 
-test('cada tipo de carta registra VFX propios en lastPlayerVfx, lastEnemyVfx y lastArenaVfx', () => {
+test('cada tipo de carta registra VFX, SFX específicos y actualiza lastTableCard y lastOpponentAction', () => {
   const duel = createCardDuel({ classId: 'berserker', stats: { maxHp: 52, attack: 10, armor: 1 }, rng: NO_CRIT_RNG });
 
-  duel.hand = ['twin_slash', 'riposte_stance', 'battle_fury', 'hex_weakness', 'field_hearth'];
-  duel.drawPile = ['strike', 'iron_guard'];
+  duel.hand = ['twin_slash', 'pierce_thrust', 'riposte_stance', 'battle_fury', 'hex_weakness', 'spark_surge', 'field_hearth'];
+  duel.drawPile = ['strike', 'iron_guard', 'strike', 'strike', 'strike', 'strike', 'strike'];
   duel.energy = 10;
 
   // Ataque doble
   playCard(duel, 0, { rng: NO_CRIT_RNG });
   assert.ok(duel.lastEnemyVfx.includes('slash_twin'));
   assert.ok(duel.lastArenaVfx.includes('cast_attack'));
-  assert.equal(duel.lastPlayedCard?.id, 'twin_slash');
+  assert.ok(duel.lastSfx.includes('card_twin'));
+  assert.equal(duel.lastTableCard?.owner, 'player');
+  assert.equal(duel.lastTableCard?.id, 'twin_slash');
+
+  // Estocada perforante
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastEnemyVfx.includes('slash_pierce'));
+  assert.ok(duel.lastSfx.includes('card_pierce'));
 
   // Defensa con réplica
   playCard(duel, 0, { rng: NO_CRIT_RNG });
@@ -273,9 +290,24 @@ test('cada tipo de carta registra VFX propios en lastPlayerVfx, lastEnemyVfx y l
   // Táctica Maldición
   playCard(duel, 0, { rng: NO_CRIT_RNG });
   assert.ok(duel.lastEnemyVfx.includes('hex_curse'));
+  assert.ok(duel.lastSfx.includes('card_hex'));
+
+  // Táctica Energía
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastPlayerVfx.includes('energy_spark'));
+  assert.ok(duel.lastSfx.includes('card_energy'));
 
   // Carta de Campo
   playCard(duel, 0, { rng: NO_CRIT_RNG });
   assert.ok(duel.lastArenaVfx.includes('field_shift'));
   assert.ok(duel.lastArenaVfx.includes('field_wave_ember'));
+  assert.ok(duel.lastSfx.includes('field_shift'));
+
+  // Al terminar turno, el oponente registra su jugada visible en lastOpponentAction y lastTableCard
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastSfx.includes('enemy_card_reveal'));
+  assert.equal(duel.lastOpponentAction?.owner, 'enemy');
+  assert.equal(duel.lastTableCard?.owner, 'enemy');
+  assert.ok(duel.lastTableCard?.name);
+  assert.ok(duel.lastTableCard?.outcome);
 });

@@ -3230,12 +3230,44 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: linear-gradient(
-    to bottom,
-    rgba(16, 7, 11, 0.72) 0%,
-    rgba(12, 5, 9, 0.88) 100%
-  );
+  background: rgba(10, 4, 7, 0.25);
   overflow: hidden;
+}
+
+.card-arena-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.card-arena-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 44%, rgba(10, 4, 7, 0.08) 0%, rgba(10, 4, 7, 0.56) 72%, rgba(7, 3, 5, 0.85) 100%),
+    linear-gradient(to bottom, rgba(10, 4, 7, 0.45) 0%, transparent 24%, transparent 66%, rgba(8, 3, 6, 0.78) 100%);
+  pointer-events: none;
+}
+
+.card-arena-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+  filter: brightness(0.76) contrast(1.06);
+  display: block;
+}
+
+.card-arena-backdrop.anim-field-shift .card-arena-bg-img {
+  animation: arenaBgShift 0.55s ease-out;
+}
+
+@keyframes arenaBgShift {
+  0% { filter: brightness(1.4) contrast(1.2); transform: scale(1.03); }
+  100% { filter: brightness(0.76) contrast(1.06); transform: scale(1); }
 }
 
 .card-duel-top,
@@ -3400,21 +3432,21 @@ html, body {
   color: var(--text-muted);
 }
 
-/* Temas de Campo en Duelo de Cartas */
+/* Tinte atmosférico sutil por terreno sobre el fondo dinámico */
 .card-duel-layout.field-theme-ember {
-  background: radial-gradient(circle at 50% 35%, rgba(168, 86, 30, 0.25) 0%, rgba(14, 6, 9, 0.92) 72%);
+  background: rgba(54, 24, 10, 0.14);
 }
 
 .card-duel-layout.field-theme-crimson {
-  background: radial-gradient(circle at 50% 35%, rgba(165, 32, 42, 0.30) 0%, rgba(12, 4, 8, 0.93) 72%);
+  background: rgba(68, 12, 18, 0.16);
 }
 
 .card-duel-layout.field-theme-iron {
-  background: radial-gradient(circle at 50% 35%, rgba(68, 96, 130, 0.26) 0%, rgba(10, 7, 12, 0.92) 72%);
+  background: rgba(16, 26, 40, 0.16);
 }
 
 .card-duel-layout.field-theme-mire {
-  background: radial-gradient(circle at 50% 35%, rgba(44, 108, 56, 0.28) 0%, rgba(9, 10, 8, 0.93) 72%);
+  background: rgba(14, 34, 18, 0.16);
 }
 
 .card-duel-layout.anim-field-shift {
@@ -3489,17 +3521,17 @@ html, body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 0.94fr 1.18fr 0.94fr;
-  gap: 16px;
-  align-items: stretch;
+  grid-template-columns: 278px 1fr 278px;
+  gap: 14px;
+  align-items: center;
 }
 
 .card-combatant-card {
-  padding: 7px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  background: rgba(16, 7, 11, 0.88);
+  gap: 5px;
+  background: rgba(14, 6, 10, 0.88);
   min-height: 0;
 }
 
@@ -3571,63 +3603,132 @@ html, body {
   background: linear-gradient(90deg, #3c7d44, #63bd6b);
 }
 
-.card-center-stage {
-  padding: 8px 12px;
+.card-open-center {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  background: rgba(14, 6, 10, 0.82);
+  align-items: center;
+  justify-content: center;
   min-height: 0;
+  padding: 4px;
+  pointer-events: none;
 }
 
-.card-field-banner {
+.card-open-hint {
+  padding: 5px 12px;
+  background: rgba(12, 5, 8, 0.72);
+  border: 1px solid rgba(125, 100, 72, 0.65);
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  color: #e6c6a2;
+  letter-spacing: 0.5px;
+}
+
+.table-played-card {
+  width: 214px;
+  max-width: 100%;
+  padding: 7px 8px;
+  background: linear-gradient(180deg, #24121a 0%, #13080d 100%);
+  border: 2px solid #8c6a4a;
+  box-shadow:
+    0 5px 0 #070305,
+    0 10px 20px rgba(0, 0, 0, 0.85),
+    inset 2px 2px 0 rgba(255, 240, 210, 0.16),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.table-played-card.from-enemy {
+  border-color: #d94c4c;
+  box-shadow:
+    0 5px 0 #070305,
+    0 0 16px rgba(217, 67, 79, 0.42),
+    inset 2px 2px 0 rgba(255, 200, 200, 0.18);
+}
+
+.table-played-card.from-player {
+  border-color: #e6b85c;
+  box-shadow:
+    0 5px 0 #070305,
+    0 0 16px rgba(230, 184, 92, 0.38),
+    inset 2px 2px 0 rgba(255, 242, 200, 0.22);
+}
+
+.table-played-card.anim-card-reveal {
+  animation: tableCardReveal 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tableCardReveal {
+  0% { transform: scale(0.86) translateY(-10px); opacity: 0.3; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.table-card-ribbon {
+  width: 100%;
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: #ffe082;
+  letter-spacing: 0.3px;
+}
+
+.table-played-card.from-enemy .table-card-ribbon {
+  color: #ff9ea6;
+}
+
+.table-card-art {
+  width: 100%;
+  height: 76px;
+  background: #0d0609;
+  border: 1px solid #6b4e3f;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 9px;
-  border: 1px solid #593a38;
-  background: #140b0f;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.85);
 }
 
-.card-field-banner img.card-field-art-thumb {
-  width: 64px;
-  height: 38px;
+.table-card-art-img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   image-rendering: pixelated;
-  border: 1px solid var(--border-bright);
-  flex-shrink: 0;
+  display: block;
 }
 
-.card-field-banner.theme-ember { border-color: #e07a34; background: #26140c; }
-.card-field-banner.theme-crimson { border-color: #d9434f; background: #280c11; }
-.card-field-banner.theme-iron { border-color: #6ea0d4; background: #101926; }
-.card-field-banner.theme-mire { border-color: #4ea352; background: #0e1e11; }
+.table-card-icon {
+  width: 46px;
+  height: 46px;
+  background: rgba(18, 9, 13, 0.9);
+  border: 1px solid #4e3633;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
-.card-field-banner-title {
+.table-card-icon img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.table-card-name {
+  width: 100%;
+  padding: 2px 4px;
+  background: rgba(12, 5, 8, 0.9);
+  border-top: 1px solid #593a38;
+  border-bottom: 1px solid #3c2426;
   font-family: var(--font-pixel);
-  font-size: 8px;
-  color: #ffe082;
+  font-size: 7.5px;
+  color: #ffe8c8;
 }
 
-.card-field-banner-desc {
+.table-card-outcome {
   font-size: 16px;
   line-height: 1.05;
-  color: var(--text-main);
-}
-
-.card-duel-log {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 6px 8px;
-  background: #0c0508;
-  border: 1px solid #3c2529;
-  font-size: 17px;
-  line-height: 1.15;
-  color: #e0c8b0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  color: #f2dcb8;
 }
 
 .card-duel-controls {
@@ -4160,38 +4261,6 @@ html, body {
 .arena-cast-flash.cast-attack { background: radial-gradient(circle at 72% 42%, rgba(217, 67, 79, 0.22) 0%, transparent 65%); }
 .arena-cast-flash.cast-defense { background: radial-gradient(circle at 28% 42%, rgba(84, 128, 179, 0.22) 0%, transparent 65%); }
 .arena-cast-flash.cast-tactic { background: radial-gradient(circle at 50% 42%, rgba(180, 115, 201, 0.22) 0%, transparent 65%); }
-
-.card-cast-echo {
-  position: absolute;
-  top: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
-  background: rgba(16, 7, 11, 0.92);
-  border: 2px solid #d4a957;
-  font-family: var(--font-pixel);
-  font-size: 7.5px;
-  color: #ffe8c8;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8);
-  animation: cardCastEchoAnim 0.85s ease-out forwards;
-}
-
-.card-cast-echo.type-attack { border-color: #d44d4d; }
-.card-cast-echo.type-defense { border-color: #6396c9; }
-.card-cast-echo.type-tactic { border-color: #b473c9; }
-.card-cast-echo.type-field { border-color: #6bb360; }
-
-.card-cast-echo .echo-type {
-  color: #ffe082;
-}
-
-@keyframes cardCastEchoAnim {
-  0% { transform: translateY(14px) scale(0.92); opacity: 0; }
-  18% { transform: translateY(0) scale(1.03); opacity: 1; }
-  75% { transform: translateY(-4px) scale(1); opacity: 0.95; }
-  100% { transform: translateY(-16px) scale(0.96); opacity: 0; }
-}
 
 .vfx-field-wave {
   position: absolute;
