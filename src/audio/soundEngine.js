@@ -831,6 +831,23 @@ export function createSoundEngine(initialState) {
         playFmNote(sfxGain, 220, t + 0.36, 0.22, { carrierType: 'sawtooth', modIndex: 2.2, gain: 0.26 });
         playFmNote(sfxGain, 146.83, t + 0.56, 0.42, { carrierType: 'sawtooth', modIndex: 2.4, gain: 0.28, endFreq: 110 });
         break;
+      case 'card_draw':
+        playNoise(sfxGain, t, 0.06, { filterType: 'bandpass', freq: 2400, q: 1.5, gain: 0.20 });
+        playFmNote(sfxGain, 660, t + 0.01, 0.05, { carrierType: 'triangle', modIndex: 0.8, gain: 0.16, endFreq: 880 });
+        break;
+      case 'card_play':
+        playNoise(sfxGain, t, 0.05, { filterType: 'highpass', freq: 1400, q: 1.2, gain: 0.22 });
+        playFmNote(sfxGain, 440, t, 0.07, { carrierType: 'square', modRatio: 1.5, modIndex: 1.4, gain: 0.18, endFreq: 660 });
+        break;
+      case 'card_shield':
+        playFmNote(sfxGain, 329.63, t, 0.12, { carrierType: 'sine', modRatio: 2, modIndex: 1.2, gain: 0.22 });
+        playFmNote(sfxGain, 493.88, t + 0.04, 0.14, { carrierType: 'triangle', modRatio: 2, modIndex: 1.0, gain: 0.20 });
+        break;
+      case 'field_shift':
+        playNoise(sfxGain, t, 0.24, { filterType: 'bandpass', freq: 950, q: 1.1, gain: 0.26 });
+        playFmNote(sfxGain, 110, t, 0.22, { carrierType: 'sawtooth', modRatio: 2, modIndex: 2.5, gain: 0.24, endFreq: 220 });
+        playFmNote(sfxGain, 329.63, t + 0.09, 0.24, { carrierType: 'sine', modRatio: 2, modIndex: 1.8, gain: 0.22, endFreq: 659.25 });
+        break;
       default:
         break;
     }

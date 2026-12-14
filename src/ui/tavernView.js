@@ -145,6 +145,7 @@ export function renderTavern(
             </div>
             <p class="dialogue-text">«¿Qué necesitas, ${displayName}? Si quieres dejar constancia de tus hazañas en mi libro antes de cruzar la niebla, guarda en una de mis tres ranuras.»</p>
             <div class="innkeeper-menu-actions">
+              <button id="inn-cards-btn" class="retro-btn primary" type="button">MESA DE CARTAS (DUELO)</button>
               <button id="inn-shop-btn" class="retro-btn primary" type="button">TIENDA DE VAREK (COMPRAR / VENDER)</button>
               <button id="inn-save-btn" class="retro-btn" type="button">GUARDAR PARTIDA (3 SLOTS)</button>
               <button id="inn-lore-btn" class="retro-btn" type="button">ESCUCHAR SOBRE DARK ADRE</button>
@@ -158,6 +159,7 @@ export function renderTavern(
     container.querySelector('#tavern-btn-menu')?.addEventListener('click', () => handlers.onBackToTitle());
     container.querySelector('#tavern-btn-mute')?.addEventListener('click', () => handlers.onToggleMute());
     container.querySelector('#tavern-btn-audio')?.addEventListener('click', () => handlers.onToggleAudioPanel());
+    container.querySelector('#inn-cards-btn')?.addEventListener('click', () => handlers.onOpenCardLobby?.());
     container.querySelector('#inn-shop-btn')?.addEventListener('click', () => handlers.onOpenShop());
     container.querySelector('#inn-save-btn')?.addEventListener('click', () => handlers.onOpenSaveModal());
     container.querySelector('#inn-lore-btn')?.addEventListener('click', () => handlers.onReplayIntro());
@@ -284,6 +286,7 @@ export function renderTavern(
             <div class="tavern-audio-controls" style="margin-top:8px;">
               <button id="btn-tavern-backpack" class="retro-btn" type="button">MOCHILA / FORJA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
               <button id="btn-tavern-shop" class="retro-btn primary" type="button">TIENDA</button>
+              <button id="btn-tavern-cards" class="retro-btn primary" type="button">MESA DE CARTAS</button>
               <button id="btn-change-char" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>
             </div>
           </div>
@@ -346,6 +349,10 @@ export function renderTavern(
 
   container.querySelector('#btn-tavern-shop')?.addEventListener('click', () => {
     handlers.onOpenShop();
+  });
+
+  container.querySelector('#btn-tavern-cards')?.addEventListener('click', () => {
+    handlers.onOpenCardLobby?.();
   });
 
   container.querySelector('#btn-change-char')?.addEventListener('click', () => {

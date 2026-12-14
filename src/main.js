@@ -8,10 +8,12 @@ import {
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import { AREA_KEYS, getAreaConfig } from './data/areas.js';
+import { getCardOpponent } from './data/cards.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
 import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
+import { createCardDuel, endPlayerTurn, playCard } from './engine/cardCombat.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
 import {
   COMBAT_CORRUPTION_COST,
@@ -76,6 +78,7 @@ import {
   unlockWaystone,
 } from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
+import { renderCardDuelView, renderCardLobbyView } from './ui/cardCombatView.js';
 import { renderCombatView } from './ui/combatView.js';
 import { createGamepadController } from './input/gamepadController.js';
 import {
@@ -157,7 +160,7 @@ const app = {
   selectedClassId: 'berserker',
   selectedGender: 'female',
   heroName: getDefaultHeroName('berserker', 'female'),
-  tavernMode: 'hub', // 'intro' | 'innkeeper_menu' | 'hub'
+  tavernMode: 'hub', // 'intro' | 'innkeeper_menu' | 'hub' | 'card_lobby' | 'card_duel'
   tavernIntroStep: 0,
   tavernNotice: '',
   meta: createMetaState(),
@@ -177,6 +180,9 @@ const app = {
   shopStatusMsg: '',
   kbdFocus: { scope: null, index: -1, anchor: null },
   run: null,
+  cardDuel: null,
+  cardOpponentId: 'varek_practice',
+  lastRenderedCardSeq: 0,
   combatSpeed: 1,
   crtEnabled: true,
   hoverTile: null,
@@ -1732,6 +1738,92 @@ function handleCombatAction(actionType) {
   }
 }
 
+function playDuelSfxList(duel) {
+  for (let i = 0; i < (duel?.lastSfx || []).length; i += 1) {
+    const sfx = duel.lastSfx[i];
+    if (i === 0) soundEngine.playSfx(sfx);
+    else setTimeout(() => soundEngine.playSfx(sfx), i * 110);
+  }
+}
+
+function awardCardDuelVictory(duel) {
+  app.meta.gold = (app.meta.gold || 0) + (duel.rewardGold || 0);
+  app.meta.knowledge = (app.meta.knowledge || 0) + (duel.rewardKnowledge || 0);
+  app.tavernNotice = `Ganaste en la mesa: +${duel.rewardGold} Oro y +${duel.rewardKnowledge} Conoc.`;
+}
+
+function openCardLobby() {
+  app.cardDuel = null;
+  app.tavernMode = 'card_lobby';
+  soundEngine.playSfx('ui_click');
+  renderAll();
+}
+
+function startCardDuel(opponentId) {
+  const opp = getCardOpponent(opponentId);
+  if ((app.meta.gold || 0) < (opp.betGold || 0)) {
+    soundEngine.playSfx('blocked');
+    app.tavernNotice = `Necesitas ${opp.betGold} Oro para apostar en ${opp.title}.`;
+    renderAll();
+    return;
+  }
+  if (opp.betGold > 0) {
+    app.meta.gold -= opp.betGold;
+  }
+  const stats = computePlayerStats(
+    app.selectedClassId,
+    app.meta.statPoints?.[app.selectedClassId],
+    app.inventory.equipment
+  );
+  const variant = getClassVariant(app.selectedClassId, app.selectedGender);
+  const displayName = (app.heroName || '').trim() || variant.defaultName;
+  app.cardOpponentId = opp.id;
+  app.cardDuel = createCardDuel({
+    classId: app.selectedClassId,
+    heroName: displayName,
+    gender: app.selectedGender,
+    stats,
+    opponentId: opp.id,
+  });
+  app.lastRenderedCardSeq = -1;
+  app.tavernNotice = '';
+  app.tavernMode = 'card_duel';
+  soundEngine.playSfx('card_draw');
+  renderAll();
+}
+
+function handlePlayCard(handIndex) {
+  const duel = app.cardDuel;
+  if (!duel || duel.status !== 'active') return;
+  const res = playCard(duel, handIndex);
+  if (!res.played) {
+    soundEngine.playSfx('blocked');
+    return;
+  }
+  playDuelSfxList(duel);
+  if (duel.status === 'victory') {
+    awardCardDuelVictory(duel);
+  }
+  renderAll();
+}
+
+function handleEndCardTurn() {
+  const duel = app.cardDuel;
+  if (!duel || duel.status !== 'active') return;
+  endPlayerTurn(duel);
+  playDuelSfxList(duel);
+  if (duel.status === 'victory') {
+    awardCardDuelVictory(duel);
+  }
+  renderAll();
+}
+
+function exitCardDuelToLobby() {
+  app.cardDuel = null;
+  app.tavernMode = 'card_lobby';
+  renderAll();
+}
+
 function updateTitleCursorDom() {
   const buttons = dom.titleScreen.querySelectorAll('.title-menu-btn');
   buttons.forEach((btn, idx) => {
@@ -1836,104 +1928,152 @@ function renderAll() {
   if (app.screen === 'tavern') {
     dom.tavernScreen.classList.add('active');
     dom.gameScreen.classList.remove('active');
-    renderTavern(
-      dom.tavernScreen,
-      app.meta,
-      {
-        selectedClassId: app.selectedClassId,
-        selectedGender: app.selectedGender,
-        heroName: app.heroName,
-        tavernMode: app.tavernMode,
-        introStep: app.tavernIntroStep,
-        tavernNotice: app.tavernNotice,
-        inventory: app.inventory,
-        activeAreaId: app.activeAreaId,
-        unlockedWaystones: app.worlds[app.activeAreaId]
-          ? getUnlockedWaystones(app.worlds[app.activeAreaId])
-          : [],
-      },
-      app.audio,
-      {
-        onOpenInventory: () => openInventoryModal(null),
-        onOpenShop: () => openShopModal(),
-        onOpenFastTravel: () => openTavernFastTravelModal(),
-        onSelectArea: (areaId) => {
-          app.activeAreaId = areaId;
-          app.tavernNotice = `Destino elegido: ${getAreaConfig(areaId).name}.`;
-          soundEngine.playSfx('ui_click');
-          renderAll();
+    if (app.tavernMode === 'card_lobby') {
+      renderCardLobbyView(
+        dom.tavernScreen,
+        app.meta,
+        {
+          selectedClassId: app.selectedClassId,
+          selectedGender: app.selectedGender,
+          heroName: app.heroName,
+          tavernNotice: app.tavernNotice,
         },
-        onUpgradeClass: (id) => {
-          const up = upgradeClass(app.meta, id);
-          soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
-          if (up.upgraded) {
-            app.tavernNotice = `Subiste a Nv.${up.newLevel} (+1 punto de estadística). Asígnalo arriba y guarda con Varek.`;
-          }
-          renderAll();
+        {
+          onExitToHub: () => {
+            soundEngine.playSfx('ui_click');
+            app.tavernMode = 'hub';
+            renderAll();
+          },
+          onStartDuel: (opponentId) => startCardDuel(opponentId),
+        }
+      );
+    } else if (app.tavernMode === 'card_duel' && app.cardDuel) {
+      const variant = getClassVariant(app.selectedClassId, app.selectedGender);
+      const isFreshCardAction = app.cardDuel.seq !== app.lastRenderedCardSeq;
+      app.lastRenderedCardSeq = app.cardDuel.seq;
+      renderCardDuelView(
+        dom.tavernScreen,
+        app.cardDuel,
+        {
+          heroPortrait: variant.portrait,
+          heroClassTitle: variant.classTitle,
         },
-        onAllocateStat: (id, statKey) => {
-          const res = allocateStatPoint(app.meta, id, statKey);
-          soundEngine.playSfx(res.allocated ? 'upgrade' : 'blocked');
-          if (res.allocated) {
-            app.tavernNotice = `Punto asignado. Puntos restantes: ${res.remainingPoints}.`;
-          }
-          renderAll();
+        {
+          onPlayCard: (idx) => handlePlayCard(idx),
+          onEndTurn: () => handleEndCardTurn(),
+          onForfeitDuel: () => {
+            soundEngine.playSfx('ui_click');
+            exitCardDuelToLobby();
+          },
+          onRematch: () => startCardDuel(app.cardOpponentId),
+          onExitToLobby: () => {
+            soundEngine.playSfx('ui_click');
+            exitCardDuelToLobby();
+          },
         },
-        onStartRun: () => startRun(),
-        onNextIntro: () => {
-          const total = getInnkeeperIntroLines({
-            heroName: app.heroName,
-            classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
-            gender: app.selectedGender,
-          }).length;
-          soundEngine.playSfx('ui_click');
-          if ((app.tavernIntroStep || 0) + 1 < total) {
-            app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
-          } else {
+        isFreshCardAction
+      );
+    } else {
+      renderTavern(
+        dom.tavernScreen,
+        app.meta,
+        {
+          selectedClassId: app.selectedClassId,
+          selectedGender: app.selectedGender,
+          heroName: app.heroName,
+          tavernMode: app.tavernMode,
+          introStep: app.tavernIntroStep,
+          tavernNotice: app.tavernNotice,
+          inventory: app.inventory,
+          activeAreaId: app.activeAreaId,
+          unlockedWaystones: app.worlds[app.activeAreaId]
+            ? getUnlockedWaystones(app.worlds[app.activeAreaId])
+            : [],
+        },
+        app.audio,
+        {
+          onOpenInventory: () => openInventoryModal(null),
+          onOpenShop: () => openShopModal(),
+          onOpenCardLobby: () => openCardLobby(),
+          onOpenFastTravel: () => openTavernFastTravelModal(),
+          onSelectArea: (areaId) => {
+            app.activeAreaId = areaId;
+            app.tavernNotice = `Destino elegido: ${getAreaConfig(areaId).name}.`;
+            soundEngine.playSfx('ui_click');
+            renderAll();
+          },
+          onUpgradeClass: (id) => {
+            const up = upgradeClass(app.meta, id);
+            soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
+            if (up.upgraded) {
+              app.tavernNotice = `Subiste a Nv.${up.newLevel} (+1 punto de estadística). Asígnalo arriba y guarda con Varek.`;
+            }
+            renderAll();
+          },
+          onAllocateStat: (id, statKey) => {
+            const res = allocateStatPoint(app.meta, id, statKey);
+            soundEngine.playSfx(res.allocated ? 'upgrade' : 'blocked');
+            if (res.allocated) {
+              app.tavernNotice = `Punto asignado. Puntos restantes: ${res.remainingPoints}.`;
+            }
+            renderAll();
+          },
+          onStartRun: () => startRun(),
+          onNextIntro: () => {
+            const total = getInnkeeperIntroLines({
+              heroName: app.heroName,
+              classTitle: getClassVariant(app.selectedClassId, app.selectedGender).classTitle,
+              gender: app.selectedGender,
+            }).length;
+            soundEngine.playSfx('ui_click');
+            if ((app.tavernIntroStep || 0) + 1 < total) {
+              app.tavernIntroStep = (app.tavernIntroStep || 0) + 1;
+            } else {
+              app.tavernMode = 'hub';
+              app.tavernIntroStep = null;
+            }
+            renderAll();
+          },
+          onSkipIntro: () => {
+            soundEngine.playSfx('ui_click');
             app.tavernMode = 'hub';
             app.tavernIntroStep = null;
-          }
-          renderAll();
-        },
-        onSkipIntro: () => {
-          soundEngine.playSfx('ui_click');
-          app.tavernMode = 'hub';
-          app.tavernIntroStep = null;
-          renderAll();
-        },
-        onOpenInnkeeperMenu: () => {
-          soundEngine.playSfx('ui_click');
-          app.tavernMode = 'innkeeper_menu';
-          renderAll();
-        },
-        onCloseInnkeeperMenu: () => {
-          soundEngine.playSfx('ui_click');
-          app.tavernMode = 'hub';
-          renderAll();
-        },
-        onOpenSaveModal: () => {
-          soundEngine.playSfx('ui_click');
-          openSlotsModal('save');
-        },
-        onReplayIntro: () => {
-          soundEngine.playSfx('ui_click');
-          app.tavernMode = 'intro';
-          app.tavernIntroStep = 0;
-          renderAll();
-        },
-        onChangeCharacter: () => {
-          soundEngine.playSfx('ui_click');
-          app.screen = 'charselect';
-          renderAll();
-        },
-        onBackToTitle: () => {
-          soundEngine.playSfx('ui_click');
-          returnToTitle();
-        },
-        onToggleMute: handleToggleMute,
-        onToggleAudioPanel: handleToggleAudioPanel,
-      }
-    );
+            renderAll();
+          },
+          onOpenInnkeeperMenu: () => {
+            soundEngine.playSfx('ui_click');
+            app.tavernMode = 'innkeeper_menu';
+            renderAll();
+          },
+          onCloseInnkeeperMenu: () => {
+            soundEngine.playSfx('ui_click');
+            app.tavernMode = 'hub';
+            renderAll();
+          },
+          onOpenSaveModal: () => {
+            soundEngine.playSfx('ui_click');
+            openSlotsModal('save');
+          },
+          onReplayIntro: () => {
+            soundEngine.playSfx('ui_click');
+            app.tavernMode = 'intro';
+            app.tavernIntroStep = 0;
+            renderAll();
+          },
+          onChangeCharacter: () => {
+            soundEngine.playSfx('ui_click');
+            app.screen = 'charselect';
+            renderAll();
+          },
+          onBackToTitle: () => {
+            soundEngine.playSfx('ui_click');
+            returnToTitle();
+          },
+          onToggleMute: handleToggleMute,
+          onToggleAudioPanel: handleToggleAudioPanel,
+        }
+      );
+    }
     if (!app.modalOpen) {
       const sameMode = app.kbdFocus.scope === 'tavern' && app.kbdFocus.tavernMode === app.tavernMode;
       syncScopeFocus('tavern', sameMode);
@@ -2127,7 +2267,7 @@ function getFocusableElements(scope) {
     return Array.from(root.querySelectorAll('button.inv-slot.modal-slot, button.retro-btn:not(:disabled)'));
   }
   if (scope === 'tavern') {
-    return Array.from(root.querySelectorAll('button.area-pill:not(:disabled), button.retro-btn:not(:disabled)'));
+    return Array.from(root.querySelectorAll('button.area-pill:not(:disabled), button.card-item:not(:disabled), button.retro-btn:not(:disabled)'));
   }
   if (scope === 'combat') {
     return Array.from(root.querySelectorAll('button.combat-btn:not(:disabled)'));
@@ -2151,6 +2291,12 @@ function getElementFocusAnchor(el) {
   }
   if (el.dataset?.csGender) {
     return `cs-gender:${el.dataset.csGender}`;
+  }
+  if (el.dataset?.cardIndex !== undefined) {
+    return `card:${el.dataset.cardIndex}`;
+  }
+  if (el.dataset?.cardOpponent) {
+    return `card-opp:${el.dataset.cardOpponent}`;
   }
   if (el.id) return `id:${el.id}`;
   return null;
@@ -2214,6 +2360,22 @@ function getDefaultScopeFocusIndex(scope, els) {
     if (app.tavernMode === 'intro') {
       const nextIdx = els.findIndex((el) => el.id === 'intro-next-btn');
       if (nextIdx !== -1) return nextIdx;
+    }
+    if (app.tavernMode === 'card_lobby') {
+      const oppIdx = els.findIndex((el) => Boolean(el.dataset?.cardOpponent));
+      if (oppIdx !== -1) return oppIdx;
+    }
+    if (app.tavernMode === 'card_duel') {
+      if (app.cardDuel?.status !== 'active') {
+        const rematchIdx = els.findIndex((el) => el.id === 'card-rematch-btn');
+        if (rematchIdx !== -1) return rematchIdx;
+        const exitIdx = els.findIndex((el) => el.id === 'card-exit-btn');
+        if (exitIdx !== -1) return exitIdx;
+      }
+      const cardIdx = els.findIndex((el) => el.dataset?.cardIndex !== undefined);
+      if (cardIdx !== -1) return cardIdx;
+      const endTurnIdx = els.findIndex((el) => el.id === 'card-end-turn-btn');
+      if (endTurnIdx !== -1) return endTurnIdx;
     }
     const allocIdx = els.findIndex((el) => el.classList.contains('stat-alloc-btn'));
     if (allocIdx !== -1) return allocIdx;
@@ -2304,7 +2466,21 @@ function syncScopeFocus(scope, preserveIndex = false) {
       scope === 'modal' && app.inventoryModalOpen && String(app.kbdFocus.anchor || '').startsWith('act:');
     const lostCombatAction =
       scope === 'combat' && String(app.kbdFocus.anchor || '').startsWith('combat:');
-    if (nextIdx === -1 && !lostMochilaAction && !lostCombatAction && app.kbdFocus.index >= 0) {
+    const cardDuelFinished =
+      scope === 'tavern' && app.tavernMode === 'card_duel' && app.cardDuel?.status !== 'active';
+    const lostCardChoice =
+      scope === 'tavern' &&
+      app.tavernMode === 'card_duel' &&
+      String(app.kbdFocus.anchor || '').startsWith('card:') &&
+      !els.some((el) => el.dataset?.cardIndex !== undefined);
+    if (
+      nextIdx === -1 &&
+      !lostMochilaAction &&
+      !lostCombatAction &&
+      !cardDuelFinished &&
+      !lostCardChoice &&
+      app.kbdFocus.index >= 0
+    ) {
       nextIdx = Math.min(app.kbdFocus.index, els.length - 1);
     }
   }
@@ -2446,6 +2622,17 @@ function handleUnifiedAction(action) {
       renderAll();
       return true;
     }
+    if (app.screen === 'tavern' && app.tavernMode === 'card_duel') {
+      soundEngine.playSfx('ui_click');
+      exitCardDuelToLobby();
+      return true;
+    }
+    if (app.screen === 'tavern' && app.tavernMode === 'card_lobby') {
+      soundEngine.playSfx('ui_click');
+      app.tavernMode = 'hub';
+      renderAll();
+      return true;
+    }
     if (app.screen === 'charselect' && !app.modalOpen) {
       soundEngine.playSfx('ui_click');
       returnToTitle();
@@ -2541,6 +2728,14 @@ function handleUnifiedAction(action) {
   }
 
   if (app.screen === 'tavern') {
+    if (
+      app.tavernMode === 'card_duel' &&
+      app.cardDuel?.status === 'active' &&
+      (action === 'quickAction' || action === 'shoulderRight')
+    ) {
+      handleEndCardTurn();
+      return true;
+    }
     return moveOrConfirmScope('tavern', action);
   }
 
@@ -2603,7 +2798,7 @@ for (const [scopeName, rootEl] of [
   ['combat', dom.combatViewport],
 ]) {
   rootEl.addEventListener('mouseover', (e) => {
-    const btn = e.target?.closest?.('button.retro-btn, button.area-pill, button.inv-slot.modal-slot, button.combat-btn');
+    const btn = e.target?.closest?.('button.retro-btn, button.area-pill, button.card-item, button.inv-slot.modal-slot, button.combat-btn');
     if (!btn || btn.disabled) return;
     const els = getFocusableElements(scopeName);
     const idx = els.indexOf(btn);
@@ -2679,6 +2874,22 @@ window.addEventListener('keydown', (e) => {
     if (key === 'tab') {
       e.preventDefault();
       handleUnifiedAction('shoulderRight');
+      return;
+    }
+  }
+
+  if (!app.modalOpen && app.screen === 'tavern' && app.tavernMode === 'card_duel' && app.cardDuel?.status === 'active') {
+    if (key >= '1' && key <= '5') {
+      const idx = Number(key) - 1;
+      if (idx < app.cardDuel.hand.length) {
+        e.preventDefault();
+        handlePlayCard(idx);
+      }
+      return;
+    }
+    if (key === 'e' || key === 'tab') {
+      e.preventDefault();
+      handleEndCardTurn();
       return;
     }
   }

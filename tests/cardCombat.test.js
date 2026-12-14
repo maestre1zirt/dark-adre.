@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  CARD_OPPONENTS,
+  CARDS,
+  FIELD_EFFECTS,
+  getStarterDeckForClass,
+} from '../src/data/cards.js';
+import {
+  BASE_MAX_ENERGY,
+  HAND_SIZE,
+  createCardDuel,
+  endPlayerTurn,
+  getEffectiveCardPreview,
+  getEnemyCardIntent,
+  playCard,
+} from '../src/engine/cardCombat.js';
+
+const NO_CRIT_RNG = () => 0.99;
+
+test('mazos iniciales de Berserker y Pícara tienen 12 cartas válidas y todas las categorías', () => {
+  for (const classId of ['berserker', 'rogue']) {
+    const deck = getStarterDeckForClass(classId);
+    assert.equal(deck.length, 12);
+    const types = new Set();
+    for (const id of deck) {
+      assert.ok(CARDS[id], `Carta desconocida en mazo ${classId}: ${id}`);
+      types.add(CARDS[id].type);
+    }
+    assert.ok(types.has('attack'));
+    assert.ok(types.has('defense'));
+    assert.ok(types.has('tactic'));
+    assert.ok(types.has('field'));
+  }
+});
+
+test('createCardDuel inicializa mano de 5 cartas, 3/3 energía y campo neutral', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    heroName: 'Freya',
+    stats: { maxHp: 52, armor: 2, attack: 12, luck: 15 },
+    opponentId: 'varek_practice',
+    rng: NO_CRIT_RNG,
+  });
+
+  assert.equal(duel.status, 'active');
+  assert.equal(duel.turn, 1);
+  assert.equal(duel.energy, BASE_MAX_ENERGY);
+  assert.equal(duel.maxEnergy, BASE_MAX_ENERGY);
+  assert.equal(duel.hand.length, HAND_SIZE);
+  assert.equal(duel.drawPile.length, 7);
+  assert.equal(duel.discardPile.length, 0);
+  assert.equal(duel.field.id, 'neutral');
+  assert.equal(duel.enemy.hp, CARD_OPPONENTS.varek_practice.hp);
+});
+
+test('gasta energía correctamente, rechaza cartas caras e implementa ataques múltiples y perforantes', () => {
+  const duel = createCardDuel({
+    classId: 'rogue',
+    stats: { maxHp: 46, armor: 1, attack: 10, luck: 10 },
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.hand = ['twin_slash', 'pierce_thrust', 'savage_cleave'];
+  duel.enemy.shield = 6;
+  duel.enemy.armor = 2;
+  const startHp = duel.enemy.hp;
+
+  // Estocada Perforante (1⚡, 7 daño) ignora Escudo y Armadura completos
+  const pierceRes = playCard(duel, 1, { rng: NO_CRIT_RNG });
+  assert.equal(pierceRes.played, true);
+  assert.equal(duel.energy, 2);
+  assert.equal(duel.enemy.shield, 6);
+  assert.equal(duel.enemy.hp, startHp - 7);
+
+  // Corte Doble (1⚡, 5 × 2 golpes) rompe escudo y golpea HP
+  const twinRes = playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(twinRes.played, true);
+  assert.equal(duel.energy, 1);
+  assert.equal(duel.enemy.shield, 0);
+  assert.ok(duel.enemy.hp < startHp - 7);
+
+  // Hachazo Desgarrador cuesta 2⚡ pero solo queda 1⚡ -> rechazado
+  const blockedRes = playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(blockedRes.played, false);
+  assert.equal(duel.energy, 1);
+});
+
+test('cartas de defensa otorgan escudo, armadura permanente y contraataque (Réplica)', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 52, armor: 1, attack: 10, luck: 10 },
+    opponentId: 'varek_practice',
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.hand = ['bastion_wall', 'riposte_stance'];
+  playCard(duel, 0, { rng: NO_CRIT_RNG }); // +13 esc, +2 ARM (2⚡)
+  assert.equal(duel.player.shield, 13);
+  assert.equal(duel.player.armor, 3);
+
+  playCard(duel, 0, { rng: NO_CRIT_RNG }); // +6 esc, réplica 7 (1⚡)
+  assert.equal(duel.player.shield, 19);
+  assert.equal(duel.player.riposte, 7);
+
+  const enemyHpBefore = duel.enemy.hp;
+  const playerHpBefore = duel.player.hp;
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG }); // Varek ataca por 7 -> absorbido por escudo y recibe réplica
+
+  assert.equal(duel.player.hp, playerHpBefore);
+  assert.ok(duel.enemy.hp < enemyHpBefore);
+  assert.equal(duel.turn, 2);
+  assert.equal(duel.player.shield, 0);
+  assert.equal(duel.energy, BASE_MAX_ENERGY);
+  assert.equal(duel.hand.length, HAND_SIZE);
+});
+
+test('cartas tácticas aplican bufos, nerfeos, robo y ganancia de energía', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 50, armor: 1, attack: 10, luck: 10 },
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.hand = ['battle_fury', 'hex_weakness', 'blood_pact', 'strike'];
+  duel.drawPile = ['iron_guard', 'spark_surge', 'venom_fang'];
+
+  playCard(duel, 0, { rng: NO_CRIT_RNG }); // Grito de Furia (+1 carta)
+  assert.equal(duel.player.buffs.furyTurns, 2);
+  assert.equal(duel.energy, 2);
+
+  playCard(duel, 0, { rng: NO_CRIT_RNG }); // Maldición de Niebla (weak + vuln)
+  assert.equal(duel.enemy.statuses.weakTurns, 2);
+  assert.equal(duel.enemy.statuses.vulnTurns, 2);
+
+  const intent = getEnemyCardIntent(duel);
+  assert.ok(intent.effectiveDamage < duel.enemy.intents[0].damage);
+
+  const preview = getEffectiveCardPreview(duel, 'strike');
+  assert.equal(preview.damageTrend, 'buff');
+  assert.ok(preview.damage > CARDS.strike.baseDamage);
+
+  playCard(duel, 0, { rng: NO_CRIT_RNG }); // Pacto Carmesí: -3 HP, +2 ⚡, roba 1
+  assert.equal(duel.player.hp, 47);
+  assert.equal(duel.energy, 3);
+});
+
+test('cartas de Campo cambian el escenario, aplican bufos/nerfeos globales y expiran tras 3 turnos', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 50, armor: 1, attack: 10, luck: 10 },
+    rng: NO_CRIT_RNG,
+  });
+
+  // 1) Niebla Carmesí: sube ataque y reduce escudos
+  duel.hand = ['field_crimson', 'strike', 'iron_guard'];
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.id, 'crimson_mist');
+  assert.equal(duel.field.turnsLeft, FIELD_EFFECTS.crimson_mist.durationTurns);
+
+  const crimsonStrike = getEffectiveCardPreview(duel, 'strike');
+  const crimsonShield = getEffectiveCardPreview(duel, 'iron_guard');
+  assert.equal(crimsonStrike.damageTrend, 'buff');
+  assert.equal(crimsonShield.shieldTrend, 'nerf');
+
+  // 2) Páramo de Hierro: reemplaza campo, sube defensa y reduce ataque
+  duel.hand = ['field_iron', 'strike', 'iron_guard'];
+  duel.energy = 3;
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.id, 'iron_barrens');
+  assert.equal(getEffectiveCardPreview(duel, 'strike').damageTrend, 'nerf');
+  assert.equal(getEffectiveCardPreview(duel, 'iron_guard').shieldTrend, 'buff');
+
+  // 3) Ciénaga Maldita: ataques aplican Veneno adicional
+  duel.hand = ['field_mire', 'strike'];
+  duel.energy = 3;
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.enemy.statuses.poisonTurns > 0);
+
+  // 4) Hoguera del Rescoldo: cura +3 HP al final del turno y expira a neutral tras 3 turnos
+  duel.hand = ['field_hearth'];
+  duel.energy = 3;
+  duel.player.hp = 40;
+  duel.enemy.intents = [{ id: 'idle_buff', type: 'defend', label: 'Espera', shield: 2, tone: 'buff' }];
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.player.hp, 43);
+  assert.equal(duel.field.turnsLeft, 2);
+
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.turnsLeft, 1);
+
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.field.id, 'neutral');
+});
+
+test('baraja descarte automáticamente al vaciar pila de robo y resuelve victoria/derrota', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 50, armor: 0, attack: 10, luck: 10 },
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.drawPile = ['strike'];
+  duel.discardPile = ['iron_guard', 'twin_slash', 'venom_fang', 'spark_surge', 'battle_fury'];
+  duel.hand = ['strike'];
+  duel.enemy.intents = [{ id: 'tap', type: 'attack', label: 'Toque', damage: 2, tone: 'warn' }];
+
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.hand.length, HAND_SIZE);
+  assert.equal(duel.discardPile.length, 0);
+
+  // Victoria al dejar enemigo en 0 HP
+  duel.hand = ['execution_edge'];
+  duel.energy = 3;
+  duel.enemy.hp = 4;
+  duel.enemy.shield = 0;
+  duel.enemy.armor = 0;
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.status, 'victory');
+
+  // Derrota cuando el rival mata al jugador
+  const loseDuel = createCardDuel({ classId: 'rogue', stats: { maxHp: 46, armor: 0 }, rng: NO_CRIT_RNG });
+  loseDuel.player.hp = 3;
+  loseDuel.player.shield = 0;
+  loseDuel.enemy.intents = [{ id: 'fatal', type: 'attack', label: 'Mortal', damage: 20, tone: 'danger' }];
+  endPlayerTurn(loseDuel, { rng: NO_CRIT_RNG });
+  assert.equal(loseDuel.status, 'defeat');
+});
