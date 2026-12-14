@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   CARD_OPPONENTS,
   CARDS,
@@ -227,4 +229,19 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
   loseDuel.enemy.intents = [{ id: 'fatal', type: 'attack', label: 'Mortal', damage: 20, tone: 'danger' }];
   endPlayerTurn(loseDuel, { rng: NO_CRIT_RNG });
   assert.equal(loseDuel.status, 'defeat');
+});
+
+test('las 4 cartas de muestra y sus campos asociados tienen arte PC-98 válido en disco', () => {
+  const sampleIds = ['savage_cleave', 'iron_guard', 'battle_fury', 'field_hearth'];
+  for (const id of sampleIds) {
+    assert.ok(CARDS[id]?.art, `Falta art en carta muestra ${id}`);
+  }
+  assert.ok(FIELD_EFFECTS.hearth_ember?.art, 'Falta art en campo hearth_ember');
+
+  for (const entry of [...Object.values(CARDS), ...Object.values(FIELD_EFFECTS)]) {
+    if (!entry.art) continue;
+    const fullPath = path.join(process.cwd(), entry.art);
+    assert.ok(fs.existsSync(fullPath), `Archivo de arte faltante: ${entry.art}`);
+    assert.ok(fs.statSync(fullPath).size > 0, `Archivo de arte vacío: ${entry.art}`);
+  }
 });

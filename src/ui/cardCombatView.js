@@ -139,7 +139,7 @@ export function renderCardLobbyView(
                 return `
                   <div class="card-deck-mini type-${c.type}">
                     <span class="card-mini-cost">${c.cost}⚡</span>
-                    ${iconImgHtml(c.icon)}
+                    ${c.art ? `<img class="card-mini-thumb" src="${c.art}" alt="${c.name}">` : iconImgHtml(c.icon)}
                     <span class="card-mini-name">${c.name}</span>
                     <span class="card-mini-type">${c.typeLabel}</span>
                   </div>
@@ -275,7 +275,7 @@ export function renderCardDuelView(
 
         <div class="card-center-stage panel">
           <div class="card-field-banner theme-${field.theme}">
-            ${iconImgHtml(field.icon)}
+            ${field.art ? `<img class="card-field-art-thumb" src="${field.art}" alt="${field.name}">` : iconImgHtml(field.icon)}
             <div>
               <div class="card-field-banner-title">${field.name.toUpperCase()}</div>
               <div class="card-field-banner-desc">${field.summary}</div>
@@ -372,8 +372,8 @@ export function renderCardDuelView(
                         <span class="card-type-tag">${card.typeLabel}</span>
                         ${hotkey ? `<span class="card-hotkey">${hotkey}</span>` : ''}
                       </div>
-                      <div class="card-item-art">
-                        ${iconImgHtml(card.icon)}
+                      <div class="card-item-art-window ${card.art ? 'has-art' : 'is-icon-fallback'}">
+                        ${card.art ? `<img class="card-art-img" src="${card.art}" alt="${card.name}">` : `<div class="card-art-fallback-icon">${iconImgHtml(card.icon)}</div>`}
                       </div>
                       <div class="card-item-name">${card.name.toUpperCase()}</div>
                       <div class="card-item-desc">${buildCardDynamicText(card, preview)}</div>
