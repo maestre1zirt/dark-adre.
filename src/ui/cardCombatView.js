@@ -13,11 +13,19 @@ import {
 } from '../engine/cardCombat.js';
 import { iconImgHtml } from './sprites.js';
 
-function buildCardVfxHtml(vfxList) {
+function buildTargetVfxHtml(vfxList) {
   if (!Array.isArray(vfxList) || vfxList.length === 0) return '';
   const elements = [];
   if (vfxList.includes('slash_quick')) {
     elements.push('<div class="vfx-slash vfx-slash-quick"></div>');
+  }
+  if (vfxList.includes('slash_twin')) {
+    elements.push('<div class="vfx-slash vfx-slash-twin-a"></div>');
+    elements.push('<div class="vfx-slash vfx-slash-twin-b"></div>');
+  }
+  if (vfxList.includes('slash_pierce')) {
+    elements.push('<div class="vfx-slash-pierce"></div>');
+    elements.push('<div class="vfx-ring vfx-ring-cyan"></div>');
   }
   if (vfxList.includes('slash_strong')) {
     elements.push('<div class="vfx-slash vfx-slash-strong"></div>');
@@ -28,24 +36,87 @@ function buildCardVfxHtml(vfxList) {
     elements.push('<div class="vfx-crit-burst"></div>');
     elements.push('<div class="vfx-ring vfx-ring-gold"></div>');
   }
-  if (vfxList.includes('defend_guard')) {
-    elements.push('<div class="vfx-guard-shield"></div>');
+  if (vfxList.includes('shield_barrier')) {
+    elements.push('<div class="vfx-shield-dome"></div>');
+    elements.push('<div class="vfx-shield-ring"></div>');
   }
-  if (vfxList.includes('skill_berserker')) {
-    elements.push('<div class="vfx-slash vfx-slash-fury"></div>');
+  if (vfxList.includes('riposte_aura')) {
+    elements.push('<div class="vfx-riposte-glint"></div>');
+  }
+  if (vfxList.includes('armor_fortify')) {
+    elements.push('<div class="vfx-ring vfx-ring-gold"></div>');
+  }
+  if (vfxList.includes('fury_aura')) {
+    elements.push('<div class="vfx-fury-flames"></div>');
     elements.push('<div class="vfx-ring vfx-ring-crimson"></div>');
+  }
+  if (vfxList.includes('energy_spark')) {
+    elements.push('<div class="vfx-energy-bolt"></div>');
+    elements.push('<div class="vfx-ring vfx-ring-gold"></div>');
+  }
+  if (vfxList.includes('blood_pact')) {
+    elements.push('<div class="vfx-blood-pulse"></div>');
+  }
+  if (vfxList.includes('hex_curse')) {
+    elements.push('<div class="vfx-hex-sigil"></div>');
+    elements.push('<div class="vfx-ring vfx-ring-violet"></div>');
+  }
+  if (vfxList.includes('status_bleed')) {
+    elements.push('<div class="vfx-bleed-burst"></div>');
+  }
+  if (vfxList.includes('status_poison')) {
+    elements.push('<div class="vfx-poison-cloud"></div>');
+  }
+  if (vfxList.includes('heal_ember')) {
+    elements.push('<div class="vfx-heal-ember"></div>');
   }
   if (vfxList.includes('riposte_counter')) {
     elements.push('<div class="vfx-slash vfx-slash-riposte"></div>');
     elements.push('<div class="vfx-ring vfx-ring-cyan"></div>');
   }
-  if (vfxList.includes('field_shift')) {
-    elements.push('<div class="vfx-field-wave"></div>');
-  }
   if (vfxList.includes('player_hurt')) {
     elements.push('<div class="vfx-player-hurt-flash"></div>');
   }
   return elements.join('');
+}
+
+function buildArenaVfxHtml(vfxList, lastPlayedCard) {
+  const elements = [];
+  if (Array.isArray(vfxList)) {
+    for (const theme of ['ember', 'crimson', 'iron', 'mire']) {
+      if (vfxList.includes(`field_wave_${theme}`)) {
+        elements.push(`<div class="arena-field-wave theme-${theme}"></div>`);
+      }
+    }
+    if (vfxList.includes('cast_attack')) elements.push('<div class="arena-cast-flash cast-attack"></div>');
+    if (vfxList.includes('cast_defense')) elements.push('<div class="arena-cast-flash cast-defense"></div>');
+    if (vfxList.includes('cast_tactic')) elements.push('<div class="arena-cast-flash cast-tactic"></div>');
+  }
+  if (lastPlayedCard) {
+    elements.push(
+      `<div class="card-cast-echo type-${lastPlayedCard.type}">
+         <span class="echo-type">${lastPlayedCard.typeLabel}</span>
+         <span class="echo-name">${lastPlayedCard.name.toUpperCase()}</span>
+       </div>`
+    );
+  }
+  return elements.join('');
+}
+
+function buildAmbientFieldHtml(theme) {
+  if (theme === 'ember') {
+    return Array.from({ length: 6 }, (_, i) => `<i class="field-mote mote-ember" style="--mote-x:${12 + i * 15}%; --mote-delay:${i * 0.45}s;"></i>`).join('');
+  }
+  if (theme === 'crimson') {
+    return Array.from({ length: 4 }, (_, i) => `<i class="field-mote mote-crimson" style="--mote-x:${15 + i * 22}%; --mote-delay:${i * 0.65}s;"></i>`).join('');
+  }
+  if (theme === 'iron') {
+    return Array.from({ length: 4 }, (_, i) => `<i class="field-mote mote-iron" style="--mote-x:${18 + i * 20}%; --mote-delay:${i * 0.55}s;"></i>`).join('');
+  }
+  if (theme === 'mire') {
+    return Array.from({ length: 6 }, (_, i) => `<i class="field-mote mote-mire" style="--mote-x:${10 + i * 16}%; --mote-delay:${i * 0.5}s;"></i>`).join('');
+  }
+  return '';
 }
 
 function summarizeDeckComposition(classId) {
@@ -214,17 +285,27 @@ export function renderCardDuelView(
   const enemyHpPct = Math.max(0, Math.min(100, Math.round((duel.enemy.hp / Math.max(1, duel.enemy.maxHp)) * 100)));
 
   const vfxList = isFreshAction ? duel.lastVfx || [] : [];
+  const playerVfx = isFreshAction ? duel.lastPlayerVfx || [] : [];
+  const enemyVfx = isFreshAction ? duel.lastEnemyVfx || [] : [];
+  const arenaVfx = isFreshAction ? duel.lastArenaVfx || [] : [];
+  const lastPlayedCard = isFreshAction ? duel.lastPlayedCard : null;
   const enemyPopups = isFreshAction ? (duel.lastPopups || []).filter((p) => p.target === 'enemy') : [];
   const playerPopups = isFreshAction ? (duel.lastPopups || []).filter((p) => p.target === 'player') : [];
+  const playerAnimClass = isFreshAction && duel.lastPlayerAnim ? `anim-${duel.lastPlayerAnim}` : '';
   const enemyAnimClass = isFreshAction && duel.lastEnemyAnim ? `anim-${duel.lastEnemyAnim}` : '';
   const fieldAnimClass = isFreshAction && vfxList.includes('field_shift') ? 'anim-field-shift' : '';
 
   const isVictory = duel.status === 'victory';
   const isDefeat = duel.status === 'defeat';
+  const handCount = duel.hand.length;
+  const fanAngleStep = handCount <= 5 ? 4.8 : handCount <= 6 ? 3.8 : 3.0;
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
     <div class="card-duel-layout field-theme-${field.theme} ${fieldAnimClass}">
+      <div class="field-ambient-layer" aria-hidden="true">${buildAmbientFieldHtml(field.theme)}</div>
+      <div class="card-arena-vfx-layer" aria-hidden="true">${isFreshAction ? buildArenaVfxHtml(arenaVfx, lastPlayedCard) : ''}</div>
+
       <div class="card-duel-top">
         <div class="card-duel-title-group">
           <span class="board-class-name">${duel.opponentTitle.toUpperCase()}</span>
@@ -244,11 +325,14 @@ export function renderCardDuelView(
 
       <div class="card-duel-middle">
         <div class="card-combatant-card panel hero-side">
-          <div class="card-portrait-box">
+          <div class="card-portrait-box ${playerAnimClass}">
             <div class="enemy-float-layer" aria-hidden="true">
               ${playerPopups
                 .map((p, idx) => `<span class="float-text ${p.kind}" style="animation-delay:${idx * 90}ms">${p.text}</span>`)
                 .join('')}
+            </div>
+            <div class="combat-vfx-layer" aria-hidden="true">
+              ${buildTargetVfxHtml(playerVfx)}
             </div>
             <img src="${heroPortrait}" alt="${duel.player.name}" class="card-combatant-portrait">
             ${duel.player.shield > 0 ? `<span class="card-shield-badge">${iconImgHtml('shield')} ${duel.player.shield}</span>` : ''}
@@ -294,7 +378,7 @@ export function renderCardDuelView(
                 .join('')}
             </div>
             <div class="combat-vfx-layer" aria-hidden="true">
-              ${buildCardVfxHtml(vfxList)}
+              ${buildTargetVfxHtml(enemyVfx)}
             </div>
             <img src="${duel.enemy.portrait}" alt="${duel.enemy.name}" class="card-combatant-portrait">
             ${duel.enemy.shield > 0 ? `<span class="card-shield-badge">${iconImgHtml('shield')} ${duel.enemy.shield}</span>` : ''}
@@ -349,39 +433,45 @@ export function renderCardDuelView(
         }
       </div>
 
-      <div class="card-hand-row ${duel.status !== 'active' ? 'is-finished' : ''}">
-        ${
-          duel.hand.length === 0
-            ? '<div class="card-hand-empty muted-text">Sin cartas en mano. Pulsa FIN DE TURNO [E] para robar 5 nuevas.</div>'
-            : duel.hand
-                .map((cardId, idx) => {
-                  const preview = getEffectiveCardPreview(duel, cardId);
-                  if (!preview) return '';
-                  const { card, playable } = preview;
-                  const hotkey = idx < 5 ? `[${idx + 1}]` : '';
-                  return `
-                    <button
-                      type="button"
-                      class="card-item card-type-${card.type} ${playable ? '' : 'unplayable'}"
-                      data-card-index="${idx}"
-                      ${playable ? '' : 'disabled'}
-                      title="${card.description}"
-                    >
-                      <div class="card-item-head">
-                        <span class="card-cost-orb">${card.cost}⚡</span>
-                        <span class="card-type-tag">${card.typeLabel}</span>
-                        ${hotkey ? `<span class="card-hotkey">${hotkey}</span>` : ''}
-                      </div>
-                      <div class="card-item-art-window ${card.art ? 'has-art' : 'is-icon-fallback'}">
-                        ${card.art ? `<img class="card-art-img" src="${card.art}" alt="${card.name}">` : `<div class="card-art-fallback-icon">${iconImgHtml(card.icon)}</div>`}
-                      </div>
-                      <div class="card-item-name">${card.name.toUpperCase()}</div>
-                      <div class="card-item-desc">${buildCardDynamicText(card, preview)}</div>
-                    </button>
-                  `;
-                })
-                .join('')
-        }
+      <div class="card-hand-stage">
+        <div class="card-hand-row card-fan ${duel.status !== 'active' ? 'is-finished' : ''}">
+          ${
+            handCount === 0
+              ? '<div class="card-hand-empty muted-text">Sin cartas en mano. Pulsa FIN DE TURNO [E] para robar 5 nuevas.</div>'
+              : duel.hand
+                  .map((cardId, idx) => {
+                    const preview = getEffectiveCardPreview(duel, cardId);
+                    if (!preview) return '';
+                    const { card, playable } = preview;
+                    const hotkey = idx < 5 ? `[${idx + 1}]` : '';
+                    const offset = idx - (handCount - 1) / 2;
+                    const fanAngle = (offset * fanAngleStep).toFixed(2);
+                    const fanY = Math.round(offset * offset * 4.2);
+                    return `
+                      <button
+                        type="button"
+                        class="card-item card-type-${card.type} ${playable ? '' : 'unplayable'}"
+                        data-card-index="${idx}"
+                        style="--fan-angle:${fanAngle}deg; --fan-y:${fanY}px; --fan-z:${idx + 2};"
+                        ${playable ? '' : 'disabled'}
+                        title="${card.description}"
+                      >
+                        <div class="card-item-head">
+                          <span class="card-cost-orb">${card.cost}⚡</span>
+                          <span class="card-type-tag">${card.typeLabel}</span>
+                          ${hotkey ? `<span class="card-hotkey">${hotkey}</span>` : ''}
+                        </div>
+                        <div class="card-item-art-window ${card.art ? 'has-art' : 'is-icon-fallback'}">
+                          ${card.art ? `<img class="card-art-img" src="${card.art}" alt="${card.name}">` : `<div class="card-art-fallback-icon">${iconImgHtml(card.icon)}</div>`}
+                        </div>
+                        <div class="card-item-name">${card.name.toUpperCase()}</div>
+                        <div class="card-item-desc">${buildCardDynamicText(card, preview)}</div>
+                      </button>
+                    `;
+                  })
+                  .join('')
+          }
+        </div>
       </div>
     </div>
   `;

@@ -2427,7 +2427,7 @@ function applyKbdFocus(scope, nextIndex, { scroll = true, previewMochila = false
     index: idx,
     anchor,
   };
-  if (scroll && typeof target.scrollIntoView === 'function') {
+  if (scroll && !(scope === 'tavern' && app.tavernMode === 'card_duel') && typeof target.scrollIntoView === 'function') {
     target.scrollIntoView({ block: 'nearest' });
   }
   if (

@@ -245,3 +245,37 @@ test('las 4 cartas de muestra y sus campos asociados tienen arte PC-98 válido e
     assert.ok(fs.statSync(fullPath).size > 0, `Archivo de arte vacío: ${entry.art}`);
   }
 });
+
+test('cada tipo de carta registra VFX propios en lastPlayerVfx, lastEnemyVfx y lastArenaVfx', () => {
+  const duel = createCardDuel({ classId: 'berserker', stats: { maxHp: 52, attack: 10, armor: 1 }, rng: NO_CRIT_RNG });
+
+  duel.hand = ['twin_slash', 'riposte_stance', 'battle_fury', 'hex_weakness', 'field_hearth'];
+  duel.drawPile = ['strike', 'iron_guard'];
+  duel.energy = 10;
+
+  // Ataque doble
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastEnemyVfx.includes('slash_twin'));
+  assert.ok(duel.lastArenaVfx.includes('cast_attack'));
+  assert.equal(duel.lastPlayedCard?.id, 'twin_slash');
+
+  // Defensa con réplica
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastPlayerVfx.includes('shield_barrier'));
+  assert.ok(duel.lastPlayerVfx.includes('riposte_aura'));
+  assert.ok(duel.lastArenaVfx.includes('cast_defense'));
+
+  // Táctica Furia
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastPlayerVfx.includes('fury_aura'));
+  assert.ok(duel.lastArenaVfx.includes('cast_tactic'));
+
+  // Táctica Maldición
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastEnemyVfx.includes('hex_curse'));
+
+  // Carta de Campo
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.ok(duel.lastArenaVfx.includes('field_shift'));
+  assert.ok(duel.lastArenaVfx.includes('field_wave_ember'));
+});
