@@ -249,18 +249,8 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
   assert.equal(loseDuel.status, 'defeat');
 });
 
-test('las cartas ilustradas y los 4 terrenos de Campo tienen arte PC-98 válido en disco', () => {
-  const expectedCardArts = [
-    'pierce_thrust',
-    'savage_cleave',
-    'iron_guard',
-    'battle_fury',
-    'field_hearth',
-    'field_crimson',
-    'field_iron',
-    'field_mire',
-  ];
-  for (const id of expectedCardArts) {
+test('las 19 cartas y los 4 terrenos de Campo tienen arte PC-98 válido en disco', () => {
+  for (const id of Object.keys(CARDS)) {
     assert.ok(CARDS[id]?.art, `Falta art en carta ${id}`);
   }
   for (const fid of ['neutral', 'hearth_ember', 'crimson_mist', 'iron_barrens', 'cursed_mire']) {
@@ -343,7 +333,7 @@ test('getCardCatalogIds y getCardIllustrationStats devuelven las 19 cartas orden
   assert.ok(firstDefense > 0 && firstTactic > firstDefense && firstField > firstTactic);
 
   const stats = getCardIllustrationStats();
-  assert.deepEqual(stats, { total: 19, illustrated: 8, pending: 11 });
+  assert.deepEqual(stats, { total: 19, illustrated: 19, pending: 0 });
 });
 
 test('mano del rival (abanico), descuento por turno, recarga y metadatos de lanzamiento/robo 3D', () => {

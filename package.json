@@ -1,6 +1,6 @@
 {
   "name": "dark-adre",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Roguelite RPG táctico por turnos con estética PC-98 y filtro CRT",
   "type": "module",
   "scripts": {
