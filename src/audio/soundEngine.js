@@ -844,6 +844,35 @@ export function createSoundEngine(initialState) {
         playFmNote(sfxGain, 659.25, t + 0.055, 0.08, { carrierType: 'triangle', modRatio: 2, modIndex: 1.3, gain: 0.22 });
         playFmNote(sfxGain, 783.99, t + 0.11, 0.13, { carrierType: 'sine', modRatio: 1, modIndex: 1.0, gain: 0.24 });
         break;
+      case 'combo_tier_2':
+        playFmNote(sfxGain, 523.25, t, 0.07, { carrierType: 'triangle', modRatio: 2, modIndex: 1.3, gain: 0.20 });
+        playFmNote(sfxGain, 659.25, t + 0.055, 0.08, { carrierType: 'triangle', modRatio: 2, modIndex: 1.3, gain: 0.22 });
+        playFmNote(sfxGain, 783.99, t + 0.11, 0.14, { carrierType: 'sine', modRatio: 1, modIndex: 1.0, gain: 0.24 });
+        break;
+      case 'combo_tier_3':
+        playNoise(sfxGain, t, 0.09, { filterType: 'highpass', freq: 3200, q: 1.8, gain: 0.20 });
+        playFmNote(sfxGain, 659.25, t, 0.065, { carrierType: 'triangle', modRatio: 2, modIndex: 1.5, gain: 0.21 });
+        playFmNote(sfxGain, 830.61, t + 0.05, 0.07, { carrierType: 'triangle', modRatio: 2, modIndex: 1.5, gain: 0.22 });
+        playFmNote(sfxGain, 987.77, t + 0.10, 0.08, { carrierType: 'triangle', modRatio: 2, modIndex: 1.6, gain: 0.23 });
+        playFmNote(sfxGain, 1318.5, t + 0.15, 0.15, { carrierType: 'sine', modRatio: 1.5, modIndex: 1.2, gain: 0.25 });
+        break;
+      case 'combo_tier_4':
+        playNoise(sfxGain, t, 0.16, { filterType: 'bandpass', freq: 2600, q: 1.4, gain: 0.26 });
+        playFmNote(sfxGain, 110, t + 0.02, 0.26, { carrierType: 'sawtooth', modRatio: 1.5, modIndex: 2.2, gain: 0.25, endFreq: 48 });
+        playFmNote(sfxGain, 783.99, t, 0.06, { carrierType: 'triangle', modRatio: 2, modIndex: 1.6, gain: 0.22 });
+        playFmNote(sfxGain, 987.77, t + 0.045, 0.065, { carrierType: 'triangle', modRatio: 2, modIndex: 1.7, gain: 0.23 });
+        playFmNote(sfxGain, 1174.66, t + 0.09, 0.075, { carrierType: 'triangle', modRatio: 2, modIndex: 1.8, gain: 0.24 });
+        playFmNote(sfxGain, 1567.98, t + 0.14, 0.18, { carrierType: 'sine', modRatio: 2, modIndex: 1.4, gain: 0.26 });
+        break;
+      case 'combo_tier_5':
+        playNoise(sfxGain, t, 0.26, { filterType: 'bandpass', freq: 2400, q: 1.2, gain: 0.30 });
+        playFmNote(sfxGain, 95, t, 0.34, { carrierType: 'sawtooth', modRatio: 2, modIndex: 2.6, gain: 0.30, endFreq: 38 });
+        playFmNote(sfxGain, 880, t, 0.06, { carrierType: 'square', modRatio: 2, modIndex: 1.6, gain: 0.20 });
+        playFmNote(sfxGain, 1108.73, t + 0.045, 0.065, { carrierType: 'square', modRatio: 2, modIndex: 1.7, gain: 0.21 });
+        playFmNote(sfxGain, 1318.51, t + 0.09, 0.07, { carrierType: 'triangle', modRatio: 2, modIndex: 1.8, gain: 0.23 });
+        playFmNote(sfxGain, 1760, t + 0.135, 0.085, { carrierType: 'triangle', modRatio: 2, modIndex: 1.8, gain: 0.25 });
+        playFmNote(sfxGain, 2217.46, t + 0.185, 0.22, { carrierType: 'sine', modRatio: 1.5, modIndex: 1.5, gain: 0.26 });
+        break;
       case 'card_play':
         playNoise(sfxGain, t, 0.05, { filterType: 'highpass', freq: 1500, q: 1.2, gain: 0.22 });
         playFmNote(sfxGain, 440, t, 0.07, { carrierType: 'square', modRatio: 1.5, modIndex: 1.5, gain: 0.19, endFreq: 660 });

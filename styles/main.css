@@ -5182,3 +5182,419 @@ html, body {
   color: var(--text-muted);
   text-align: center;
 }
+
+/* =========================================================
+   SISTEMA PROGRESIVO DE COMBOS (MARCO, RAYOS, MANO)
+   ========================================================= */
+.combo-screen-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  overflow: hidden;
+}
+
+.combo-frame-surge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  border: 2px solid #ffe082;
+  box-shadow: inset 0 0 18px rgba(255, 224, 130, 0.36);
+  animation: comboFramePulse 0.56s ease-out forwards;
+}
+
+.combo-frame-surge.owner-enemy {
+  border-color: #ff5b6e;
+  box-shadow: inset 0 0 20px rgba(255, 76, 98, 0.42);
+}
+
+.combo-frame-surge.tier-3 {
+  border-width: 3px;
+  box-shadow: inset 0 0 28px rgba(125, 227, 255, 0.46), inset 0 0 10px rgba(255, 224, 130, 0.5);
+}
+
+.combo-frame-surge.tier-3.owner-enemy {
+  box-shadow: inset 0 0 28px rgba(202, 114, 255, 0.46), inset 0 0 10px rgba(255, 92, 114, 0.52);
+}
+
+.combo-frame-surge.tier-4 {
+  border-width: 4px;
+  box-shadow: inset 0 0 42px rgba(125, 227, 255, 0.62), inset 0 0 18px rgba(255, 224, 130, 0.68);
+}
+
+.combo-frame-surge.tier-4.owner-enemy {
+  box-shadow: inset 0 0 42px rgba(202, 114, 255, 0.62), inset 0 0 18px rgba(255, 70, 96, 0.68);
+}
+
+.combo-frame-surge.tier-5 {
+  border-width: 5px;
+  box-shadow: inset 0 0 58px rgba(125, 232, 255, 0.8), inset 0 0 26px rgba(255, 240, 166, 0.85);
+}
+
+.combo-frame-surge.tier-5.owner-enemy {
+  box-shadow: inset 0 0 58px rgba(214, 118, 255, 0.8), inset 0 0 26px rgba(255, 66, 94, 0.85);
+}
+
+@keyframes comboFramePulse {
+  0% { opacity: 0.96; transform: scale(1); }
+  45% { opacity: 0.82; }
+  100% { opacity: 0; transform: scale(1.01); }
+}
+
+.combo-lightning-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 45%, rgba(186, 244, 255, 0.28) 0%, transparent 72%);
+  animation: comboFlash 0.42s ease-out forwards;
+}
+
+.combo-lightning-flash.owner-enemy {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 118, 152, 0.3) 0%, transparent 72%);
+}
+
+.combo-lightning-flash.tier-5 {
+  background: radial-gradient(circle at 50% 45%, rgba(255, 248, 200, 0.42) 0%, rgba(110, 224, 255, 0.2) 55%, transparent 80%);
+}
+
+@keyframes comboFlash {
+  0% { opacity: 0.9; }
+  25% { opacity: 0.35; }
+  45% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+.combo-electric-ring {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  margin-top: -60px;
+  border-radius: 50%;
+  border: 3px solid #ffe082;
+  opacity: 0;
+  animation: comboRingWave 0.56s ease-out forwards;
+}
+
+.combo-electric-ring.owner-enemy { border-color: #ff6e7a; }
+.combo-electric-ring.tier-3 { border-color: #7de3ff; border-width: 3.5px; }
+.combo-electric-ring.tier-4 { border-color: #9cecff; border-width: 4px; }
+.combo-electric-ring.tier-5 { border-color: #fff2b2; border-width: 5px; }
+
+@keyframes comboRingWave {
+  0% { transform: scale(0.45); opacity: 0.95; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+
+.combo-bolt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  animation: comboBoltStrike 0.48s steps(2, end) forwards;
+}
+
+.combo-bolt.bolt-b {
+  animation-delay: 55ms;
+}
+
+.combo-bolt.bolt-c {
+  animation-delay: 110ms;
+}
+
+.combo-bolt polyline {
+  fill: none;
+  stroke-linejoin: miter;
+  stroke-linecap: square;
+}
+
+.combo-bolt .bolt-glow {
+  stroke: rgba(94, 212, 255, 0.72);
+  stroke-width: 2.2;
+}
+
+.combo-bolt .bolt-core {
+  stroke: #fff7d1;
+  stroke-width: 0.9;
+}
+
+.combo-bolt.owner-enemy .bolt-glow {
+  stroke: rgba(210, 86, 255, 0.76);
+}
+
+.combo-bolt.owner-enemy .bolt-core {
+  stroke: #ffd4dc;
+}
+
+.combo-bolt.tier-5 .bolt-glow {
+  stroke-width: 2.8;
+}
+
+@keyframes comboBoltStrike {
+  0% { opacity: 1; }
+  25% { opacity: 0.3; }
+  50% { opacity: 0.95; }
+  75% { opacity: 0.4; }
+  100% { opacity: 0; }
+}
+
+.combo-storm-banner {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  background: rgba(20, 10, 14, 0.92);
+  border: 2px solid #ffe082;
+  color: #fff3bd;
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  letter-spacing: 1px;
+  box-shadow: 0 0 16px rgba(125, 227, 255, 0.65);
+  animation: comboStormBannerAnim 0.7s ease-out forwards;
+}
+
+.combo-storm-banner.owner-enemy {
+  border-color: #ff6e7a;
+  color: #ffd0d8;
+  box-shadow: 0 0 16px rgba(255, 78, 108, 0.65);
+}
+
+@keyframes comboStormBannerAnim {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.75); }
+  20% { opacity: 1; transform: translateX(-50%) scale(1.1); }
+  80% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.96); }
+}
+
+.card-duel-layout.anim-combo-shake-3 {
+  animation: comboShake3 0.28s steps(2, end);
+}
+.card-duel-layout.anim-combo-shake-4 {
+  animation: comboShake4 0.34s steps(2, end);
+}
+.card-duel-layout.anim-combo-shake-5 {
+  animation: comboShake5 0.42s steps(2, end);
+}
+
+@keyframes comboShake3 {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-2px, 2px); }
+  50% { transform: translate(2px, -2px); }
+  75% { transform: translate(-2px, -1px); }
+}
+
+@keyframes comboShake4 {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-4px, 3px); }
+  40% { transform: translate(4px, -3px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(3px, 2px); }
+}
+
+@keyframes comboShake5 {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-6px, 4px); }
+  30% { transform: translate(6px, -4px); }
+  45% { transform: translate(-5px, -3px); }
+  60% { transform: translate(5px, 3px); }
+  80% { transform: translate(-3px, 2px); }
+}
+
+/* Cartas de tu mano cargadas durante combo activo */
+.card-fan.combo-charged-tier-2 .card-item:not(:disabled) {
+  box-shadow: 0 5px 0 #070305, 0 0 12px rgba(255, 224, 130, 0.32), inset 2px 2px 0 rgba(255, 240, 210, 0.22);
+}
+.card-fan.combo-charged-tier-3 .card-item:not(:disabled) {
+  box-shadow: 0 5px 0 #070305, 0 0 16px rgba(125, 227, 255, 0.44), inset 2px 2px 0 rgba(200, 246, 255, 0.32);
+}
+.card-fan.combo-charged-tier-4 .card-item:not(:disabled),
+.card-fan.combo-charged-tier-5 .card-item:not(:disabled) {
+  border-color: #ffe28a;
+  box-shadow: 0 5px 0 #070305, 0 0 22px rgba(130, 234, 255, 0.62), inset 0 0 10px rgba(255, 228, 138, 0.35);
+}
+
+.table-card-front.combo-glow-tier-3 {
+  box-shadow: 0 5px 0 #070305, 0 0 22px rgba(125, 227, 255, 0.55), inset 0 0 12px rgba(255, 232, 160, 0.25);
+}
+.table-card-front.combo-glow-tier-4,
+.table-card-front.combo-glow-tier-5 {
+  box-shadow: 0 5px 0 #070305, 0 0 30px rgba(125, 234, 255, 0.78), inset 0 0 16px rgba(255, 238, 166, 0.36);
+}
+.table-card-front.from-enemy.combo-glow-tier-3,
+.table-card-front.from-enemy.combo-glow-tier-4,
+.table-card-front.from-enemy.combo-glow-tier-5 {
+  box-shadow: 0 5px 0 #070305, 0 0 28px rgba(255, 78, 108, 0.76), inset 0 0 14px rgba(210, 110, 255, 0.35);
+}
+
+.table-combo-badge.tier-3,
+.player-combo-pill.tier-3 {
+  border-color: #7de3ff;
+  color: #d8f8ff;
+  box-shadow: 0 0 12px rgba(125, 227, 255, 0.5);
+}
+.table-combo-badge.tier-4,
+.table-combo-badge.tier-5,
+.player-combo-pill.tier-4,
+.player-combo-pill.tier-5 {
+  border-color: #fff0a8;
+  color: #fff8d4;
+  background: linear-gradient(180deg, #5e2c14 0%, #261016 100%);
+  box-shadow: 0 0 16px rgba(255, 224, 120, 0.72), 0 0 8px rgba(125, 227, 255, 0.6);
+}
+.table-combo-badge.from-enemy.tier-3,
+.table-combo-badge.from-enemy.tier-4,
+.table-combo-badge.from-enemy.tier-5 {
+  border-color: #ff8ea2;
+  color: #ffe0e6;
+  background: linear-gradient(180deg, #631628 0%, #260711 100%);
+  box-shadow: 0 0 16px rgba(255, 74, 108, 0.75);
+}
+
+/* =========================================================
+   EFECTOS VISUALES PERSISTENTES EN PORTADAS DE PERSONAJES
+   ========================================================= */
+.portrait-status-fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+
+.card-portrait-box.has-fx-shield { border-color: #6ea8e0; }
+.card-portrait-box.has-fx-poison { border-color: #54b861; }
+.card-portrait-box.has-fx-bleed { border-color: #d4424e; }
+.card-portrait-box.has-fx-fury { border-color: #f08a38; }
+.card-portrait-box.has-fx-riposte { border-color: #6fe3ef; }
+.card-portrait-box.has-fx-vuln { border-color: #b46be0; }
+
+.portrait-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.portrait-fx-shield {
+  box-shadow: inset 0 0 18px rgba(96, 174, 245, 0.42), inset 0 0 4px rgba(176, 224, 255, 0.62);
+  border: 1px solid rgba(132, 204, 255, 0.55);
+  animation: fxShieldPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes fxShieldPulse {
+  0%, 100% { opacity: 0.58; }
+  50% { opacity: 0.96; }
+}
+
+.portrait-fx-poison {
+  box-shadow: inset 0 -18px 22px rgba(48, 148, 66, 0.34), inset 0 0 10px rgba(84, 200, 104, 0.32);
+}
+
+.fx-bubble {
+  position: absolute;
+  bottom: 18%;
+  left: var(--fx-x, 20%);
+  width: 5px;
+  height: 5px;
+  background: #84f28e;
+  border: 1px solid #2b6b32;
+  opacity: 0;
+  animation: fxPoisonRise 1.75s linear var(--fx-delay, 0s) infinite;
+}
+
+@keyframes fxPoisonRise {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  20% { opacity: 0.92; }
+  80% { opacity: 0.78; }
+  100% { transform: translateY(-68px) scale(1.1); opacity: 0; }
+}
+
+.portrait-fx-bleed {
+  box-shadow: inset 0 16px 20px rgba(176, 30, 46, 0.34), inset 0 0 10px rgba(212, 54, 72, 0.35);
+}
+
+.fx-drop {
+  position: absolute;
+  top: 2px;
+  left: var(--fx-x, 24%);
+  width: 3px;
+  height: 7px;
+  background: #e6394c;
+  box-shadow: 0 1px 0 #660f19;
+  opacity: 0;
+  animation: fxBleedDrip 1.45s ease-in var(--fx-delay, 0s) infinite;
+}
+
+@keyframes fxBleedDrip {
+  0% { transform: translateY(0); opacity: 0; }
+  18% { opacity: 0.95; }
+  85% { opacity: 0.85; }
+  100% { transform: translateY(58px); opacity: 0; }
+}
+
+.portrait-fx-fury {
+  box-shadow: inset 0 -20px 24px rgba(232, 92, 32, 0.42), inset 0 0 12px rgba(255, 168, 62, 0.4);
+}
+
+.fx-ember {
+  position: absolute;
+  bottom: 16%;
+  left: var(--fx-x, 30%);
+  width: 4px;
+  height: 6px;
+  background: #ffb24a;
+  box-shadow: 0 -2px 0 #ff5938;
+  opacity: 0;
+  animation: fxFuryRise 1.25s ease-out var(--fx-delay, 0s) infinite;
+}
+
+@keyframes fxFuryRise {
+  0% { transform: translateY(0) scale(0.9); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-76px) scale(0.6); opacity: 0; }
+}
+
+.portrait-fx-riposte .fx-glint {
+  position: absolute;
+  top: 0;
+  left: -30%;
+  width: 24%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(130, 240, 255, 0.34), transparent);
+  transform: skewX(-18deg);
+  animation: fxRiposteSweep 2.1s ease-in-out infinite;
+}
+
+@keyframes fxRiposteSweep {
+  0% { left: -35%; opacity: 0; }
+  25% { opacity: 0.9; }
+  55% { left: 115%; opacity: 0; }
+  100% { left: 115%; opacity: 0; }
+}
+
+.portrait-fx-vuln {
+  border: 2px dashed rgba(196, 114, 245, 0.58);
+  box-shadow: inset 0 0 14px rgba(176, 78, 224, 0.34);
+  animation: fxVulnPulse 1.6s steps(2, end) infinite;
+}
+
+@keyframes fxVulnPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.92; }
+}
+
+.portrait-fx-weak {
+  background: linear-gradient(180deg, rgba(24, 18, 44, 0.46) 0%, rgba(18, 12, 34, 0.14) 36%, transparent 65%);
+  animation: fxWeakDrift 2.4s ease-in-out infinite;
+}
+
+@keyframes fxWeakDrift {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 0.95; }
+}

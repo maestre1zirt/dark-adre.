@@ -11,6 +11,12 @@ export const HAND_SIZE = 5;
 export const MAX_HAND_SIZE = 8;
 export const ENEMY_HAND_SIZE = 5;
 
+export function getComboTier(comboCount) {
+  if ((comboCount || 0) < 2) return 0;
+  if (comboCount >= 5) return 5;
+  return comboCount;
+}
+
 export function shuffleCards(list, rng = Math.random) {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -689,6 +695,14 @@ function resolvePlayedCard(duel, { actorRole, card, sourceSlotOffset = 0, comboC
     appendLog(duel, `${isPlayer ? 'Jugaste' : `${actor.name} jugó`} ${card.name}.`);
   }
 
+  const comboTier = getComboTier(comboCount);
+  if (duel.lastTableCard) {
+    duel.lastTableCard.comboTier = comboTier;
+  }
+  if (comboTier >= 2) {
+    addArenaVfx(duel, `combo_tier_${comboTier}`);
+    addArenaVfx(duel, `combo_owner_${actorRole}`);
+  }
   duel.lastComboSynergy = synergyTag;
 }
 
@@ -752,8 +766,9 @@ export function playCard(duel, handIndex, { rng = Math.random } = {}) {
     rng,
   });
 
-  if (duel.playerComboCount >= 2) {
-    addSfx(duel, 'combo_chime');
+  const playerComboTier = getComboTier(duel.playerComboCount);
+  if (playerComboTier >= 2) {
+    addSfx(duel, `combo_tier_${playerComboTier}`);
   }
   if (duel.lastDrawnCount > 0) {
     addSfx(duel, 'card_draw');
@@ -1075,8 +1090,9 @@ export function stepEnemyCardPlay(duel, { rng = Math.random } = {}) {
 
   duel.lastOpponentAction = duel.lastTableCard;
 
-  if (duel.enemyComboCount >= 2) {
-    addSfx(duel, 'combo_chime');
+  const enemyComboTier = getComboTier(duel.enemyComboCount);
+  if (enemyComboTier >= 2) {
+    addSfx(duel, `combo_tier_${enemyComboTier}`);
   }
 
   if (enemy.hp <= 0) {

@@ -20,6 +20,7 @@ import {
   createCardDuel,
   endPlayerTurn,
   finishEnemyTurn,
+  getComboTier,
   getEffectiveCardPreview,
   getEnemyCardIntent,
   playCard,
@@ -384,7 +385,9 @@ test('mano del rival (abanico), descuento por turno, recarga y metadatos de lanz
   assert.equal(step2.played, true);
   assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE - 2);
   assert.equal(duel.enemyComboCount, 2);
-  assert.ok(duel.lastSfx.includes('combo_chime'));
+  assert.ok(duel.lastSfx.includes('combo_tier_2'));
+  assert.ok(duel.lastArenaVfx.includes('combo_tier_2'));
+  assert.ok(duel.lastArenaVfx.includes('combo_owner_enemy'));
 
   // Al cerrar el turno rival se reparten nuevas 5 cartas a ambos
   finishEnemyTurn(duel, { rng: NO_CRIT_RNG });
@@ -455,4 +458,56 @@ test('réplica simétrica: el enemigo puede activar Furia y devolver daño por R
   playCard(duel, 0, { rng: NO_CRIT_RNG });
   assert.equal(duel.player.hp, playerHpBefore - 6);
   assert.ok(duel.lastSfx.includes('riposte'));
+});
+
+test('sistema progresivo de combos (niveles 2 a 5) emite rayos VFX y audio FM escalonados', () => {
+  assert.equal(getComboTier(0), 0);
+  assert.equal(getComboTier(1), 0);
+  assert.equal(getComboTier(2), 2);
+  assert.equal(getComboTier(3), 3);
+  assert.equal(getComboTier(4), 4);
+  assert.equal(getComboTier(5), 5);
+  assert.equal(getComboTier(7), 5);
+
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 52, armor: 1, attack: 10 },
+    opponentId: 'mist_challenger',
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.enemy.hp = 99;
+  duel.enemy.maxHp = 99;
+  duel.hand = ['spark_surge', 'spark_surge', 'strike', 'strike', 'strike'];
+  duel.drawPile = ['iron_guard', 'iron_guard', 'iron_guard'];
+  duel.energy = 3;
+
+  // Carta 1: aún no hay combo tier
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastTableCard.comboTier, 0);
+
+  // Carta 2 -> Nivel 2
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastTableCard.comboTier, 2);
+  assert.ok(duel.lastArenaVfx.includes('combo_tier_2'));
+  assert.ok(duel.lastArenaVfx.includes('combo_owner_player'));
+  assert.ok(duel.lastSfx.includes('combo_tier_2'));
+
+  // Carta 3 -> Nivel 3 (Descarga de rayo)
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastTableCard.comboTier, 3);
+  assert.ok(duel.lastArenaVfx.includes('combo_tier_3'));
+  assert.ok(duel.lastSfx.includes('combo_tier_3'));
+
+  // Carta 4 -> Nivel 4 (Tormenta Arcana)
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastTableCard.comboTier, 4);
+  assert.ok(duel.lastArenaVfx.includes('combo_tier_4'));
+  assert.ok(duel.lastSfx.includes('combo_tier_4'));
+
+  // Carta 5 -> Nivel 5 (Sobrecarga)
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.lastTableCard.comboTier, 5);
+  assert.ok(duel.lastArenaVfx.includes('combo_tier_5'));
+  assert.ok(duel.lastSfx.includes('combo_tier_5'));
 });

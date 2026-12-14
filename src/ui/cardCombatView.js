@@ -82,6 +82,50 @@ function buildTargetVfxHtml(vfxList) {
   return elements.join('');
 }
 
+function buildComboArenaOverlayHtml(vfxList) {
+  if (!Array.isArray(vfxList)) return '';
+  let tier = 0;
+  for (const t of [5, 4, 3, 2]) {
+    if (vfxList.includes(`combo_tier_${t}`)) {
+      tier = t;
+      break;
+    }
+  }
+  if (tier < 2) return '';
+  const owner = vfxList.includes('combo_owner_enemy') ? 'enemy' : 'player';
+  const parts = [
+    `<div class="combo-frame-surge tier-${tier} owner-${owner}"></div>`,
+    `<div class="combo-electric-ring tier-${tier} owner-${owner}"></div>`,
+  ];
+  if (tier >= 3) {
+    parts.push(`<div class="combo-lightning-flash tier-${tier} owner-${owner}"></div>`);
+    parts.push(`
+      <svg class="combo-bolt bolt-a tier-${tier} owner-${owner}" viewBox="0 0 100 100" preserveAspectRatio="none" shape-rendering="crispEdges">
+        <polyline class="bolt-glow" points="16,4 34,26 26,30 48,54 39,58 64,88" />
+        <polyline class="bolt-core" points="16,4 34,26 26,30 48,54 39,58 64,88" />
+      </svg>
+    `);
+  }
+  if (tier >= 4) {
+    parts.push(`
+      <svg class="combo-bolt bolt-b tier-${tier} owner-${owner}" viewBox="0 0 100 100" preserveAspectRatio="none" shape-rendering="crispEdges">
+        <polyline class="bolt-glow" points="84,6 64,29 73,34 51,57 60,62 35,90" />
+        <polyline class="bolt-core" points="84,6 64,29 73,34 51,57 60,62 35,90" />
+      </svg>
+    `);
+  }
+  if (tier >= 5) {
+    parts.push(`
+      <svg class="combo-bolt bolt-c tier-${tier} owner-${owner}" viewBox="0 0 100 100" preserveAspectRatio="none" shape-rendering="crispEdges">
+        <polyline class="bolt-glow" points="50,2 44,24 55,28 46,52 57,56 49,94" />
+        <polyline class="bolt-core" points="50,2 44,24 55,28 46,52 57,56 49,94" />
+      </svg>
+    `);
+    parts.push(`<div class="combo-storm-banner owner-${owner}">¡SOBRECARGA!</div>`);
+  }
+  return `<div class="combo-screen-overlay" aria-hidden="true">${parts.join('')}</div>`;
+}
+
 function buildArenaVfxHtml(vfxList) {
   const elements = [];
   if (Array.isArray(vfxList)) {
@@ -95,6 +139,60 @@ function buildArenaVfxHtml(vfxList) {
     if (vfxList.includes('cast_tactic')) elements.push('<div class="arena-cast-flash cast-tactic"></div>');
   }
   return elements.join('');
+}
+
+function getPortraitStatusClasses(entity) {
+  if (!entity) return '';
+  const st = entity.statuses || {};
+  const bf = entity.buffs || {};
+  const classes = [];
+  if ((entity.shield || 0) > 0) classes.push('has-fx-shield');
+  if ((st.poisonTurns || 0) > 0) classes.push('has-fx-poison');
+  if ((st.bleedTurns || 0) > 0) classes.push('has-fx-bleed');
+  if ((bf.furyTurns || 0) > 0) classes.push('has-fx-fury');
+  if ((entity.riposte || 0) > 0) classes.push('has-fx-riposte');
+  if ((st.vulnTurns || 0) > 0) classes.push('has-fx-vuln');
+  if ((st.weakTurns || 0) > 0) classes.push('has-fx-weak');
+  return classes.join(' ');
+}
+
+function buildPortraitStatusFxHtml(entity) {
+  if (!entity) return '';
+  const st = entity.statuses || {};
+  const bf = entity.buffs || {};
+  const layers = [];
+
+  if ((entity.shield || 0) > 0) {
+    layers.push('<div class="portrait-fx portrait-fx-shield"></div>');
+  }
+  if ((st.poisonTurns || 0) > 0) {
+    const bubbles = [12, 32, 68, 86]
+      .map((x, idx) => `<i class="fx-bubble" style="--fx-x:${x}%; --fx-delay:${idx * 0.42}s;"></i>`)
+      .join('');
+    layers.push(`<div class="portrait-fx portrait-fx-poison">${bubbles}</div>`);
+  }
+  if ((st.bleedTurns || 0) > 0) {
+    const drops = [14, 34, 72, 88]
+      .map((x, idx) => `<i class="fx-drop" style="--fx-x:${x}%; --fx-delay:${idx * 0.38}s;"></i>`)
+      .join('');
+    layers.push(`<div class="portrait-fx portrait-fx-bleed">${drops}</div>`);
+  }
+  if ((bf.furyTurns || 0) > 0) {
+    const embers = [10, 26, 50, 74, 90]
+      .map((x, idx) => `<i class="fx-ember" style="--fx-x:${x}%; --fx-delay:${idx * 0.3}s;"></i>`)
+      .join('');
+    layers.push(`<div class="portrait-fx portrait-fx-fury">${embers}</div>`);
+  }
+  if ((entity.riposte || 0) > 0) {
+    layers.push('<div class="portrait-fx portrait-fx-riposte"><i class="fx-glint"></i></div>');
+  }
+  if ((st.vulnTurns || 0) > 0) {
+    layers.push('<div class="portrait-fx portrait-fx-vuln"></div>');
+  }
+  if ((st.weakTurns || 0) > 0) {
+    layers.push('<div class="portrait-fx portrait-fx-weak"></div>');
+  }
+  return layers.join('');
 }
 
 function buildCombatantOrbsHtml(entity, isHero) {
@@ -131,10 +229,11 @@ function buildCombatantCardHtml({
   chips,
   subNote = '',
 }) {
+  const statusFxClasses = getPortraitStatusClasses(entity);
   return `
     <div class="card-combatant-card panel ${isHero ? 'hero-side' : 'enemy-side'}">
       ${buildCombatantOrbsHtml(entity, isHero)}
-      <div class="card-portrait-box full-face ${animClass}">
+      <div class="card-portrait-box full-face ${animClass} ${statusFxClasses}">
         <div class="enemy-float-layer" aria-hidden="true">
           ${popups
             .map((p, idx) => `<span class="float-text ${p.kind}" style="animation-delay:${idx * 90}ms">${p.text}</span>`)
@@ -144,6 +243,7 @@ function buildCombatantCardHtml({
           ${buildTargetVfxHtml(vfxList)}
         </div>
         <img src="${portrait}" alt="${entity.name}" class="card-combatant-portrait">
+        <div class="portrait-status-fx-layer" aria-hidden="true">${buildPortraitStatusFxHtml(entity)}</div>
         <div class="card-portrait-overlay">
           <div class="card-portrait-name">${titleLine}</div>
           <div class="enemy-hp-bar compact">
@@ -205,14 +305,20 @@ function buildTableCardHtml(tc, field, isFreshTablePlay) {
       ? 'anim-launch-enemy'
       : 'anim-launch-player'
     : '';
+  const comboTier =
+    tc.comboTier ||
+    ((tc.comboCount || 0) >= 5 ? 5 : (tc.comboCount || 0) >= 2 ? tc.comboCount : 0);
   const comboParts = [];
-  if ((tc.comboCount || 0) >= 2) comboParts.push(`COMBO ×${tc.comboCount}`);
-  if (tc.synergyTag) comboParts.push(tc.synergyTag);
+  if ((tc.comboCount || 0) >= 5) comboParts.push(`¡SOBRECARGA ×${tc.comboCount}!`);
+  else if ((tc.comboCount || 0) >= 2) comboParts.push(`COMBO ×${tc.comboCount}`);
+  if (tc.synergyTag && tc.synergyTag !== '¡COMBO ÉPICO!') comboParts.push(tc.synergyTag);
+  else if (tc.synergyTag && tc.comboCount < 5) comboParts.push(tc.synergyTag);
+  const frontGlowClass = comboTier >= 2 ? `combo-glow-tier-${comboTier}` : '';
   return `
     <div class="table-card-stage-3d" style="--launch-x:${launchX}px;">
       ${isFreshTablePlay ? `<div class="table-impact-ring type-${tc.type}" aria-hidden="true"></div>` : ''}
       <div class="table-played-card-3d from-${tc.owner} card-type-${tc.type} ${animClass}">
-        <div class="table-card-face table-card-front from-${tc.owner} card-type-${tc.type}">
+        <div class="table-card-face table-card-front from-${tc.owner} card-type-${tc.type} ${frontGlowClass}">
           <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
           <div class="table-card-art">
             ${tc.art ? `<img class="table-card-art-img" src="${tc.art}" alt="${tc.name}">` : `<div class="table-card-icon">${iconImgHtml(tc.icon || 'sword')}</div>`}
@@ -229,7 +335,7 @@ function buildTableCardHtml(tc, field, isFreshTablePlay) {
       </div>
       ${
         comboParts.length > 0
-          ? `<div class="table-combo-badge from-${tc.owner} ${isFreshTablePlay ? 'anim-combo-pop' : ''}">${comboParts.join(' · ')}</div>`
+          ? `<div class="table-combo-badge from-${tc.owner} tier-${comboTier} ${isFreshTablePlay ? 'anim-combo-pop' : ''}">${comboParts.join(' · ')}</div>`
           : ''
       }
     </div>
@@ -792,6 +898,11 @@ export function renderCardDuelView(
   const isEnemyTurn = duel.turnPhase === 'enemy';
   const isFreshTablePlay =
     isFreshAction && (duel.lastActionType === 'player_play' || duel.lastActionType === 'enemy_play');
+  const activeComboTier = isFreshTablePlay ? (duel.lastTableCard?.comboTier || 0) : 0;
+  const comboShakeClass = activeComboTier >= 3 ? `anim-combo-shake-${activeComboTier}` : '';
+  const playerHandComboTier = !isEnemyTurn
+    ? Math.min(5, (duel.playerComboCount || 0) >= 2 ? duel.playerComboCount : 0)
+    : 0;
   const handCount = duel.hand.length;
   const fanAngleStep = handCount <= 5 ? 4.8 : handCount <= 6 ? 3.8 : 3.0;
   const freshDrawStart =
@@ -809,12 +920,13 @@ export function renderCardDuelView(
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
-    <div class="card-duel-layout field-theme-${field.theme} ${fieldAnimClass}">
+    <div class="card-duel-layout field-theme-${field.theme} ${fieldAnimClass} ${comboShakeClass}">
       <div class="card-arena-backdrop ${fieldAnimClass}" aria-hidden="true">
         <img class="card-arena-bg-img" src="${field.art || 'assets/tavern-bg.jpg'}" alt="${field.name}">
       </div>
       <div class="field-ambient-layer" aria-hidden="true">${buildAmbientFieldHtml(field.theme)}</div>
       <div class="card-arena-vfx-layer" aria-hidden="true">${isFreshAction ? buildArenaVfxHtml(arenaVfx) : ''}</div>
+      ${isFreshAction ? buildComboArenaOverlayHtml(arenaVfx) : ''}
 
       <div class="card-duel-top">
         <div class="card-duel-title-group">
@@ -878,7 +990,7 @@ export function renderCardDuelView(
         <div class="card-piles-info">
           <span class="deck-pile-chip ${isFreshAction && (duel.lastDrawnCount || 0) > 0 ? 'anim-deck-pulse' : ''}">MAZO: <strong>${duel.drawPile.length}</strong></span>
           <span>DESCARTE: <strong>${duel.discardPile.length}</strong></span>
-          ${(duel.playerComboCount || 0) >= 2 && !isEnemyTurn ? `<span class="player-combo-pill">COMBO ×${duel.playerComboCount}</span>` : '<span class="muted-text">Atajos: 1–5 Jugar · E Fin Turno</span>'}
+          ${(duel.playerComboCount || 0) >= 2 && !isEnemyTurn ? `<span class="player-combo-pill tier-${playerHandComboTier}">${duel.playerComboCount >= 5 ? `¡SOBRECARGA ×${duel.playerComboCount}!` : `COMBO ×${duel.playerComboCount}`}</span>` : '<span class="muted-text">Atajos: 1–5 Jugar · E Fin Turno</span>'}
         </div>
 
         ${
@@ -895,7 +1007,7 @@ export function renderCardDuelView(
       </div>
 
       <div class="card-hand-stage">
-        <div class="card-hand-row card-fan ${duel.status !== 'active' ? 'is-finished' : ''}">
+        <div class="card-hand-row card-fan ${duel.status !== 'active' ? 'is-finished' : ''} ${playerHandComboTier >= 2 ? `combo-charged-tier-${playerHandComboTier}` : ''}">
           ${
             handCount === 0
               ? isEnemyTurn
