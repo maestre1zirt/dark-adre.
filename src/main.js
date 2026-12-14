@@ -13,7 +13,13 @@ import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
 import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
-import { createCardDuel, endPlayerTurn, playCard } from './engine/cardCombat.js';
+import {
+  beginEnemyTurn,
+  createCardDuel,
+  finishEnemyTurn,
+  playCard,
+  stepEnemyCardPlay,
+} from './engine/cardCombat.js';
 import { createCombat, performPlayerAction, useCombatPotion } from './engine/combat.js';
 import {
   COMBAT_CORRUPTION_COST,
@@ -190,6 +196,8 @@ const app = {
   cardDuel: null,
   cardOpponentId: 'varek_practice',
   lastRenderedCardSeq: 0,
+  enemyTurnTimers: [],
+  enemyTurnBusy: false,
   combatSpeed: 1,
   crtEnabled: true,
   hoverTile: null,
@@ -1171,6 +1179,7 @@ function returnToTavern(
 }
 
 function returnToTitle() {
+  clearEnemyTurnTimers();
   app.screen = 'title';
   app.audioPanelOpen = false;
   app.titleIndex = hasAnySavedSlot(app.slots) ? 0 : 1;
@@ -1818,7 +1827,24 @@ function awardCardDuelVictory(duel) {
   app.tavernNotice = `Ganaste en la mesa: +${duel.rewardGold} Oro y +${duel.rewardKnowledge} Conoc.`;
 }
 
+function clearEnemyTurnTimers() {
+  for (const timerId of app.enemyTurnTimers || []) {
+    clearTimeout(timerId);
+  }
+  app.enemyTurnTimers = [];
+  app.enemyTurnBusy = false;
+}
+
+function scheduleEnemyTimer(fn, delayMs) {
+  const id = setTimeout(() => {
+    app.enemyTurnTimers = (app.enemyTurnTimers || []).filter((t) => t !== id);
+    fn();
+  }, delayMs);
+  app.enemyTurnTimers.push(id);
+}
+
 function openCardLobby() {
+  clearEnemyTurnTimers();
   app.cardDuel = null;
   app.tavernMode = 'card_lobby';
   soundEngine.playSfx('ui_click');
@@ -1826,6 +1852,7 @@ function openCardLobby() {
 }
 
 function startCardDuel(opponentId) {
+  clearEnemyTurnTimers();
   const opp = getCardOpponent(opponentId);
   if ((app.meta.gold || 0) < (opp.betGold || 0)) {
     soundEngine.playSfx('blocked');
@@ -1860,7 +1887,7 @@ function startCardDuel(opponentId) {
 
 function handlePlayCard(handIndex) {
   const duel = app.cardDuel;
-  if (!duel || duel.status !== 'active') return;
+  if (!duel || duel.status !== 'active' || app.enemyTurnBusy || duel.turnPhase === 'enemy') return;
   const res = playCard(duel, handIndex);
   if (!res.played) {
     soundEngine.playSfx('blocked');
@@ -1875,16 +1902,69 @@ function handlePlayCard(handIndex) {
 
 function handleEndCardTurn() {
   const duel = app.cardDuel;
-  if (!duel || duel.status !== 'active') return;
-  endPlayerTurn(duel);
-  playDuelSfxList(duel);
-  if (duel.status === 'victory') {
-    awardCardDuelVictory(duel);
+  if (!duel || duel.status !== 'active' || app.enemyTurnBusy || duel.turnPhase === 'enemy') return;
+
+  const startRes = beginEnemyTurn(duel);
+  if (!startRes.active) {
+    playDuelSfxList(duel);
+    if (duel.status === 'victory') {
+      awardCardDuelVictory(duel);
+    }
+    renderAll();
+    return;
   }
+
+  app.enemyTurnBusy = true;
+  playDuelSfxList(duel);
   renderAll();
+
+  const runNextEnemyCard = () => {
+    if (!app.cardDuel || app.cardDuel !== duel || app.tavernMode !== 'card_duel' || app.screen !== 'tavern') {
+      clearEnemyTurnTimers();
+      return;
+    }
+    if (duel.status !== 'active') {
+      app.enemyTurnBusy = false;
+      renderAll();
+      return;
+    }
+
+    const stepRes = stepEnemyCardPlay(duel);
+    if (stepRes.played) {
+      playDuelSfxList(duel);
+      if (duel.status === 'victory') {
+        awardCardDuelVictory(duel);
+        app.enemyTurnBusy = false;
+        renderAll();
+        return;
+      }
+      if (duel.status === 'defeat') {
+        app.enemyTurnBusy = false;
+        renderAll();
+        return;
+      }
+      renderAll();
+      scheduleEnemyTimer(runNextEnemyCard, 820);
+      return;
+    }
+
+    scheduleEnemyTimer(() => {
+      if (!app.cardDuel || app.cardDuel !== duel || app.tavernMode !== 'card_duel' || app.screen !== 'tavern') {
+        clearEnemyTurnTimers();
+        return;
+      }
+      finishEnemyTurn(duel);
+      app.enemyTurnBusy = false;
+      playDuelSfxList(duel);
+      renderAll();
+    }, 420);
+  };
+
+  scheduleEnemyTimer(runNextEnemyCard, 620);
 }
 
 function exitCardDuelToLobby() {
+  clearEnemyTurnTimers();
   app.cardDuel = null;
   app.tavernMode = 'card_lobby';
   renderAll();
@@ -3044,6 +3124,9 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (!app.modalOpen && app.screen === 'tavern' && app.tavernMode === 'card_duel' && app.cardDuel?.status === 'active') {
+    if (app.enemyTurnBusy || app.cardDuel.turnPhase === 'enemy') {
+      return;
+    }
     if (key >= '1' && key <= '5') {
       const idx = Number(key) - 1;
       if (idx < app.cardDuel.hand.length) {

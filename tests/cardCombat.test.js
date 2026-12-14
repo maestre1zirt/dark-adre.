@@ -8,17 +8,22 @@ import {
   FIELD_EFFECTS,
   getCardCatalogIds,
   getCardIllustrationStats,
+  getOpponentDeck,
   getStarterDeckForClass,
 } from '../src/data/cards.js';
 import {
   BASE_MAX_ENERGY,
   ENEMY_HAND_SIZE,
   HAND_SIZE,
+  beginEnemyTurn,
+  chooseNextEnemyCard,
   createCardDuel,
   endPlayerTurn,
+  finishEnemyTurn,
   getEffectiveCardPreview,
   getEnemyCardIntent,
   playCard,
+  stepEnemyCardPlay,
 } from '../src/engine/cardCombat.js';
 
 const NO_CRIT_RNG = () => 0.99;
@@ -110,7 +115,8 @@ test('cartas de defensa otorgan escudo, armadura permanente y contraataque (Rép
 
   const enemyHpBefore = duel.enemy.hp;
   const playerHpBefore = duel.player.hp;
-  endPlayerTurn(duel, { rng: NO_CRIT_RNG }); // Varek ataca por 7 -> absorbido por escudo y recibe réplica
+  duel.enemy.hand = ['strike'];
+  endPlayerTurn(duel, { rng: NO_CRIT_RNG }); // Varek ataca por 8 -> absorbido por escudo y recibe réplica
 
   assert.equal(duel.player.hp, playerHpBefore);
   assert.ok(duel.enemy.hp < enemyHpBefore);
@@ -187,15 +193,18 @@ test('cartas de Campo cambian el escenario, aplican bufos/nerfeos globales y exp
   duel.hand = ['field_hearth'];
   duel.energy = 3;
   duel.player.hp = 40;
-  duel.enemy.intents = [{ id: 'idle_buff', type: 'defend', label: 'Espera', shield: 2, tone: 'buff' }];
+  duel.enemy.hand = ['iron_guard'];
+  duel.enemy.drawPile = ['iron_guard', 'iron_guard', 'iron_guard', 'iron_guard', 'iron_guard'];
   playCard(duel, 0, { rng: NO_CRIT_RNG });
   endPlayerTurn(duel, { rng: NO_CRIT_RNG });
   assert.equal(duel.player.hp, 43);
   assert.equal(duel.field.turnsLeft, 2);
 
+  duel.enemy.hand = ['iron_guard'];
   endPlayerTurn(duel, { rng: NO_CRIT_RNG });
   assert.equal(duel.field.turnsLeft, 1);
 
+  duel.enemy.hand = ['iron_guard'];
   endPlayerTurn(duel, { rng: NO_CRIT_RNG });
   assert.equal(duel.field.id, 'neutral');
 });
@@ -210,7 +219,7 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
   duel.drawPile = ['strike'];
   duel.discardPile = ['iron_guard', 'twin_slash', 'venom_fang', 'spark_surge', 'battle_fury'];
   duel.hand = ['strike'];
-  duel.enemy.intents = [{ id: 'tap', type: 'attack', label: 'Toque', damage: 2, tone: 'warn' }];
+  duel.enemy.hand = ['strike'];
 
   endPlayerTurn(duel, { rng: NO_CRIT_RNG });
   assert.equal(duel.hand.length, HAND_SIZE);
@@ -229,7 +238,8 @@ test('baraja descarte automáticamente al vaciar pila de robo y resuelve victori
   const loseDuel = createCardDuel({ classId: 'rogue', stats: { maxHp: 46, armor: 0 }, rng: NO_CRIT_RNG });
   loseDuel.player.hp = 3;
   loseDuel.player.shield = 0;
-  loseDuel.enemy.intents = [{ id: 'fatal', type: 'attack', label: 'Mortal', damage: 20, tone: 'danger' }];
+  loseDuel.enemy.hand = ['execution_edge'];
+  loseDuel.enemy.energy = 3;
   endPlayerTurn(loseDuel, { rng: NO_CRIT_RNG });
   assert.equal(loseDuel.status, 'defeat');
 });
@@ -356,22 +366,93 @@ test('mano del rival (abanico), descuento por turno, recarga y metadatos de lanz
   assert.equal(typeof duel.lastTableCard?.sourceSlotOffset, 'number');
   assert.equal(duel.lastDrawnCount, 1);
 
-  // Al terminar turnos, la mano rival baja 4 -> 3 -> 2 -> 1 y se recarga a 4
-  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  // Durante el turno enemigo paso a paso (con 3⚡ desde Turno 2): cada carta jugada descuenta 1 carta de su mano en abanico
+  duel.turn = 2;
+  duel.enemy.hand = ['strike', 'iron_guard', 'pierce_thrust', 'field_hearth', 'savage_cleave'];
+  beginEnemyTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.turnPhase, 'enemy');
+  assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE);
+
+  const step1 = stepEnemyCardPlay(duel, { rng: NO_CRIT_RNG });
+  assert.equal(step1.played, true);
   assert.equal(duel.lastActionType, 'enemy_play');
   assert.ok(duel.lastSfx.includes('card_whoosh'));
   assert.ok(duel.lastSfx.includes('enemy_card_reveal'));
-  assert.equal(duel.enemy.handCount, 3);
-  assert.equal(duel.lastEnemyHandRefilled, false);
-  assert.equal(duel.lastDrawnCount, HAND_SIZE);
+  assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE - 1);
 
-  duel.player.hp = 99;
-  duel.player.maxHp = 99;
-  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
-  assert.equal(duel.enemy.handCount, 2);
-  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
-  assert.equal(duel.enemy.handCount, 1);
-  endPlayerTurn(duel, { rng: NO_CRIT_RNG });
+  const step2 = stepEnemyCardPlay(duel, { rng: NO_CRIT_RNG });
+  assert.equal(step2.played, true);
+  assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE - 2);
+  assert.equal(duel.enemyComboCount, 2);
+  assert.ok(duel.lastSfx.includes('combo_chime'));
+
+  // Al cerrar el turno rival se reparten nuevas 5 cartas a ambos
+  finishEnemyTurn(duel, { rng: NO_CRIT_RNG });
+  assert.equal(duel.turnPhase, 'player');
   assert.equal(duel.enemy.handCount, ENEMY_HAND_SIZE);
   assert.equal(duel.lastEnemyHandRefilled, true);
+  assert.equal(duel.lastDrawnCount, HAND_SIZE);
+});
+
+test('todos los rivales tienen mazo real de 12 cartas válidas del catálogo', () => {
+  for (const oppId of ['varek_practice', 'varek_wager', 'mist_challenger']) {
+    const deck = getOpponentDeck(oppId);
+    assert.equal(deck.length, 12, `Mazo inválido para ${oppId}`);
+    for (const cardId of deck) {
+      assert.ok(CARDS[cardId], `Carta desconocida ${cardId} en mazo de ${oppId}`);
+    }
+  }
+});
+
+test('IA táctica justa prioriza combos en orden, defensa en peligro y perforación contra escudo', () => {
+  const duel = createCardDuel({
+    classId: 'berserker',
+    stats: { maxHp: 52, armor: 1 },
+    opponentId: 'varek_wager',
+    rng: NO_CRIT_RNG,
+  });
+
+  // 1) Secuencia bufo -> ataque (Grito de Furia antes que Tajo Firme)
+  duel.enemy.energy = 3;
+  duel.enemy.hand = ['strike', 'battle_fury'];
+  assert.equal(duel.enemy.hand[chooseNextEnemyCard(duel)], 'battle_fury');
+
+  // 2) Secuencia estado -> remate (Hoja Ponzoñosa antes que Emboscada Letal si hay energía para ambas)
+  duel.enemy.energy = 3;
+  duel.enemy.hand = ['shadow_ambush', 'venom_fang'];
+  assert.equal(duel.enemy.hand[chooseNextEnemyCard(duel)], 'venom_fang');
+  duel.player.statuses.poisonTurns = 2;
+  assert.equal(duel.enemy.hand[chooseNextEnemyCard(duel)], 'shadow_ambush');
+
+  // 3) Contrajuego contra escudo alto del jugador: perfora escudo en lugar de golpe normal
+  duel.player.statuses.poisonTurns = 0;
+  duel.player.shield = 12;
+  duel.enemy.energy = 3;
+  duel.enemy.hand = ['strike', 'pierce_thrust'];
+  assert.equal(duel.enemy.hand[chooseNextEnemyCard(duel)], 'pierce_thrust');
+
+  // 4) Supervivencia defensiva cuando el rival tiene poca vida (< 45%)
+  duel.player.shield = 0;
+  duel.enemy.hp = Math.floor(duel.enemy.maxHp * 0.3);
+  duel.enemy.shield = 0;
+  duel.enemy.energy = 3;
+  duel.enemy.hand = ['strike', 'bastion_wall'];
+  assert.equal(duel.enemy.hand[chooseNextEnemyCard(duel)], 'bastion_wall');
+});
+
+test('réplica simétrica: el enemigo puede activar Furia y devolver daño por Réplica', () => {
+  const duel = createCardDuel({
+    classId: 'rogue',
+    stats: { maxHp: 50, armor: 0, attack: 10 },
+    opponentId: 'varek_wager',
+    rng: NO_CRIT_RNG,
+  });
+
+  duel.player.armor = 0;
+  duel.enemy.riposte = 6;
+  duel.hand = ['twin_slash'];
+  const playerHpBefore = duel.player.hp;
+  playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(duel.player.hp, playerHpBefore - 6);
+  assert.ok(duel.lastSfx.includes('riposte'));
 });

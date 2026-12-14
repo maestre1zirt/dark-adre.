@@ -839,6 +839,11 @@ export function createSoundEngine(initialState) {
         playNoise(sfxGain, t, 0.085, { filterType: 'bandpass', freq: 1350, q: 1.1, gain: 0.20 });
         playFmNote(sfxGain, 520, t, 0.075, { carrierType: 'triangle', modRatio: 1, modIndex: 0.7, gain: 0.14, endFreq: 240 });
         break;
+      case 'combo_chime':
+        playFmNote(sfxGain, 523.25, t, 0.07, { carrierType: 'triangle', modRatio: 2, modIndex: 1.3, gain: 0.20 });
+        playFmNote(sfxGain, 659.25, t + 0.055, 0.08, { carrierType: 'triangle', modRatio: 2, modIndex: 1.3, gain: 0.22 });
+        playFmNote(sfxGain, 783.99, t + 0.11, 0.13, { carrierType: 'sine', modRatio: 1, modIndex: 1.0, gain: 0.24 });
+        break;
       case 'card_play':
         playNoise(sfxGain, t, 0.05, { filterType: 'highpass', freq: 1500, q: 1.2, gain: 0.22 });
         playFmNote(sfxGain, 440, t, 0.07, { carrierType: 'square', modRatio: 1.5, modIndex: 1.5, gain: 0.19, endFreq: 660 });

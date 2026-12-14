@@ -3857,17 +3857,67 @@ html, body {
 .enemy-hand-count {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  background: rgba(14, 7, 10, 0.86);
+  gap: 8px;
+  padding: 2px 9px;
+  background: rgba(14, 7, 10, 0.88);
   border: 1px solid #6b4e38;
   font-family: var(--font-pixel);
   font-size: 6px;
   color: #e2c2a2;
 }
 
-.enemy-refill-tag {
+.enemy-hand-count.is-enemy-turn {
+  border-color: #d94c4c;
+  box-shadow: 0 0 10px rgba(217, 67, 79, 0.45);
+}
+
+.enemy-energy-chip {
   color: #ffe082;
+}
+
+.enemy-refill-tag {
+  color: #9be89b;
+}
+
+.table-combo-badge {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 3px 8px;
+  background: linear-gradient(180deg, #4a2315 0%, #240f0c 100%);
+  border: 1.5px solid #ffd269;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.9);
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: #ffe8a8;
+  z-index: 12;
+}
+
+.table-combo-badge.from-enemy {
+  background: linear-gradient(180deg, #4b151e 0%, #24090e 100%);
+  border-color: #ff6e7a;
+  color: #ffd0d5;
+}
+
+.table-combo-badge.anim-combo-pop {
+  animation: comboBadgePop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes comboBadgePop {
+  0% { transform: translateX(-50%) scale(0.6); opacity: 0; }
+  75% { transform: translateX(-50%) scale(1.12); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1); opacity: 1; }
+}
+
+.player-combo-pill {
+  padding: 2px 7px;
+  background: #3a1f12;
+  border: 1px solid #ffd269;
+  color: #ffe082;
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
 }
 
 .card-open-hint {

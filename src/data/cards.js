@@ -333,10 +333,27 @@ export const CARD_OPPONENTS = {
     portrait: 'assets/portrait-innkeeper.jpg',
     hp: 46,
     armor: 1,
+    baseEnergy: 2,
+    maxEnergy: 3,
+    archetype: 'balanced',
     betGold: 0,
     rewardGold: 6,
     rewardKnowledge: 1,
     description: 'Ideal para probar energía, bloqueos y cartas de campo sin riesgo.',
+    deck: [
+      'strike',
+      'strike',
+      'pierce_thrust',
+      'savage_cleave',
+      'iron_guard',
+      'iron_guard',
+      'riposte_stance',
+      'bastion_wall',
+      'battle_fury',
+      'spark_surge',
+      'field_hearth',
+      'field_iron',
+    ],
     intents: [
       { id: 'jab', type: 'attack', icon: 'mace', label: 'Golpe de Jarra', damage: 7, tone: 'warn' },
       { id: 'bar_guard', type: 'attack_defend', icon: 'shield', label: 'Tablero Defensivo', damage: 5, shield: 7, tone: 'buff' },
@@ -352,10 +369,27 @@ export const CARD_OPPONENTS = {
     portrait: 'assets/portrait-innkeeper.jpg',
     hp: 62,
     armor: 2,
+    baseEnergy: 3,
+    maxEnergy: 3,
+    archetype: 'fury',
     betGold: 10,
     rewardGold: 24,
     rewardKnowledge: 2,
     description: 'Varek juega en serio: alterna nieblas carmesíes, escudos y golpes pesados.',
+    deck: [
+      'strike',
+      'savage_cleave',
+      'savage_cleave',
+      'execution_edge',
+      'pierce_thrust',
+      'iron_guard',
+      'bastion_wall',
+      'riposte_stance',
+      'battle_fury',
+      'spark_surge',
+      'blood_pact',
+      'field_crimson',
+    ],
     intents: [
       { id: 'veteran_slash', type: 'attack_defend', icon: 'saber', label: 'Mandoble Curvo', damage: 9, shield: 6, tone: 'warn' },
       { id: 'crimson_field', type: 'field', icon: 'amulet_blood', label: 'Carta: Niebla Carmesí', fieldId: 'crimson_mist', damage: 6, tone: 'field' },
@@ -371,10 +405,28 @@ export const CARD_OPPONENTS = {
     portrait: 'assets/enemy-wraith.jpg',
     hp: 74,
     armor: 2,
+    baseEnergy: 3,
+    maxEnergy: 3,
+    enrageEnergy: 4,
+    archetype: 'venom',
     betGold: 20,
     rewardGold: 46,
     rewardKnowledge: 3,
     description: 'Retador oscuro de la taberna: invoca Ciénaga Maldita y drena vitalidad.',
+    deck: [
+      'twin_slash',
+      'venom_fang',
+      'venom_fang',
+      'shadow_ambush',
+      'pierce_thrust',
+      'evasive_veil',
+      'riposte_stance',
+      'hex_weakness',
+      'spark_surge',
+      'blood_pact',
+      'field_mire',
+      'field_iron',
+    ],
     intents: [
       { id: 'mire_field', type: 'field', icon: 'ring_mist', label: 'Carta: Ciénaga Maldita', fieldId: 'cursed_mire', damage: 6, tone: 'field' },
       { id: 'spectral_drain', type: 'attack', icon: 'scythe', label: 'Toque Drenante', damage: 11, drainHp: 4, tone: 'danger' },
@@ -396,6 +448,11 @@ export function getFieldConfig(fieldId) {
 
 export function getCardOpponent(opponentId) {
   return CARD_OPPONENTS[opponentId] || CARD_OPPONENTS.varek_practice;
+}
+
+export function getOpponentDeck(opponentId) {
+  const opp = getCardOpponent(opponentId);
+  return [...(opp.deck || [])];
 }
 
 export function getStarterDeckForClass(classId) {

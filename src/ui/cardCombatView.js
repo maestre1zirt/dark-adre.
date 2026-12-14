@@ -164,8 +164,8 @@ function buildCombatantCardHtml({
   `;
 }
 
-function buildEnemyHandFanHtml(enemy, isFreshRefill) {
-  const count = Math.max(0, enemy?.handCount ?? 4);
+function buildEnemyHandFanHtml(enemy, isFreshRefill, isEnemyTurn) {
+  const count = Math.max(0, enemy?.handCount ?? 5);
   const step = count <= 4 ? 7.5 : 5.5;
   return `
     <div class="enemy-hand-dock" aria-label="Cartas del rival: ${count}">
@@ -185,28 +185,32 @@ function buildEnemyHandFanHtml(enemy, isFreshRefill) {
           `;
         }).join('')}
       </div>
-      <div class="enemy-hand-count">
+      <div class="enemy-hand-count ${isEnemyTurn ? 'is-enemy-turn' : ''}">
         <span>MANO RIVAL: ${count}</span>
+        <span class="enemy-energy-chip">⚡ ${enemy?.energy ?? 0}/${enemy?.maxEnergy ?? 3}</span>
         ${isFreshRefill ? '<span class="enemy-refill-tag">ROBA</span>' : ''}
       </div>
     </div>
   `;
 }
 
-function buildTableCardHtml(tc, field, isFreshAction) {
+function buildTableCardHtml(tc, field, isFreshTablePlay) {
   if (!tc) {
     return `<div class="card-open-hint">TERRENO: ${field.name.toUpperCase()}</div>`;
   }
   const actorPrefix = tc.owner === 'enemy' ? `${tc.actorName.toUpperCase()} JUGÓ` : 'JUGASTE';
   const launchX = tc.owner === 'player' ? Math.round((tc.sourceSlotOffset || 0) * 170) : 0;
-  const animClass = isFreshAction
+  const animClass = isFreshTablePlay
     ? tc.owner === 'enemy'
       ? 'anim-launch-enemy'
       : 'anim-launch-player'
     : '';
+  const comboParts = [];
+  if ((tc.comboCount || 0) >= 2) comboParts.push(`COMBO ×${tc.comboCount}`);
+  if (tc.synergyTag) comboParts.push(tc.synergyTag);
   return `
     <div class="table-card-stage-3d" style="--launch-x:${launchX}px;">
-      ${isFreshAction ? `<div class="table-impact-ring type-${tc.type}" aria-hidden="true"></div>` : ''}
+      ${isFreshTablePlay ? `<div class="table-impact-ring type-${tc.type}" aria-hidden="true"></div>` : ''}
       <div class="table-played-card-3d from-${tc.owner} card-type-${tc.type} ${animClass}">
         <div class="table-card-face table-card-front from-${tc.owner} card-type-${tc.type}">
           <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
@@ -223,6 +227,11 @@ function buildTableCardHtml(tc, field, isFreshAction) {
           </div>
         </div>
       </div>
+      ${
+        comboParts.length > 0
+          ? `<div class="table-combo-badge from-${tc.owner} ${isFreshTablePlay ? 'anim-combo-pop' : ''}">${comboParts.join(' · ')}</div>`
+          : ''
+      }
     </div>
   `;
 }
@@ -780,6 +789,9 @@ export function renderCardDuelView(
 
   const isVictory = duel.status === 'victory';
   const isDefeat = duel.status === 'defeat';
+  const isEnemyTurn = duel.turnPhase === 'enemy';
+  const isFreshTablePlay =
+    isFreshAction && (duel.lastActionType === 'player_play' || duel.lastActionType === 'enemy_play');
   const handCount = duel.hand.length;
   const fanAngleStep = handCount <= 5 ? 4.8 : handCount <= 6 ? 3.8 : 3.0;
   const freshDrawStart =
@@ -835,8 +847,8 @@ export function renderCardDuelView(
         })}
 
         <div class="card-open-center">
-          ${buildEnemyHandFanHtml(duel.enemy, isFreshAction && Boolean(duel.lastEnemyHandRefilled))}
-          ${buildTableCardHtml(duel.lastTableCard, field, isFreshAction)}
+          ${buildEnemyHandFanHtml(duel.enemy, isFreshAction && Boolean(duel.lastEnemyHandRefilled), isEnemyTurn)}
+          ${buildTableCardHtml(duel.lastTableCard, field, isFreshTablePlay)}
         </div>
 
         ${buildCombatantCardHtml({
@@ -866,12 +878,12 @@ export function renderCardDuelView(
         <div class="card-piles-info">
           <span class="deck-pile-chip ${isFreshAction && (duel.lastDrawnCount || 0) > 0 ? 'anim-deck-pulse' : ''}">MAZO: <strong>${duel.drawPile.length}</strong></span>
           <span>DESCARTE: <strong>${duel.discardPile.length}</strong></span>
-          <span class="muted-text">Atajos: 1–5 Jugar · E Fin Turno</span>
+          ${(duel.playerComboCount || 0) >= 2 && !isEnemyTurn ? `<span class="player-combo-pill">COMBO ×${duel.playerComboCount}</span>` : '<span class="muted-text">Atajos: 1–5 Jugar · E Fin Turno</span>'}
         </div>
 
         ${
           duel.status === 'active'
-            ? `<button id="card-end-turn-btn" class="retro-btn primary" type="button">FIN DE TURNO [E]</button>`
+            ? `<button id="card-end-turn-btn" class="retro-btn ${isEnemyTurn ? '' : 'primary'}" type="button" ${isEnemyTurn ? 'disabled' : ''}>${isEnemyTurn ? 'TURNO RIVAL...' : 'FIN DE TURNO [E]'}</button>`
             : `<div class="card-result-actions">
                  <span class="card-result-tag ${isVictory ? 'win' : 'lose'}">
                    ${isVictory ? `¡VICTORIA! +${duel.rewardGold} ORO · +${duel.rewardKnowledge} CONOC.` : 'DERROTA EN LA MESA'}
@@ -886,7 +898,9 @@ export function renderCardDuelView(
         <div class="card-hand-row card-fan ${duel.status !== 'active' ? 'is-finished' : ''}">
           ${
             handCount === 0
-              ? '<div class="card-hand-empty muted-text">Sin cartas en mano. Pulsa FIN DE TURNO [E] para robar 5 nuevas.</div>'
+              ? isEnemyTurn
+                ? '<div class="card-hand-empty muted-text">El rival está ejecutando su jugada táctica...</div>'
+                : '<div class="card-hand-empty muted-text">Sin cartas en mano. Pulsa FIN DE TURNO [E] para robar 5 nuevas.</div>'
               : duel.hand
                   .map((cardId, idx) => {
                     const preview = getEffectiveCardPreview(duel, cardId);
