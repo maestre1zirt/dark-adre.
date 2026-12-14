@@ -10,7 +10,6 @@ import {
   BASE_MAX_ENERGY,
   getCardDuelBadges,
   getEffectiveCardPreview,
-  getEnemyCardIntent,
 } from '../engine/cardCombat.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -211,7 +210,6 @@ export function renderCardDuelView(
   if (!duel) return;
   const field = getFieldConfig(duel.field?.id);
   const badges = getCardDuelBadges(duel);
-  const intent = getEnemyCardIntent(duel);
   const playerHpPct = Math.max(0, Math.min(100, Math.round((duel.player.hp / Math.max(1, duel.player.maxHp)) * 100)));
   const enemyHpPct = Math.max(0, Math.min(100, Math.round((duel.enemy.hp / Math.max(1, duel.enemy.maxHp)) * 100)));
 
@@ -311,17 +309,12 @@ export function renderCardDuelView(
               <div>${iconImgHtml('shield')} ESC ${duel.enemy.shield}</div>
               <div>${iconImgHtml('armor_heavy')} ARM ${duel.enemy.armor}</div>
             </div>
-            <div class="enemy-intent-box tone-${intent.tone || 'warn'}">
-              <div class="enemy-intent-head">PRÓXIMA JUGADA</div>
-              <div class="enemy-intent-name">${intent.label.toUpperCase()}</div>
-              <div class="enemy-intent-detail">${intent.summary}</div>
-            </div>
             ${
               badges.enemy.length > 0
                 ? `<div class="status-chips enemy-chips">${badges.enemy
                     .map((b) => `<span class="status-chip ${b.tone}">${b.label}</span>`)
                     .join('')}</div>`
-                : ''
+                : '<div class="muted-text" style="font-size:15px;">Jugada oculta · Mazo rival listo.</div>'
             }
           </div>
         </div>

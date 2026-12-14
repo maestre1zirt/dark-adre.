@@ -3484,7 +3484,8 @@ html, body {
 
 .card-portrait-box {
   position: relative;
-  height: 132px;
+  flex-shrink: 0;
+  height: 144px;
   background: #0d0609;
   border: 2px solid var(--border-gold);
   display: flex;
@@ -3505,6 +3506,7 @@ html, body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 18%;
   image-rendering: pixelated;
 }
 
@@ -3727,8 +3729,8 @@ html, body {
 }
 
 .card-item-art {
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 42px;
   background: #10070b;
   border: 1px solid #4c3135;
   display: flex;
@@ -3736,9 +3738,14 @@ html, body {
   justify-content: center;
 }
 
+.card-type-attack .card-item-art { border-color: #8f3535; background: #1a0a0d; }
+.card-type-defense .card-item-art { border-color: #3f638d; background: #0c1420; }
+.card-type-tactic .card-item-art { border-color: #88598c; background: #190e1d; }
+.card-type-field .card-item-art { border-color: #46783e; background: #0d1a0f; }
+
 .card-item-art img {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   image-rendering: pixelated;
 }
 
