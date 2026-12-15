@@ -729,3 +729,94 @@ export const WORLD_ENEMY_DECKS = {
 export function getWorldEnemyDeckProfile(enemyId) {
   return WORLD_ENEMY_DECKS[enemyId] || WORLD_ENEMY_DECKS.bandit;
 }
+
+export const BIOME_CARD_POOLS = {
+  ash_valley: [
+    'strike',
+    'twin_slash',
+    'pierce_thrust',
+    'savage_cleave',
+    'iron_guard',
+    'riposte_stance',
+    'battle_fury',
+    'spark_surge',
+    'field_hearth',
+  ],
+  shadow_mire: [
+    'twin_slash',
+    'venom_fang',
+    'shadow_ambush',
+    'evasive_veil',
+    'hex_weakness',
+    'spark_surge',
+    'blood_pact',
+    'field_mire',
+  ],
+  iron_barrens: [
+    'pierce_thrust',
+    'savage_cleave',
+    'execution_edge',
+    'iron_guard',
+    'bastion_wall',
+    'riposte_stance',
+    'battle_fury',
+    'field_iron',
+  ],
+  abyss_citadel: [
+    'execution_edge',
+    'shadow_ambush',
+    'venom_fang',
+    'bastion_wall',
+    'evasive_veil',
+    'hex_weakness',
+    'blood_pact',
+    'field_crimson',
+    'field_mire',
+  ],
+  watchtower: [
+    'spark_surge',
+    'battle_fury',
+    'hex_weakness',
+    'evasive_veil',
+    'riposte_stance',
+    'field_hearth',
+    'field_crimson',
+    'field_iron',
+    'field_mire',
+  ],
+  boss: [
+    'execution_edge',
+    'shadow_ambush',
+    'bastion_wall',
+    'blood_pact',
+    'hex_weakness',
+    'battle_fury',
+    'field_crimson',
+    'field_iron',
+    'field_mire',
+  ],
+};
+
+export function rollCardPackChoices(poolKey = 'ash_valley', count = 3, rng = Math.random) {
+  const basePool = BIOME_CARD_POOLS[poolKey] || BIOME_CARD_POOLS.ash_valley;
+  const uniquePool = [...new Set(basePool)].filter((id) => Boolean(CARDS[id]));
+  const fullFallback = Object.keys(CARDS).filter((id) => !uniquePool.includes(id));
+
+  const shuffle = (arr) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const picked = shuffle(uniquePool).slice(0, count);
+  if (picked.length < count) {
+    for (const extraId of shuffle(fullFallback)) {
+      if (picked.length >= count) break;
+      picked.push(extraId);
+    }
+  }
+  return picked;
+}

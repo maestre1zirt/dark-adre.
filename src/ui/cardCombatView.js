@@ -13,6 +13,7 @@ import {
   getCardDuelBadges,
   getEffectiveCardPreview,
 } from '../engine/cardCombat.js';
+import { getActiveDeck } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
 function buildTargetVfxHtml(vfxList) {
@@ -369,8 +370,8 @@ function summarizeCardListComposition(cardIds) {
   return { total: cardIds.length, counts, list: cardIds };
 }
 
-function summarizeDeckComposition(classId) {
-  const deck = getStarterDeckForClass(classId);
+function summarizeDeckComposition(meta, classId) {
+  const deck = getActiveDeck(meta, classId);
   const summary = summarizeCardListComposition(deck);
   return { total: summary.total, counts: summary.counts, deck };
 }
@@ -384,7 +385,7 @@ export function renderCardLobbyView(
   const variant = getClassVariant(selectedClassId, selectedGender);
   const displayName = (heroName || '').trim() || variant.defaultName;
   const gold = meta.gold || 0;
-  const deckInfo = summarizeDeckComposition(selectedClassId);
+  const deckInfo = summarizeDeckComposition(meta, selectedClassId);
   const catalogIds = getCardCatalogIds();
   const artStats = getCardIllustrationStats();
   const isCatalog = lobbyTab === 'catalog';
@@ -442,7 +443,7 @@ export function renderCardLobbyView(
 
         <div class="card-lobby-deck panel">
           <div class="panel-header">
-            <span>${isCatalog ? 'CATÁLOGO COMPLETO DE CARTAS' : `MAZO INICIAL · ${displayName.toUpperCase()} (${variant.classTitle.toUpperCase()})`}</span>
+            <span>${isCatalog ? 'CATÁLOGO COMPLETO DE CARTAS' : `MI MAZO · ${displayName.toUpperCase()} (${variant.classTitle.toUpperCase()})`}</span>
             <span class="card-art-progress-badge">${artStats.illustrated}/${artStats.total} ILUSTRADAS</span>
           </div>
           <div class="card-lobby-tabs-row">
@@ -466,6 +467,7 @@ export function renderCardLobbyView(
                 CATÁLOGO (${catalogIds.length})
               </button>
             </div>
+            <button id="card-lobby-edit-deck-btn" class="retro-btn" type="button" style="padding:3px 9px;font-size:10px;">EDITAR MAZO</button>
             <span class="muted-text card-energy-cap">${BASE_MAX_ENERGY}⚡/TURNO</span>
           </div>
           <div class="card-deck-summary-chips">
@@ -507,6 +509,10 @@ export function renderCardLobbyView(
 
   container.querySelector('#card-lobby-back-btn')?.addEventListener('click', () => {
     handlers.onExitToHub?.();
+  });
+
+  container.querySelector('#card-lobby-edit-deck-btn')?.addEventListener('click', () => {
+    handlers.onOpenDeckBuilder?.();
   });
 
   container.querySelectorAll('[data-card-opponent]').forEach((btn) => {

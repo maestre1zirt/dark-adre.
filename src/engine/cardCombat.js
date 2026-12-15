@@ -6,6 +6,7 @@ import {
   getOpponentDeck,
   getStarterDeckForClass,
   getWorldEnemyDeckProfile,
+  rollCardPackChoices,
 } from '../data/cards.js';
 import { ENEMIES } from '../data/enemies.js';
 import { LOOT_TABLES } from '../data/items.js';
@@ -282,6 +283,7 @@ export function computeWorldCardRewards(enemyId, biomeId = 'ash_valley', player 
     gold,
     knowledge,
     itemId,
+    cardPack: rollCardPackChoices(spec.isBoss ? 'boss' : biomeId, 3, rng),
     isBoss: Boolean(spec.isBoss),
     isFinalBoss: Boolean(spec.isFinalBoss),
     dropsKey: spec.dropsKey || null,
@@ -294,6 +296,7 @@ export function createCardDuel({
   gender = 'female',
   stats = {},
   opponentId = 'varek_practice',
+  playerDeck = null,
   worldEnemy = null,
   currentPlayerHp = null,
   rng = Math.random,
@@ -301,7 +304,7 @@ export function createCardDuel({
   const isWorldCombat = Boolean(worldEnemy);
   const opp = worldEnemy
     ? (() => {
-        const spec = ENEMIES[worldEnemy.enemyId] || ENEMIES.bandit;
+        const spec = ENEMIES[worldEnemy.enemyId || worldEnemy.id] || ENEMIES.bandit;
         const deckProf = getWorldEnemyDeckProfile(spec.id);
         const biome = getBiomeConfig(worldEnemy.biomeId || 'ash_valley');
         return {
@@ -330,7 +333,10 @@ export function createCardDuel({
       })()
     : getCardOpponent(opponentId);
 
-  const starterDeck = getStarterDeckForClass(classId);
+  const customDeck = Array.isArray(playerDeck)
+    ? playerDeck.filter((id) => Boolean(getCardData(id)))
+    : [];
+  const starterDeck = customDeck.length > 0 ? customDeck : getStarterDeckForClass(classId);
   const drawPile = shuffleCards(starterDeck, rng);
   const enemyDeck = isWorldCombat ? [...(opp.deck || [])] : getOpponentDeck(opp.id);
   const enemyDrawPile = shuffleCards(enemyDeck, rng);

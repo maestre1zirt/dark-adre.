@@ -13,6 +13,11 @@ import {
 } from '../src/data/items.js';
 import {
   BACKPACK_SIZE,
+  MAX_CARD_COPIES,
+  MAX_DECK_SIZE,
+  MIN_DECK_SIZE,
+  addCardToCollection,
+  addCardToDeck,
   addItem,
   allocateStatPoint,
   buyShopItem,
@@ -25,11 +30,15 @@ import {
   discardBackpackItem,
   discardQuickPotion,
   equipFromBackpack,
+  getActiveDeck,
+  getCardCollectionCounts,
   getUpgradeCost,
   grantAreaKey,
   moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
+  removeCardFromDeck,
+  resetDeckToStarter,
   sellItemFromInventory,
   sortBackpack,
   unequipItem,
@@ -38,6 +47,8 @@ import {
   upgradeWeaponInInventory,
   usePotionOutsideCombat,
 } from '../src/engine/state.js';
+import { getCardCatalogIds } from '../src/data/cards.js';
+import { buildSlotEntry, validateSlotEntry } from '../src/engine/saveSlots.js';
 import { advanceCorruption } from '../src/engine/corruption.js';
 
 test('solo existen 2 clases (berserker y rogue) con Adaptación inicial 0', () => {
@@ -496,4 +507,74 @@ test('llaves de jefe y desbloqueo progresivo de Áreas 1 a 3 en metaState', () =
   const u2 = unlockArea(meta, 2);
   assert.equal(u2.unlocked, true);
   assert.deepEqual(meta.unlockedAreas, [1, 2]);
+});
+
+test('Grimorio: colección, constructor de mazo (10..16, máx 3 copias), reset y persistencia en saveSlots', () => {
+  assert.equal(MIN_DECK_SIZE, 10);
+  assert.equal(MAX_DECK_SIZE, 16);
+  assert.equal(MAX_CARD_COPIES, 3);
+
+  const meta = createMetaState();
+  const initialDeck = getActiveDeck(meta, 'berserker');
+  assert.ok(initialDeck.length >= MIN_DECK_SIZE && initialDeck.length <= MAX_DECK_SIZE);
+
+  const counts = getCardCollectionCounts(meta);
+  const firstCard = initialDeck[0];
+  assert.ok(counts[firstCard] >= 1);
+
+  // Quitar cartas hasta llegar al mínimo (10)
+  let deckLen = initialDeck.length;
+  while (deckLen > MIN_DECK_SIZE) {
+    const rm = removeCardFromDeck(meta, 'berserker', getActiveDeck(meta, 'berserker')[0]);
+    assert.equal(rm.ok, true);
+    deckLen = rm.deckSize;
+  }
+  const blockedMin = removeCardFromDeck(meta, 'berserker', getActiveDeck(meta, 'berserker')[0]);
+  assert.equal(blockedMin.ok, false);
+  assert.equal(getActiveDeck(meta, 'berserker').length, MIN_DECK_SIZE);
+
+  // Añadir nueva carta desde colección con autoAddToClassId y respetar límite máximo de 16 y 3 copias
+  const catalogIds = getCardCatalogIds();
+  const extraCard = catalogIds.find((id) => (counts[id] || 0) === 0) || catalogIds[catalogIds.length - 1];
+  const colRes = addCardToCollection(meta, extraCard, { autoAddToClassId: 'berserker' });
+  assert.equal(colRes.added, true);
+  assert.equal(colRes.addedToDeck, true);
+  assert.equal(colRes.deckSize, MIN_DECK_SIZE + 1);
+
+  addCardToCollection(meta, extraCard);
+  addCardToCollection(meta, extraCard);
+  addCardToCollection(meta, extraCard);
+  assert.equal(addCardToDeck(meta, 'berserker', extraCard).ok, true);
+  assert.equal(addCardToDeck(meta, 'berserker', extraCard).ok, true);
+  const maxCopyRes = addCardToDeck(meta, 'berserker', extraCard);
+  assert.equal(maxCopyRes.ok, false);
+
+  // Llenar mazo hasta MAX_DECK_SIZE (16) usando otras cartas en colección
+  for (const cid of catalogIds) {
+    if (getActiveDeck(meta, 'berserker').length >= MAX_DECK_SIZE) break;
+    addCardToCollection(meta, cid);
+    addCardToDeck(meta, 'berserker', cid);
+  }
+  if (getActiveDeck(meta, 'berserker').length === MAX_DECK_SIZE) {
+    const extraId = catalogIds.find((cid) => cid !== extraCard);
+    addCardToCollection(meta, extraId);
+    assert.equal(addCardToDeck(meta, 'berserker', extraId).ok, false);
+  }
+
+  // Persistencia en saveSlots mantiene colección y mazos personalizados
+  const slotEntry = buildSlotEntry({
+    heroName: 'Freya',
+    classId: 'berserker',
+    gender: 'female',
+    meta,
+  });
+  const restored = validateSlotEntry(slotEntry);
+  assert.ok(restored);
+  assert.deepEqual(getActiveDeck(restored.meta, 'berserker'), getActiveDeck(meta, 'berserker'));
+  assert.equal(getCardCollectionCounts(restored.meta)[extraCard], getCardCollectionCounts(meta)[extraCard]);
+
+  // Restaurar mazo inicial
+  const reset = resetDeckToStarter(meta, 'berserker');
+  assert.equal(reset.ok, true);
+  assert.equal(getActiveDeck(meta, 'berserker').length, initialDeck.length);
 });

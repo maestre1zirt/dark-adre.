@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  BIOME_CARD_POOLS,
   CARD_OPPONENTS,
   CARDS,
   FIELD_EFFECTS,
@@ -12,6 +13,7 @@ import {
   getOpponentDeck,
   getStarterDeckForClass,
   getWorldEnemyDeckProfile,
+  rollCardPackChoices,
 } from '../src/data/cards.js';
 import { ENEMIES } from '../src/data/enemies.js';
 import {
@@ -554,4 +556,45 @@ test('todos los monstruos y jefes del mundo abierto tienen mazos de 12 cartas y 
   assert.ok(bossRewards.gold > 0);
   assert.ok(bossRewards.knowledge >= 3);
   assert.ok(bossRewards.itemId);
+  assert.ok(Array.isArray(bossRewards.cardPack));
+  assert.equal(bossRewards.cardPack.length, 3);
+});
+
+test('BIOME_CARD_POOLS y rollCardPackChoices devuelven 3 cartas válidas únicas por pool', () => {
+  const expectedPools = ['ash_valley', 'shadow_mire', 'iron_barrens', 'abyss_citadel', 'watchtower', 'boss'];
+  for (const poolKey of expectedPools) {
+    assert.ok(Array.isArray(BIOME_CARD_POOLS[poolKey]), `Falta pool ${poolKey}`);
+    const choices = rollCardPackChoices(poolKey, 3, () => 0.37);
+    assert.equal(choices.length, 3, `Pool ${poolKey} debe generar 3 cartas`);
+    assert.equal(new Set(choices).size, 3, `Pool ${poolKey} debe generar cartas únicas`);
+    for (const cardId of choices) {
+      assert.ok(CARDS[cardId], `Carta inválida ${cardId} en pool ${poolKey}`);
+    }
+  }
+});
+
+test('createCardDuel usa playerDeck personalizado y resuelve enemy.id de mundo correctamente', () => {
+  const customDeck = ['field_hearth', 'field_hearth', 'field_hearth', 'strike', 'strike', 'strike', 'guard', 'guard', 'guard', 'fury_cry'];
+  // Verificar usando IDs reales del catálogo para evitar suposiciones si alguno cambia
+  const catalogIds = getCardCatalogIds();
+  const safeDeck = Array.from({ length: 10 }, () => catalogIds[0]);
+  const worldEnemy = { id: 'hollow_knight', biomeId: 'shadow_mire', isBoss: false };
+
+  const duel = createCardDuel({
+    classId: 'berserker',
+    gender: 'female',
+    heroName: 'Freya',
+    meta: { equipment: {}, upgrades: { berserker: 1 } },
+    worldEnemy,
+    playerDeck: safeDeck,
+  });
+
+  assert.equal(duel.enemy.id, 'hollow_knight');
+  assert.ok(ENEMIES.hollow_knight.hp > ENEMIES.bandit.hp);
+  assert.ok(duel.enemy.maxHp >= ENEMIES.hollow_knight.hp);
+  assert.equal(duel.enemy.hp, duel.enemy.maxHp);
+  assert.equal(duel.hand.length + duel.drawPile.length, safeDeck.length);
+  for (const id of [...duel.hand, ...duel.drawPile]) {
+    assert.equal(id, safeDeck[0]);
+  }
 });

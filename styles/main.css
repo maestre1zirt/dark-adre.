@@ -5713,3 +5713,305 @@ html, body {
   0%, 100% { opacity: 0.65; }
   50% { opacity: 0.95; }
 }
+
+/* ===========================
+   GRIMORIO / CONSTRUCTOR DE MAZO Y SOBRES DE CARTAS (v0.4.0)
+   =========================== */
+.modal-card.deck-builder-modal {
+  width: 900px;
+  max-width: 96%;
+  max-height: 92%;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  overflow: hidden;
+}
+
+.deck-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #4c3135;
+  padding-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.deck-summary-chips {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.deck-count-pill {
+  font-family: var(--font-pixel);
+  font-size: 8.5px;
+  padding: 3px 7px;
+  background: var(--bg-well);
+  border: 1px solid var(--border-gold);
+  color: var(--accent-gold);
+}
+
+.card-type-chip {
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  padding: 2px 6px;
+  background: #170d12;
+  border: 1px solid #4a3136;
+  color: var(--text-muted);
+}
+
+.card-type-chip.attack { border-color: #9e3d3d; color: #f19c9c; }
+.card-type-chip.defense { border-color: #4678a8; color: #9ecbff; }
+.card-type-chip.tactic { border-color: #8854a8; color: #d4a6ff; }
+.card-type-chip.field { border-color: #4d8a4b; color: #9ee09a; }
+
+.deck-head-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.deck-status-msg {
+  font-size: 16px;
+  color: var(--accent-gold);
+  background: rgba(34, 18, 22, 0.9);
+  border: 1px solid #634436;
+  padding: 4px 10px;
+}
+
+.deck-builder-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+  min-height: 0;
+  height: 365px;
+}
+
+.deck-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px;
+  background: rgba(14, 7, 10, 0.9);
+}
+
+.deck-col-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+
+.deck-col-title {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--border-bright);
+  margin-bottom: 4px;
+}
+
+.deck-filter-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.deck-filter-btn {
+  padding: 2px 6px;
+  font-size: 8px;
+}
+
+.deck-scroll-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 4px;
+}
+
+.deck-row {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 7px;
+  background: #170d11;
+  border: 1px solid #452b31;
+}
+
+.deck-row.type-attack { border-left: 3px solid #b93c3c; }
+.deck-row.type-defense { border-left: 3px solid #4c82b8; }
+.deck-row.type-tactic { border-left: 3px solid #9c5ec2; }
+.deck-row.type-field { border-left: 3px solid #529c50; }
+
+.deck-row-art {
+  width: 52px;
+  height: 30px;
+  background: #0c0508;
+  border: 1px solid #593b37;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.deck-row-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.deck-row-info {
+  min-width: 0;
+}
+
+.deck-row-title {
+  font-family: var(--font-pixel);
+  font-size: 8.5px;
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-row-desc {
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.deck-qty-badge,
+.deck-own-badge {
+  font-size: 8px;
+  padding: 1px 5px;
+  background: #2b181e;
+  border: 1px solid #755246;
+  color: var(--accent-gold);
+}
+
+.deck-row-btns {
+  display: flex;
+  gap: 4px;
+}
+
+.deck-mini-btn {
+  padding: 3px 7px;
+  font-size: 8.5px;
+}
+
+/* SOBRE DE 3 CARTAS */
+.modal-card.card-pack-modal {
+  width: 780px;
+  max-width: 96%;
+  max-height: 92%;
+  padding: 14px 18px;
+}
+
+.card-pack-reward-line {
+  font-size: 18px;
+  color: var(--accent-gold);
+  margin-bottom: 4px;
+}
+
+.card-pack-subtitle {
+  font-size: 17px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.card-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-pack-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 8px;
+  gap: 6px;
+  min-height: 245px;
+  text-align: left;
+  background: #180d12;
+  border: 2px solid var(--border-gold);
+}
+
+.card-pack-option.card-type-attack { border-color: #b93c3c; }
+.card-pack-option.card-type-defense { border-color: #4c82b8; }
+.card-pack-option.card-type-tactic { border-color: #9c5ec2; }
+.card-pack-option.card-type-field { border-color: #529c50; }
+
+.card-pack-option:hover,
+.card-pack-option.kbd-active {
+  transform: translateY(-4px);
+  border-color: var(--border-bright);
+  box-shadow: 0 0 14px rgba(242, 208, 107, 0.38);
+}
+
+.card-pack-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.card-pack-owned {
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  color: var(--text-muted);
+}
+
+.card-pack-art {
+  width: 100%;
+  height: 110px;
+  background: #0c0508;
+  border: 1px solid #593b37;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.card-pack-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.card-pack-name {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--accent-gold);
+  line-height: 1.25;
+}
+
+.card-pack-desc {
+  font-size: 16px;
+  line-height: 1.1;
+  color: var(--text-main);
+}
+
+.card-pack-footer {
+  display: flex;
+  justify-content: center;
+}

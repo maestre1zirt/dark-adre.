@@ -1,7 +1,7 @@
 import { WORLD_BIOME_ORDER, getBiomeAt } from '../data/areas.js';
 import { getHeroPortrait } from '../data/classes.js';
 import { getItemData } from '../data/items.js';
-import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
+import { BACKPACK_SIZE, countBackpackItems, getActiveDeck } from '../engine/state.js';
 import {
   getExploredPercent,
   getNearestBossObjective,
@@ -198,7 +198,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
   const defeatedBosses = Array.isArray(meta?.defeatedBosses) ? meta.defeatedBosses : [];
   const totalBosses = Object.keys(world.bossLairs || {}).length || 3;
   const nearestBoss = getNearestBossObjective(world, defeatedBosses);
-  const bagUsed = countBackpackItems(player?.backpack);
+  const deckSize = getActiveDeck(meta, player?.classId).length;
 
   let bossHint = 'Todos los señores han caído. Explora libremente Dark Adre.';
   if (nearestBoss && !nearestBoss.allCleared) {
@@ -226,7 +226,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
         <div class="compass-boss-hint">${bossHint}</div>
       </div>
       <div class="compass-actions">
-        <button id="btn-world-inventory" class="retro-btn compass-btn" type="button" title="Abrir Mochila y Equipo [I]">BOLSA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
+        <button id="btn-world-deck" class="retro-btn compass-btn" type="button" title="Abrir Grimorio y Constructor de Mazo [I]">MI MAZO [I] (${deckSize})</button>
         <button id="btn-world-fast-travel" class="retro-btn compass-btn" type="button" ${unlockedStones.length > 0 ? '' : 'disabled'} title="Viaje rápido gratuito entre Piedras de Senda">VIAJE RÁPIDO</button>
         <button id="btn-world-tavern" class="retro-btn primary compass-btn" type="button" title="Regresar al Último Rescoldo">TABERNA</button>
       </div>
@@ -238,7 +238,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
     nearestBoss && !nearestBoss.allCleared ? nearestBoss : null,
     world.playerPos
   );
-  container.querySelector('#btn-world-inventory')?.addEventListener('click', () => handlers.onOpenInventory?.());
+  container.querySelector('#btn-world-deck')?.addEventListener('click', () => (handlers.onOpenDeckBuilder ? handlers.onOpenDeckBuilder() : handlers.onOpenInventory?.()));
   container.querySelector('#btn-world-fast-travel')?.addEventListener('click', () => handlers.onOpenFastTravel?.());
   container.querySelector('#btn-world-tavern')?.addEventListener('click', () => handlers.onReturnTavern?.());
 }

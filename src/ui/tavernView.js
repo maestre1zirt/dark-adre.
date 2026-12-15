@@ -9,6 +9,7 @@ import {
   BACKPACK_SIZE,
   computePlayerStats,
   countBackpackItems,
+  getActiveDeck,
   getUpgradeCost,
 } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
@@ -39,7 +40,7 @@ export function renderTavern(
   const upgradeCost = getUpgradeCost(level);
   const canUpgrade = meta.knowledge >= upgradeCost;
   const muted = Boolean(audioState?.muted);
-  const bagUsed = countBackpackItems(inventory?.backpack);
+  const deckSize = getActiveDeck(meta, cls.id).length;
   const gold = inventory?.gold ?? 15;
   const defeatedBosses = Array.isArray(meta.defeatedBosses) ? meta.defeatedBosses : [];
 
@@ -262,7 +263,7 @@ export function renderTavern(
             <div class="hero-card-sub">${variant.label} · ${cls.subtitle}</div>
             <p class="hero-card-quote">${cls.quote}</p>
             <div class="tavern-audio-controls" style="margin-top:8px;">
-              <button id="btn-tavern-backpack" class="retro-btn" type="button">MOCHILA / FORJA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
+              <button id="btn-tavern-backpack" class="retro-btn" type="button">MI MAZO / GRIMORIO [I] (${deckSize})</button>
               <button id="btn-tavern-shop" class="retro-btn primary" type="button">TIENDA</button>
               <button id="btn-tavern-cards" class="retro-btn primary" type="button">MESA DE CARTAS</button>
               <button id="btn-change-char" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>

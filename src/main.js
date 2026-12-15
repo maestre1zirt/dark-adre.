@@ -8,7 +8,7 @@ import {
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import { getBiomeAt } from './data/areas.js';
-import { getCardOpponent } from './data/cards.js';
+import { getCardOpponent, rollCardPackChoices } from './data/cards.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ENEMIES } from './data/enemies.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
@@ -35,6 +35,8 @@ import {
   saveToSlot,
 } from './engine/saveSlots.js';
 import {
+  addCardToCollection,
+  addCardToDeck,
   addItem,
   allocateStatPoint,
   buyShopItem,
@@ -45,11 +47,15 @@ import {
   discardBackpackItem,
   discardQuickPotion,
   equipFromBackpack,
-    extractInventoryFromPlayer,
+  extractInventoryFromPlayer,
+  getActiveDeck,
+  getCardCollectionCounts,
   moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
   recordBossDefeated,
+  removeCardFromDeck,
+  resetDeckToStarter,
   sellItemFromInventory,
   sortBackpack,
   syncPlayerDerivedStats,
@@ -79,7 +85,9 @@ import {
 } from './engine/world.js';
 import { renderCharacterSelect } from './ui/characterSelectView.js';
 import { renderCardDuelView, renderCardInspectorModal, renderCardLobbyView } from './ui/cardCombatView.js';
+import { renderCardPackModal } from './ui/cardPackModalView.js';
 import { renderCombatView } from './ui/combatView.js';
+import { renderDeckBuilderModal } from './ui/deckBuilderModalView.js';
 import { createGamepadController } from './input/gamepadController.js';
 import {
   renderExplorationCompassPanel,
@@ -178,6 +186,10 @@ const app = {
   inventoryModalOpen: false,
   inventorySelection: null,
   inventoryStatusMsg: '',
+  deckModalOpen: false,
+  deckModalFilter: 'all',
+  deckModalStatusMsg: '',
+  cardPackModalOpen: false,
   shopModalOpen: false,
   shopStatusMsg: '',
   cardInspectorOpen: false,
@@ -186,6 +198,7 @@ const app = {
   cardInspectorSource: 'MI MAZO',
   cardInspectorController: null,
   cardInspectorReturnAnchor: null,
+  cardInspectorReturnToDeck: false,
   kbdFocus: { scope: null, index: -1, anchor: null },
   run: null,
   cardDuel: null,
@@ -277,6 +290,8 @@ function spawnPortraitPopups(popups, combatSpeed) {
 function closeModal() {
   app.modalOpen = false;
   app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
+  app.cardPackModalOpen = false;
   app.shopModalOpen = false;
   app.cardInspectorOpen = false;
   app.cardInspectorController = null;
@@ -328,13 +343,159 @@ function stepCardInspector(delta) {
 function closeCardInspector() {
   if (!app.cardInspectorOpen) return;
   const returnAnchor = app.cardInspectorReturnAnchor;
+  const returnToDeck = Boolean(app.cardInspectorReturnToDeck);
   app.cardInspectorReturnAnchor = null;
+  app.cardInspectorReturnToDeck = false;
   soundEngine.playSfx('ui_click');
   closeModal();
+  if (returnToDeck) {
+    openDeckBuilderModal();
+    return;
+  }
   if (app.screen === 'tavern' && app.tavernMode === 'card_lobby') {
     app.kbdFocus = { scope: 'tavern', index: -1, anchor: returnAnchor };
     syncScopeFocus('tavern', Boolean(returnAnchor));
   }
+}
+
+function renderDeckBuilderOverlay() {
+  if (!app.deckModalOpen) return;
+  const variant = getClassVariant(app.selectedClassId, app.selectedGender);
+  const displayName = (app.heroName || '').trim() || variant.defaultName;
+  renderDeckBuilderModal(
+    dom.modalOverlay,
+    {
+      heroName: displayName,
+      classTitle: variant.classTitle,
+      classId: app.selectedClassId,
+      activeDeck: getActiveDeck(app.meta, app.selectedClassId),
+      collection: getCardCollectionCounts(app.meta),
+      filter: app.deckModalFilter || 'all',
+      statusMsg: app.deckModalStatusMsg || '',
+      showLegacyBagBtn: true,
+    },
+    {
+      onClose: () => {
+        soundEngine.playSfx('ui_click');
+        closeModal();
+        renderAll();
+      },
+      onResetDeck: () => {
+        resetDeckToStarter(app.meta, app.selectedClassId);
+        app.deckModalStatusMsg = 'Mazo restaurado a su composición inicial (12 cartas).';
+        soundEngine.playSfx('upgrade');
+        renderAll();
+        renderDeckBuilderOverlay();
+      },
+      onOpenLegacyBag: () => {
+        soundEngine.playSfx('ui_click');
+        app.deckModalOpen = false;
+        openInventoryModal(null);
+      },
+      onChangeFilter: (filter) => {
+        app.deckModalFilter = filter;
+        soundEngine.playSfx('ui_click');
+        renderDeckBuilderOverlay();
+      },
+      onAddCard: (cardId) => {
+        const res = addCardToDeck(app.meta, app.selectedClassId, cardId);
+        if (!res.ok) {
+          soundEngine.playSfx('blocked');
+          app.deckModalStatusMsg =
+            res.reason === 'deck_full'
+              ? 'El mazo alcanzó el máximo de 16 cartas.'
+              : res.reason === 'max_copies'
+                ? 'Máximo 3 copias de la misma carta en el mazo.'
+                : 'No tienes copias libres en tu colección.';
+        } else {
+          soundEngine.playSfx('equip');
+          app.deckModalStatusMsg = `Carta añadida (${res.deckSize}/16).`;
+        }
+        renderAll();
+        renderDeckBuilderOverlay();
+      },
+      onRemoveCard: (cardId) => {
+        const res = removeCardFromDeck(app.meta, app.selectedClassId, cardId);
+        if (!res.ok) {
+          soundEngine.playSfx('blocked');
+          app.deckModalStatusMsg = 'El mazo debe tener al menos 10 cartas.';
+        } else {
+          soundEngine.playSfx('ui_click');
+          app.deckModalStatusMsg = `Carta retirada (${res.deckSize}/16).`;
+        }
+        renderAll();
+        renderDeckBuilderOverlay();
+      },
+      onInspectCard: (cardId) => {
+        app.deckModalOpen = false;
+        app.cardInspectorReturnToDeck = true;
+        openCardInspector([cardId], 0);
+      },
+    }
+  );
+}
+
+function openDeckBuilderModal() {
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.cardPackModalOpen = false;
+  app.shopModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.deckModalOpen = true;
+  app.deckModalStatusMsg = '';
+  soundEngine.playSfx('ui_click');
+  dom.modalOverlay.classList.remove('hidden');
+  renderDeckBuilderOverlay();
+}
+
+function openCardPackModal({
+  title = 'SOBRE DE CARTAS',
+  subtitle = 'Elige 1 carta para incorporarla a tu Colección y Mazo.',
+  rewardLine = '',
+  cardIds = [],
+  skipGoldBonus = 8,
+  onResolved = null,
+} = {}) {
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
+  app.shopModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.cardPackModalOpen = true;
+
+  const activeClassId = app.run?.classId || app.selectedClassId;
+  renderCardPackModal(
+    dom.modalOverlay,
+    {
+      title,
+      subtitle,
+      rewardLine,
+      cardIds,
+      ownedCounts: getCardCollectionCounts(app.meta),
+      deckSize: getActiveDeck(app.meta, activeClassId).length,
+      skipGoldBonus,
+    },
+    {
+      onPickCard: (cardId) => {
+        const added = addCardToCollection(app.meta, cardId, {
+          autoAddToClassId: activeClassId,
+        });
+        soundEngine.playSfx('upgrade');
+        closeModal();
+        onResolved?.({ skipped: false, cardId, ...added });
+      },
+      onSkip: (bonusGold) => {
+        if (app.run?.player) {
+          app.run.player.gold += bonusGold;
+        } else {
+          app.inventory.gold = (app.inventory.gold || 0) + bonusGold;
+        }
+        soundEngine.playSfx('ui_click');
+        closeModal();
+        onResolved?.({ skipped: true, bonusGold });
+      },
+    }
+  );
 }
 
 function showModal(title, bodyHtml, buttonLabel, onConfirm) {
@@ -1446,6 +1607,9 @@ function handleStepTo(tx, ty) {
   soundEngine.playSfx('step');
   const biome = getBiomeAt(tx, ty, run.world.width, run.world.height);
 
+  let pendingWatchtowerPack = null;
+  let pendingChestPack = null;
+
   if (res.campfireAvailable) {
     const healBase = Math.max(8, Math.round(run.player.maxHp * 0.4));
     const hpHealed = Math.min(run.player.maxHp - run.player.hp, healBase);
@@ -1464,6 +1628,9 @@ function handleStepTo(tx, ty) {
     run.message = tower.newlyUnlocked
       ? `¡Atalaya de ${tower.biomeName} activada! Región revelada por completo (${tower.unlockedRegionCount}/${tower.totalRegions} · ${tower.regionUnopenedChests} cofre(s)).`
       : `Atalaya de ${tower.biomeName}: región ya desbloqueada (${tower.exploredPct}% explorado).`;
+    if (tower.newlyUnlocked) {
+      pendingWatchtowerPack = tower;
+    }
   } else if (res.waystoneReached) {
     const stoneInfo = unlockWaystone(run.world, tx, ty);
     soundEngine.playSfx(stoneInfo.newlyUnlocked ? 'upgrade' : 'ui_click');
@@ -1486,10 +1653,9 @@ function handleStepTo(tx, ty) {
   } else if (res.chestLoot) {
     soundEngine.playSfx('chest_loot');
     run.player.gold += res.chestLoot.gold;
-    const added = addItem(run.player, res.chestLoot.itemId);
-    const item = getItemData(res.chestLoot.itemId);
     run.emote = 'happy';
-    run.message = `¡Cofre! +${res.chestLoot.gold} oro y ${item.name} (${item.rarityLabel})${added.added ? '' : ' (inventario lleno)'}.`;
+    run.message = `¡Cofre abierto en ${biome.name}! +${res.chestLoot.gold} Oro · Elige 1 carta.`;
+    pendingChestPack = { gold: res.chestLoot.gold, biome };
   } else {
     run.emote = 'normal';
     run.message = `Exploras ${biome.name} (${biome.recommendedLevel}). Sigue la brújula o busca cofres y atalayas.`;
@@ -1509,6 +1675,7 @@ function handleStepTo(tx, ty) {
         heroName: run.player.heroName,
         gender: run.gender,
         stats: run.player,
+        playerDeck: getActiveDeck(app.meta, run.classId),
         worldEnemy: {
           ...enemySpec,
           id: res.encounterEnemyId,
@@ -1531,6 +1698,39 @@ function handleStepTo(tx, ty) {
   }
 
   renderAll();
+
+  if (pendingChestPack) {
+    openCardPackModal({
+      title: `COFRE DE CARTAS · ${pendingChestPack.biome.shortName}`,
+      subtitle: 'Escoge 1 carta del cofre o cambia el sobre por Oro.',
+      rewardLine: `+${pendingChestPack.gold} Oro recogido`,
+      cardIds: rollCardPackChoices(pendingChestPack.biome.id, 3),
+      skipGoldBonus: 8,
+      onResolved: (packRes) => {
+        run.message = packRes.skipped
+          ? `Cofre saqueado: +${pendingChestPack.gold + packRes.bonusGold} Oro total.`
+          : `¡Carta obtenida del cofre${packRes.addedToDeck ? ' y añadida al Mazo' : ' (en Colección)'}!`;
+        renderAll();
+      },
+    });
+    return;
+  }
+
+  if (pendingWatchtowerPack) {
+    openCardPackModal({
+      title: `BOTÍN DE ATALAYA · ${pendingWatchtowerPack.biomeName.toUpperCase()}`,
+      subtitle: 'Recompensa por descubrir toda la región: elige 1 carta táctica o de campo.',
+      rewardLine: `Región revelada al 100% (${pendingWatchtowerPack.unlockedRegionCount}/${pendingWatchtowerPack.totalRegions})`,
+      cardIds: rollCardPackChoices('watchtower', 3),
+      skipGoldBonus: 10,
+      onResolved: (packRes) => {
+        run.message = packRes.skipped
+          ? `¡Atalaya activada! +${packRes.bonusGold} Oro extra.`
+          : `¡Atalaya activada y carta añadida${packRes.addedToDeck ? ' al Mazo' : ' a la Colección'}!`;
+        renderAll();
+      },
+    });
+  }
 }
 
 function handleWorldCardVictory(duel) {
@@ -1558,74 +1758,72 @@ function handleWorldCardVictory(duel) {
     recordBossDefeated(app.meta, duel.enemy.id);
   }
 
-  let dropHtml = '';
-  if (rewards.itemId) {
-    const item = getItemData(rewards.itemId);
-    const added = addItem(run.player, rewards.itemId);
-    dropHtml = `
-      <div class="modal-loot-box">
-        ${iconImgHtml(item.icon, 'pixel-icon-lg', item.name)}
-        <div style="text-align:left;">
-          <div class="rarity-text-${item.rarityKey}" style="font-size:18px;">${item.name} · ${item.rarityLabel}</div>
-          <div style="font-size:16px;">${added.added ? item.description : 'Inventario lleno: no pudiste recogerlo.'}</div>
-          ${buildComparisonHtml(rewards.itemId, run.player.equipment, { compact: true })}
-        </div>
-      </div>
-    `;
-  }
-
   const bossesNow = app.meta.defeatedBosses?.length || 0;
   const allBossesDone = bossesNow >= 3;
   run.emote = 'happy';
 
   const title = allBossesDone && rewards.isBoss
-    ? '¡LOS 3 SEÑORES DE DARK ADRE HAN CAÍDO!'
+    ? '¡LOS 3 SEÑORES HAN CAÍDO · ELIGE RECOMPENSA!'
     : rewards.isBoss
-      ? `¡JEFE DERROTADO (${bossesNow}/3)!`
-      : '¡VICTORIA EN DUELO!';
+      ? `¡JEFE DERROTADO (${bossesNow}/3)! ELIGE CARTA`
+      : '¡VICTORIA! ELIGE 1 CARTA';
 
-  const body = `
-    <p>+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento${rewards.amuletHeal ? ` · +${rewards.amuletHeal} HP (Amuleto)` : ''}${rewards.amuletPenalty ? ` · -${rewards.amuletPenalty} HP (Corazón maldito)` : ''}</p>
-    ${dropHtml}
-    ${allBossesDone && rewards.isBoss ? '<p style="color:var(--accent-gold);margin-top:6px;">★ Has conquistado las tres guaridas del mundo abierto. Puedes seguir explorando o regresar con Varek para guardar tu leyenda.</p>' : ''}
-  `;
+  const rewardLine = `+${rewards.gold} Oro · +${rewards.knowledge} Conocimiento`;
 
-  if (rewards.isBoss) {
-    app.modalOpen = true;
-    app.inventoryModalOpen = false;
-    app.shopModalOpen = false;
-    dom.modalOverlay.innerHTML = `
-      <div class="modal-card wide">
-        <div class="modal-title">${title}</div>
-        <div class="modal-body">${body}</div>
-        <div class="event-choices">
-          <button id="boss-continue-btn" class="retro-btn primary" type="button">SEGUIR EXPLORANDO</button>
-          <button id="boss-tavern-btn" class="retro-btn" type="button">VOLVER A LA TABERNA</button>
+  const finishVictoryFlow = (packRes) => {
+    const packNote = packRes?.skipped
+      ? `+${packRes.bonusGold} Oro extra`
+      : `Carta añadida${packRes?.addedToDeck ? ' al Mazo' : ' a tu Colección'}`;
+
+    if (rewards.isBoss) {
+      app.modalOpen = true;
+      app.inventoryModalOpen = false;
+      app.deckModalOpen = false;
+      app.cardPackModalOpen = false;
+      app.shopModalOpen = false;
+      dom.modalOverlay.innerHTML = `
+        <div class="modal-card wide">
+          <div class="modal-title">${allBossesDone ? '¡LOS 3 SEÑORES DE DARK ADRE HAN CAÍDO!' : `¡JEFE DERROTADO (${bossesNow}/3)!`}</div>
+          <div class="modal-body">
+            <p>${rewardLine} · ${packNote}</p>
+            ${allBossesDone ? '<p style="color:var(--accent-gold);margin-top:6px;">★ Has conquistado las tres guaridas del mundo abierto. Puedes seguir explorando o regresar con Varek para guardar tu leyenda.</p>' : ''}
+          </div>
+          <div class="event-choices">
+            <button id="boss-continue-btn" class="retro-btn primary" type="button">SEGUIR EXPLORANDO</button>
+            <button id="boss-tavern-btn" class="retro-btn" type="button">VOLVER A LA TABERNA</button>
+          </div>
         </div>
-      </div>
-    `;
-    dom.modalOverlay.classList.remove('hidden');
-    document.getElementById('boss-continue-btn')?.addEventListener('click', () => {
-      soundEngine.playSfx('ui_click');
-      closeModal();
-      run.cardDuel = null;
-      run.mode = 'explore';
-      run.message = '¡Jefe derrotado! Sigue explorando el mundo abierto de Dark Adre.';
-      renderAll();
-    });
-    document.getElementById('boss-tavern-btn')?.addEventListener('click', () => {
-      soundEngine.playSfx('campfire');
-      closeModal();
-      returnToTavern('¡Victoria ante el Jefe! Habla con Varek para guardar tu progreso.');
-    });
-    return;
-  }
+      `;
+      dom.modalOverlay.classList.remove('hidden');
+      document.getElementById('boss-continue-btn')?.addEventListener('click', () => {
+        soundEngine.playSfx('ui_click');
+        closeModal();
+        run.cardDuel = null;
+        run.mode = 'explore';
+        run.message = '¡Jefe derrotado! Sigue explorando el mundo abierto de Dark Adre.';
+        renderAll();
+      });
+      document.getElementById('boss-tavern-btn')?.addEventListener('click', () => {
+        soundEngine.playSfx('campfire');
+        closeModal();
+        returnToTavern('¡Victoria ante el Jefe! Habla con Varek para guardar tu progreso.');
+      });
+      return;
+    }
 
-  showModal(title, body, 'CONTINUAR', () => {
     run.cardDuel = null;
     run.mode = 'explore';
-    run.message = `Victoria ante ${duel.enemy.name}. HP restante: ${run.player.hp}/${run.player.maxHp}.`;
+    run.message = `Victoria ante ${duel.enemy.name} (${packNote}). HP: ${run.player.hp}/${run.player.maxHp}.`;
     renderAll();
+  };
+
+  openCardPackModal({
+    title,
+    subtitle: 'Elige 1 carta del botín para reforzar tu estrategia o toma Oro.',
+    rewardLine,
+    cardIds: rewards.cardPack || rollCardPackChoices(rewards.isBoss ? 'boss' : biome.id, 3),
+    skipGoldBonus: rewards.isBoss ? 18 : 8,
+    onResolved: finishVictoryFlow,
   });
 }
 
@@ -1819,6 +2017,7 @@ function startCardDuel(opponentId) {
     gender: app.selectedGender,
     stats,
     opponentId: opp.id,
+    playerDeck: getActiveDeck(app.meta, app.selectedClassId),
   });
   app.lastRenderedCardSeq = -1;
   app.tavernNotice = '';
@@ -1991,6 +2190,7 @@ function renderAll() {
             renderAll();
           },
           onInspectCard: ({ list, index }) => openCardInspector(list, index),
+          onOpenDeckBuilder: () => openDeckBuilderModal(),
         }
       );
     } else if (app.tavernMode === 'card_duel' && app.cardDuel) {
@@ -2050,7 +2250,7 @@ function renderAll() {
         },
         app.audio,
         {
-          onOpenInventory: () => openInventoryModal(null),
+          onOpenInventory: () => openDeckBuilderModal(),
           onOpenShop: () => openShopModal(),
           onOpenCardLobby: () => openCardLobby(),
           onOpenFastTravel: () => openTavernFastTravelModal(),
@@ -2169,7 +2369,8 @@ function renderAll() {
   }
 
   renderExplorationCompassPanel(dom.timelinePanel, run.world, run.player, app.meta, {
-    onOpenInventory: () => openInventoryModal(null),
+    onOpenDeckBuilder: () => openDeckBuilderModal(),
+    onOpenInventory: () => openDeckBuilderModal(),
     onOpenFastTravel: () => openGameFastTravelModal(),
     onReturnTavern: () => returnToTavern(),
   });
@@ -2652,6 +2853,12 @@ function moveOrConfirmScope(scope, action) {
 
 function handleUnifiedAction(action) {
   if (action === 'inventory') {
+    if (app.deckModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeModal();
+      renderAll();
+      return true;
+    }
     if (app.inventoryModalOpen) {
       soundEngine.playSfx('ui_click');
       closeInventoryModal();
@@ -2665,19 +2872,19 @@ function handleUnifiedAction(action) {
     if (app.shopModalOpen) {
       app.shopModalOpen = false;
       app.shopStatusMsg = '';
-      openInventoryModal(null);
+      openDeckBuilderModal();
       return true;
     }
     if (!app.modalOpen) {
       const canOpenInTavern =
-        app.screen === 'tavern' && (app.tavernMode === 'hub' || app.tavernMode === 'innkeeper_menu');
+        app.screen === 'tavern' &&
+        (app.tavernMode === 'hub' || app.tavernMode === 'innkeeper_menu' || app.tavernMode === 'card_lobby');
       const canOpenInGame =
         app.screen === 'game' &&
         app.run &&
-        (app.run.mode === 'explore' ||
-          (app.run.mode === 'combat' && app.run.combat?.status === 'active'));
+        app.run.mode === 'explore';
       if (canOpenInTavern || canOpenInGame) {
-        openInventoryModal(null);
+        openDeckBuilderModal();
         return true;
       }
     }
@@ -2685,6 +2892,15 @@ function handleUnifiedAction(action) {
   }
 
   if (action === 'cancel') {
+    if (app.deckModalOpen) {
+      soundEngine.playSfx('ui_click');
+      closeModal();
+      renderAll();
+      return true;
+    }
+    if (app.cardPackModalOpen) {
+      return true;
+    }
     if (app.inventoryModalOpen) {
       const els = getFocusableElements('modal');
       const activeEl =
@@ -2927,7 +3143,9 @@ let modalObserverWasOpen = false;
 const modalFocusObserver = new MutationObserver(() => {
   const isOpen = !dom.modalOverlay.classList.contains('hidden');
   if (isOpen) {
-    const preserve = modalObserverWasOpen && (app.inventoryModalOpen || app.shopModalOpen || app.cardInspectorOpen);
+    const preserve =
+      modalObserverWasOpen &&
+      (app.inventoryModalOpen || app.deckModalOpen || app.shopModalOpen || app.cardInspectorOpen);
     queueMicrotask(() => {
       if (!dom.modalOverlay.classList.contains('hidden')) {
         syncScopeFocus('modal', preserve);

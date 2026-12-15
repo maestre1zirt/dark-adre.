@@ -1,4 +1,5 @@
 import { AREA_KEYS, AREA_ORDER } from '../data/areas.js';
+import { CARDS, getStarterDeckForClass } from '../data/cards.js';
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import {
@@ -11,6 +12,9 @@ import { createWorld, populateWorldEncounters } from './world.js';
 export const BACKPACK_SIZE = 12;
 export const QUICK_POTION_SLOTS = 2;
 export const EQUIPMENT_SLOTS = ['amulet', 'armor', 'weapon', 'ring'];
+export const MIN_DECK_SIZE = 10;
+export const MAX_DECK_SIZE = 16;
+export const MAX_CARD_COPIES = 3;
 
 export const STAT_POINT_GAINS = {
   maxHp: 4,
@@ -59,8 +63,66 @@ function normalizeUnlockedAreas(raw) {
   return [...valid].sort((a, b) => a - b);
 }
 
+function countDeckCards(deck) {
+  const counts = {};
+  for (const id of deck) {
+    if (!CARDS[id]) continue;
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  return counts;
+}
+
+function buildStarterCollection() {
+  const counts = {};
+  for (const classId of ['berserker', 'rogue']) {
+    const classCounts = countDeckCards(getStarterDeckForClass(classId));
+    for (const [id, n] of Object.entries(classCounts)) {
+      counts[id] = Math.max(counts[id] || 0, n);
+    }
+  }
+  return counts;
+}
+
+function normalizeClassDeck(rawDeck, classId) {
+  if (!Array.isArray(rawDeck)) return getStarterDeckForClass(classId);
+  const valid = rawDeck.filter((id) => typeof id === 'string' && Boolean(CARDS[id]));
+  if (valid.length < MIN_DECK_SIZE) return getStarterDeckForClass(classId);
+  return valid.slice(0, MAX_DECK_SIZE);
+}
+
+function normalizeCollectionAndDecks(savedCollection, savedDecks) {
+  const classDecks = {
+    berserker: normalizeClassDeck(savedDecks?.berserker, 'berserker'),
+    rogue: normalizeClassDeck(savedDecks?.rogue, 'rogue'),
+  };
+
+  const collection = buildStarterCollection();
+  if (savedCollection && typeof savedCollection === 'object') {
+    for (const [id, rawVal] of Object.entries(savedCollection)) {
+      if (!CARDS[id]) continue;
+      const n = Math.min(9, Math.max(0, Math.floor(Number(rawVal) || 0)));
+      if (n > 0) {
+        collection[id] = Math.max(collection[id] || 0, n);
+      }
+    }
+  }
+
+  for (const classId of ['berserker', 'rogue']) {
+    const deckCounts = countDeckCards(classDecks[classId]);
+    for (const [id, n] of Object.entries(deckCounts)) {
+      collection[id] = Math.min(9, Math.max(collection[id] || 0, n));
+    }
+  }
+
+  return { cardCollection: collection, classDecks };
+}
+
 export function createMetaState(saved = null) {
   if (saved && typeof saved === 'object') {
+    const { cardCollection, classDecks } = normalizeCollectionAndDecks(
+      saved.cardCollection,
+      saved.classDecks
+    );
     return {
       knowledge: typeof saved.knowledge === 'number' && saved.knowledge >= 0 ? saved.knowledge : 0,
       classLevels: {
@@ -82,8 +144,11 @@ export function createMetaState(saved = null) {
       defeatedBosses: Array.isArray(saved.defeatedBosses)
         ? [...new Set(saved.defeatedBosses.filter((id) => typeof id === 'string'))]
         : [],
+      cardCollection,
+      classDecks,
     };
   }
+  const { cardCollection, classDecks } = normalizeCollectionAndDecks(null, null);
   return {
     knowledge: 0,
     classLevels: {
@@ -103,7 +168,108 @@ export function createMetaState(saved = null) {
     keys: [],
     unlockedAreas: [1],
     defeatedBosses: [],
+    cardCollection,
+    classDecks,
   };
+}
+
+export function getActiveDeck(meta, classId = 'berserker') {
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  const deck = meta?.classDecks?.[safeClass];
+  if (Array.isArray(deck) && deck.length >= MIN_DECK_SIZE) {
+    return [...deck];
+  }
+  return getStarterDeckForClass(safeClass);
+}
+
+export function getCardCollectionCounts(meta) {
+  if (!meta?.cardCollection || typeof meta.cardCollection !== 'object') {
+    return buildStarterCollection();
+  }
+  return { ...meta.cardCollection };
+}
+
+export function addCardToCollection(meta, cardId, { autoAddToClassId = null } = {}) {
+  if (!meta || !CARDS[cardId]) return { added: false, reason: 'invalid_card' };
+  if (!meta.cardCollection || typeof meta.cardCollection !== 'object') {
+    meta.cardCollection = buildStarterCollection();
+  }
+  const prevOwned = Math.max(0, Number(meta.cardCollection[cardId]) || 0);
+  const nextOwned = Math.min(9, prevOwned + 1);
+  meta.cardCollection[cardId] = nextOwned;
+
+  let addedToDeck = false;
+  if (autoAddToClassId) {
+    const safeClass = autoAddToClassId === 'rogue' ? 'rogue' : 'berserker';
+    if (!meta.classDecks) meta.classDecks = {};
+    if (!Array.isArray(meta.classDecks[safeClass])) {
+      meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
+    }
+    const deck = meta.classDecks[safeClass];
+    const inDeckCount = deck.filter((id) => id === cardId).length;
+    if (deck.length < MAX_DECK_SIZE && inDeckCount < MAX_CARD_COPIES && inDeckCount < nextOwned) {
+      deck.push(cardId);
+      addedToDeck = true;
+    }
+  }
+
+  return {
+    added: true,
+    cardId,
+    ownedCount: nextOwned,
+    addedToDeck,
+    deckSize: autoAddToClassId ? getActiveDeck(meta, autoAddToClassId).length : null,
+  };
+}
+
+export function addCardToDeck(meta, classId, cardId) {
+  if (!meta || !CARDS[cardId]) return { ok: false, reason: 'invalid_card' };
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  if (!meta.classDecks) meta.classDecks = {};
+  if (!Array.isArray(meta.classDecks[safeClass])) {
+    meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
+  }
+  const deck = meta.classDecks[safeClass];
+  if (deck.length >= MAX_DECK_SIZE) {
+    return { ok: false, reason: 'deck_full', deckSize: deck.length };
+  }
+  const owned = Math.max(0, Number(meta.cardCollection?.[cardId]) || 0);
+  const inDeck = deck.filter((id) => id === cardId).length;
+  if (inDeck >= owned) {
+    return { ok: false, reason: 'no_spare_copy', deckSize: deck.length };
+  }
+  if (inDeck >= MAX_CARD_COPIES) {
+    return { ok: false, reason: 'max_copies', deckSize: deck.length };
+  }
+  deck.push(cardId);
+  return { ok: true, deckSize: deck.length };
+}
+
+export function removeCardFromDeck(meta, classId, cardId) {
+  if (!meta || !CARDS[cardId]) return { ok: false, reason: 'invalid_card' };
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  if (!meta.classDecks) meta.classDecks = {};
+  if (!Array.isArray(meta.classDecks[safeClass])) {
+    meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
+  }
+  const deck = meta.classDecks[safeClass];
+  if (deck.length <= MIN_DECK_SIZE) {
+    return { ok: false, reason: 'deck_min_size', deckSize: deck.length };
+  }
+  const idx = deck.lastIndexOf(cardId);
+  if (idx === -1) {
+    return { ok: false, reason: 'not_in_deck', deckSize: deck.length };
+  }
+  deck.splice(idx, 1);
+  return { ok: true, deckSize: deck.length };
+}
+
+export function resetDeckToStarter(meta, classId) {
+  if (!meta) return { ok: false };
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  if (!meta.classDecks) meta.classDecks = {};
+  meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
+  return { ok: true, deckSize: meta.classDecks[safeClass].length };
 }
 
 export function recordBossDefeated(meta, bossId) {
