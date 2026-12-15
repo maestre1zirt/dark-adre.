@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BIOME_CARD_POOLS,
+  CAMPFIRE_BLESSINGS,
   CARD_OPPONENTS,
+  CARD_SHOP_PACKS,
+  CARD_SHOP_SINGLES,
   CARDS,
   FIELD_EFFECTS,
   WORLD_ENEMY_DECKS,
@@ -596,5 +599,32 @@ test('createCardDuel usa playerDeck personalizado y resuelve enemy.id de mundo c
   assert.equal(duel.hand.length + duel.drawPile.length, safeDeck.length);
   for (const id of [...duel.hand, ...duel.drawPile]) {
     assert.equal(id, safeDeck[0]);
+  }
+});
+
+test('CAMPFIRE_BLESSINGS aplican bonos en createCardDuel y Tienda de Cartas referencia datos válidos', () => {
+  const sparkDuel = createCardDuel({ campfireBlessing: 'ember_spark', rng: NO_CRIT_RNG });
+  assert.equal(sparkDuel.energy, BASE_MAX_ENERGY + 1);
+  assert.equal(sparkDuel.activeBlessing.id, 'ember_spark');
+
+  const aegisDuel = createCardDuel({ campfireBlessing: 'ember_aegis', rng: NO_CRIT_RNG });
+  assert.equal(aegisDuel.player.shield, 6);
+
+  const furyDuel = createCardDuel({ campfireBlessing: 'ember_fury', rng: NO_CRIT_RNG });
+  assert.equal(furyDuel.player.buffs.furyTurns, 2);
+
+  const focusDuel = createCardDuel({ campfireBlessing: 'ember_focus', rng: NO_CRIT_RNG });
+  assert.equal(focusDuel.hand.length, HAND_SIZE + 1);
+
+  assert.equal(Object.keys(CAMPFIRE_BLESSINGS).length, 4);
+  assert.ok(CARD_SHOP_PACKS.length >= 4);
+  for (const pack of CARD_SHOP_PACKS) {
+    assert.ok(BIOME_CARD_POOLS[pack.poolKey], `Pool inválido en pack ${pack.id}`);
+    assert.ok(pack.price > 0);
+  }
+  assert.ok(CARD_SHOP_SINGLES.length >= 6);
+  for (const single of CARD_SHOP_SINGLES) {
+    assert.ok(CARDS[single.cardId], `Carta suelta inválida ${single.cardId}`);
+    assert.ok(single.price > 0);
   }
 });

@@ -379,12 +379,12 @@ function summarizeDeckComposition(meta, classId) {
 export function renderCardLobbyView(
   container,
   meta,
-  { selectedClassId, selectedGender, heroName, tavernNotice, lobbyTab = 'deck' },
+  { selectedClassId, selectedGender, heroName, tavernNotice, lobbyTab = 'deck', gold: overrideGold },
   handlers
 ) {
   const variant = getClassVariant(selectedClassId, selectedGender);
   const displayName = (heroName || '').trim() || variant.defaultName;
-  const gold = meta.gold || 0;
+  const gold = overrideGold !== undefined ? overrideGold : meta.gold || 0;
   const deckInfo = summarizeDeckComposition(meta, selectedClassId);
   const catalogIds = getCardCatalogIds();
   const artStats = getCardIllustrationStats();

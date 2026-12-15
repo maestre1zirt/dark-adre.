@@ -1,5 +1,5 @@
 import { AREA_KEYS, AREA_ORDER } from '../data/areas.js';
-import { CARDS, getStarterDeckForClass } from '../data/cards.js';
+import { CARDS, getStarterDeckForClass, rollCardPackChoices } from '../data/cards.js';
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import {
@@ -15,6 +15,8 @@ export const EQUIPMENT_SLOTS = ['amulet', 'armor', 'weapon', 'ring'];
 export const MIN_DECK_SIZE = 10;
 export const MAX_DECK_SIZE = 16;
 export const MAX_CARD_COPIES = 3;
+export const SHRINE_PURGE_GOLD_REWARD = 18;
+export const SHRINE_PURGE_KNOWLEDGE_REWARD = 1;
 
 export const STAT_POINT_GAINS = {
   maxHp: 4,
@@ -272,6 +274,86 @@ export function resetDeckToStarter(meta, classId) {
   return { ok: true, deckSize: meta.classDecks[safeClass].length };
 }
 
+export function transmuteCardInDeck(
+  meta,
+  classId,
+  cardId,
+  { mode = 'purge', replacementCardId = null, rng = Math.random } = {}
+) {
+  if (!meta || !CARDS[cardId]) return { ok: false, reason: 'invalid_card' };
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  if (!meta.classDecks) meta.classDecks = {};
+  if (!Array.isArray(meta.classDecks[safeClass])) {
+    meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
+  }
+  const deck = meta.classDecks[safeClass];
+  const idx = deck.lastIndexOf(cardId);
+  if (idx === -1) {
+    return { ok: false, reason: 'not_in_deck', deckSize: deck.length };
+  }
+
+  if (mode === 'purge') {
+    if (deck.length <= MIN_DECK_SIZE) {
+      return { ok: false, reason: 'deck_min_size', deckSize: deck.length };
+    }
+    deck.splice(idx, 1);
+    return {
+      ok: true,
+      mode: 'purge',
+      removedCardId: cardId,
+      goldReward: SHRINE_PURGE_GOLD_REWARD,
+      knowledgeReward: SHRINE_PURGE_KNOWLEDGE_REWARD,
+      deckSize: deck.length,
+    };
+  }
+
+  if (mode === 'transmute') {
+    const remainingCounts = {};
+    deck.forEach((id, i) => {
+      if (i === idx || !CARDS[id]) return;
+      remainingCounts[id] = (remainingCounts[id] || 0) + 1;
+    });
+
+    let targetId = null;
+    if (
+      replacementCardId &&
+      CARDS[replacementCardId] &&
+      replacementCardId !== cardId &&
+      (remainingCounts[replacementCardId] || 0) < MAX_CARD_COPIES
+    ) {
+      targetId = replacementCardId;
+    } else {
+      let candidates = Object.keys(CARDS).filter(
+        (id) => id !== cardId && (remainingCounts[id] || 0) < MAX_CARD_COPIES
+      );
+      if (candidates.length === 0) {
+        candidates = Object.keys(CARDS).filter((id) => id !== cardId);
+      }
+      targetId = candidates[Math.floor(rng() * candidates.length)] || cardId;
+    }
+
+    deck[idx] = targetId;
+    if (!meta.cardCollection || typeof meta.cardCollection !== 'object') {
+      meta.cardCollection = buildStarterCollection();
+    }
+    const newCount = deck.filter((id) => id === targetId).length;
+    meta.cardCollection[targetId] = Math.min(
+      9,
+      Math.max(Number(meta.cardCollection?.[targetId]) || 0, newCount)
+    );
+
+    return {
+      ok: true,
+      mode: 'transmute',
+      removedCardId: cardId,
+      addedCardId: targetId,
+      deckSize: deck.length,
+    };
+  }
+
+  return { ok: false, reason: 'invalid_mode', deckSize: deck.length };
+}
+
 export function recordBossDefeated(meta, bossId) {
   if (!meta || !bossId) return false;
   if (!Array.isArray(meta.defeatedBosses)) meta.defeatedBosses = [];
@@ -492,6 +574,7 @@ export function createRunState(meta, classId, seedOrWorld = Date.now(), options 
     areaId: world.areaId || 1,
     mode: 'explore',
     emote: 'normal',
+    campfireBlessing: null,
     message: 'Exploras el Mundo Abierto de Dark Adre. Las Piedras de Senda permiten viaje rápido gratis.',
     corruption,
     world,
@@ -765,6 +848,69 @@ export function buyShopItem(inventory, itemId, price) {
     container: added.container,
     slot: added.slot,
     newGold: inventory.gold,
+  };
+}
+
+export function buyCardSingle(
+  inventory,
+  meta,
+  classId,
+  cardId,
+  price,
+  { autoAddToDeck = true } = {}
+) {
+  if (!inventory || typeof inventory !== 'object' || !meta) {
+    return { bought: false, reason: 'invalid_state' };
+  }
+  const card = CARDS[cardId];
+  if (!card) return { bought: false, reason: 'unknown_card' };
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+    return { bought: false, reason: 'invalid_price' };
+  }
+  if ((inventory.gold || 0) < price) {
+    return { bought: false, reason: 'insufficient_gold', cost: price };
+  }
+  const prevOwned = Math.max(0, Number(meta.cardCollection?.[cardId]) || 0);
+  if (prevOwned >= 9) {
+    return { bought: false, reason: 'max_owned' };
+  }
+
+  inventory.gold -= price;
+  const colRes = addCardToCollection(meta, cardId, {
+    autoAddToClassId: autoAddToDeck ? classId : null,
+  });
+
+  return {
+    bought: true,
+    cardId,
+    cardName: card.name,
+    price,
+    newGold: inventory.gold,
+    ownedCount: colRes.ownedCount,
+    addedToDeck: colRes.addedToDeck,
+    deckSize: colRes.deckSize,
+  };
+}
+
+export function buyCardPack(inventory, poolKey, price, rng = Math.random) {
+  if (!inventory || typeof inventory !== 'object') {
+    return { bought: false, reason: 'invalid_inventory' };
+  }
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
+    return { bought: false, reason: 'invalid_price' };
+  }
+  if ((inventory.gold || 0) < price) {
+    return { bought: false, reason: 'insufficient_gold', cost: price };
+  }
+
+  inventory.gold -= price;
+  const cardIds = rollCardPackChoices(poolKey, 3, rng);
+  return {
+    bought: true,
+    poolKey,
+    price,
+    newGold: inventory.gold,
+    cardIds,
   };
 }
 

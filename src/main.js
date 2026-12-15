@@ -8,7 +8,15 @@ import {
 } from './audio/audioState.js';
 import { createSoundEngine } from './audio/soundEngine.js';
 import { getBiomeAt } from './data/areas.js';
-import { getCardOpponent, rollCardPackChoices } from './data/cards.js';
+import {
+  CAMPFIRE_BLESSINGS,
+  CARD_SHOP_PACKS,
+  CARD_SHOP_SINGLES,
+  getCampfireBlessing,
+  getCardData,
+  getCardOpponent,
+  rollCardPackChoices,
+} from './data/cards.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ENEMIES } from './data/enemies.js';
 import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
@@ -35,10 +43,15 @@ import {
   saveToSlot,
 } from './engine/saveSlots.js';
 import {
+  MIN_DECK_SIZE,
+  SHRINE_PURGE_GOLD_REWARD,
+  SHRINE_PURGE_KNOWLEDGE_REWARD,
   addCardToCollection,
   addCardToDeck,
   addItem,
   allocateStatPoint,
+  buyCardPack,
+  buyCardSingle,
   buyShopItem,
   computePlayerStats,
   createInitialInventory,
@@ -59,6 +72,7 @@ import {
   sellItemFromInventory,
   sortBackpack,
   syncPlayerDerivedStats,
+  transmuteCardInDeck,
   unequipItem,
   upgradeClass,
   upgradeWeaponInInventory,
@@ -191,6 +205,7 @@ const app = {
   deckModalStatusMsg: '',
   cardPackModalOpen: false,
   shopModalOpen: false,
+  shopTab: 'cards',
   shopStatusMsg: '',
   cardInspectorOpen: false,
   cardInspectorList: [],
@@ -1133,6 +1148,7 @@ function closeInventoryModal() {
 
 function renderShopModalOverlay() {
   if (!app.shopModalOpen) return;
+  const activeDeck = getActiveDeck(app.meta, app.selectedClassId);
   renderShopModal(
     dom.modalOverlay,
     {
@@ -1142,9 +1158,85 @@ function renderShopModalOverlay() {
       backpack: app.inventory.backpack,
       potions: app.inventory.potions,
       stock: TAVERN_SHOP_STOCK,
+      activeTab: app.shopTab,
+      cardPacks: CARD_SHOP_PACKS,
+      cardSingles: CARD_SHOP_SINGLES,
+      cardCollection: getCardCollectionCounts(app.meta),
+      deckSize: activeDeck.length,
       statusMsg: app.shopStatusMsg,
     },
     {
+      onSwitchTab: (tab) => {
+        soundEngine.playSfx('ui_click');
+        app.shopTab = tab === 'gear' ? 'gear' : 'cards';
+        app.shopStatusMsg = '';
+        renderShopModalOverlay();
+      },
+      onOpenDeckBuilder: () => {
+        app.shopModalOpen = false;
+        app.shopStatusMsg = '';
+        openDeckBuilderModal();
+      },
+      onBuyCardPack: (packId) => {
+        const pack = CARD_SHOP_PACKS.find((p) => p.id === packId);
+        if (!pack) return;
+        const res = buyCardPack(app.inventory, pack.poolKey, pack.price);
+        if (!res.bought) {
+          soundEngine.playSfx('blocked');
+          app.shopStatusMsg = `Oro insuficiente: necesitas ${res.cost} Oro para ${pack.name}.`;
+          renderShopModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('chest_loot');
+        app.shopModalOpen = false;
+        openCardPackModal({
+          title: pack.name.toUpperCase(),
+          subtitle: 'Elige 1 carta para tu Colección y Mazo, o cámbiala por Oro.',
+          rewardLine: `Sobre adquirido por ${pack.price} Oro · Oro restante: ${res.newGold}`,
+          cardIds: res.cardIds,
+          skipGoldBonus: 10,
+          onResolved: (packRes) => {
+            if (packRes.skipped) {
+              app.tavernNotice = `Cambiaste ${pack.name} por +${packRes.bonusGold} Oro.`;
+              app.shopStatusMsg = `Sobre cambiado por +${packRes.bonusGold} Oro.`;
+            } else {
+              const cardName = getCardData(packRes.cardId)?.name || 'Carta';
+              app.tavernNotice = `¡${cardName} añadida desde ${pack.name}!`;
+              app.shopStatusMsg = `¡Obtuviste ${cardName}${packRes.addedToDeck ? ' (añadida al Mazo)' : ' (en Colección)'}!`;
+            }
+            app.shopModalOpen = true;
+            app.modalOpen = true;
+            dom.modalOverlay.classList.remove('hidden');
+            renderAll();
+            renderShopModalOverlay();
+          },
+        });
+      },
+      onBuyCardSingle: (cardId, price) => {
+        const res = buyCardSingle(
+          app.inventory,
+          app.meta,
+          app.selectedClassId,
+          cardId,
+          price,
+          { autoAddToDeck: true }
+        );
+        if (!res.bought) {
+          soundEngine.playSfx('blocked');
+          app.shopStatusMsg =
+            res.reason === 'insufficient_gold'
+              ? `Oro insuficiente: necesitas ${res.cost} Oro.`
+              : 'Ya alcanzaste el límite máximo (9 copias) de esa carta.';
+          renderShopModalOverlay();
+          return;
+        }
+        soundEngine.playSfx('chest_loot');
+        const deckNote = res.addedToDeck ? ' (añadida al Mazo)' : ' (en Colección)';
+        app.tavernNotice = `Compraste ${res.cardName}${deckNote} por ${res.price} Oro.`;
+        app.shopStatusMsg = `¡Comprada! ${res.cardName}${deckNote} (-${res.price} Oro).`;
+        renderAll();
+        renderShopModalOverlay();
+      },
       onBuy: (itemId, price) => {
         const res = buyShopItem(app.inventory, itemId, price);
         if (!res.bought) {
@@ -1178,10 +1270,12 @@ function renderShopModalOverlay() {
   );
 }
 
-function openShopModal() {
+function openShopModal(defaultTab = 'cards') {
   app.modalOpen = true;
   app.shopModalOpen = true;
+  app.shopTab = defaultTab === 'gear' ? 'gear' : 'cards';
   app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
   app.audioPanelOpen = false;
   app.shopStatusMsg = '';
   hideTooltip();
@@ -1537,47 +1631,226 @@ function openWaystoneModal(x, y, info) {
   });
 }
 
-function openPurifyShrineModal(x, y) {
+function openCampfireBlessingModal(biome, hpHealed) {
   const run = app.run;
   if (!run) return;
-  const healAmt = Math.max(8, Math.round(run.player.maxHp * SHRINE_HEAL_RATIO));
+  const blessings = Object.values(CAMPFIRE_BLESSINGS);
 
   app.modalOpen = true;
   app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
   app.shopModalOpen = false;
 
   dom.modalOverlay.innerHTML = `
-    <div class="modal-card wide">
-      <div class="modal-title">SANTUARIO DE BENDICIÓN</div>
+    <div class="modal-card wide campfire-modal">
+      <div class="modal-title">HOGUERA TÁCTICA · ${(biome?.shortName || 'BIOMA').toUpperCase()}</div>
       <div class="modal-body">
-        <p>Un obelisco ancestral irradia calor curativo entre las ruinas. Recibir su bendición restaura <strong>+${healAmt} HP</strong> y entrega <strong>+${SHRINE_GOLD_REWARD} Oro</strong>.</p>
+        <p>Descansas junto al fuego y restauras toda tu vida (<strong>+${hpHealed} HP</strong> · ${run.player.hp}/${run.player.maxHp}). Escoge una <strong>bendición táctica</strong> para tu próximo duelo:</p>
       </div>
-      <div class="event-choices">
-        <button id="shrine-offer-btn" class="retro-btn primary" type="button">
-          RECIBIR BENDICIÓN (+${healAmt} HP Y +${SHRINE_GOLD_REWARD} ORO)
-        </button>
-        <button id="shrine-skip-btn" class="retro-btn" type="button">SEGUIR ADELANTE</button>
+      <div class="campfire-blessings-grid">
+        ${blessings
+          .map(
+            (b, idx) => `
+              <button
+                class="retro-btn ${idx === 0 ? 'primary' : ''} campfire-blessing-btn"
+                data-campfire-blessing="${b.id}"
+                type="button"
+              >
+                <span class="campfire-blessing-title">${b.name} (${b.shortLabel})</span>
+                <span class="campfire-blessing-desc">${b.desc}</span>
+              </button>
+            `
+          )
+          .join('')}
+      </div>
+      <div style="display:flex;justify-content:center;margin-top:8px;">
+        <button id="campfire-skip-btn" class="retro-btn" type="button">SEGUIR SIN BENDICIÓN</button>
       </div>
     </div>
   `;
   dom.modalOverlay.classList.remove('hidden');
 
-  dom.modalOverlay.querySelector('#shrine-offer-btn')?.addEventListener('click', () => {
-    const actualHeal = Math.min(run.player.maxHp - run.player.hp, healAmt);
-    run.player.hp = Math.min(run.player.maxHp, run.player.hp + healAmt);
-    run.player.gold += SHRINE_GOLD_REWARD;
-    markShrineUsed(run.world, x, y);
-    soundEngine.playSfx('campfire');
-    run.emote = 'happy';
-    run.message = `Bendición recibida: +${actualHeal} HP y +${SHRINE_GOLD_REWARD} Oro.`;
+  dom.modalOverlay.querySelectorAll('[data-campfire-blessing]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const blessingId = btn.dataset.campfireBlessing;
+      const spec = getCampfireBlessing(blessingId);
+      run.campfireBlessing = blessingId;
+      soundEngine.playSfx('upgrade');
+      run.emote = 'happy';
+      run.message = `Bendición activa: ${spec?.name || blessingId} (${spec?.shortLabel || ''}) para tu próximo duelo.`;
+      closeModal();
+      renderAll();
+    });
+  });
+
+  dom.modalOverlay.querySelector('#campfire-skip-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
     closeModal();
     renderAll();
   });
+}
 
-  dom.modalOverlay.querySelector('#shrine-skip-btn')?.addEventListener('click', () => {
-    soundEngine.playSfx('ui_click');
-    closeModal();
-  });
+function openPurifyShrineModal(x, y, biomeArg = null) {
+  const run = app.run;
+  if (!run) return;
+  const biome = biomeArg || getBiomeAt(x, y, run.world.width, run.world.height);
+  const healPackAmt = Math.max(8, Math.round(run.player.maxHp * SHRINE_HEAL_RATIO));
+  const healTransmuteAmt = Math.max(8, Math.round(run.player.maxHp * 0.2));
+
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
+  app.shopModalOpen = false;
+
+  let subMode = 'menu';
+
+  const renderShrineInner = () => {
+    const deck = getActiveDeck(app.meta, run.classId);
+    const canPurge = deck.length > MIN_DECK_SIZE;
+
+    if (subMode === 'menu') {
+      dom.modalOverlay.innerHTML = `
+        <div class="modal-card wide shrine-modal">
+          <div class="modal-title">SANTUARIO DE TRANSMUTACIÓN · ${biome.shortName.toUpperCase()}</div>
+          <div class="modal-body">
+            <p>Un obelisco rúnico vibra ante tu mazo actual (<strong>${deck.length} cartas</strong>). Escoge cómo canalizar su poder:</p>
+          </div>
+          <div class="event-choices">
+            <button id="shrine-mode-transmute" class="retro-btn primary" type="button">
+              TRANSMUTAR 1 CARTA EN OTRA (+${healTransmuteAmt} HP)
+            </button>
+            <button id="shrine-mode-purge" class="retro-btn" type="button" ${canPurge ? '' : 'disabled'}>
+              DEPURAR 1 CARTA (+${SHRINE_PURGE_GOLD_REWARD} ORO · +${SHRINE_PURGE_KNOWLEDGE_REWARD} CON.)${canPurge ? '' : ` · MÍN ${MIN_DECK_SIZE}`}
+            </button>
+            <button id="shrine-pack-btn" class="retro-btn" type="button">
+              SOBRE RÚNICO DE ${biome.shortName.toUpperCase()} (+${healPackAmt} HP Y 3 CARTAS)
+            </button>
+            <button id="shrine-skip-btn" class="retro-btn" type="button">SEGUIR ADELANTE</button>
+          </div>
+        </div>
+      `;
+
+      dom.modalOverlay.querySelector('#shrine-mode-transmute')?.addEventListener('click', () => {
+        soundEngine.playSfx('ui_click');
+        subMode = 'transmute';
+        renderShrineInner();
+      });
+
+      dom.modalOverlay.querySelector('#shrine-mode-purge')?.addEventListener('click', () => {
+        soundEngine.playSfx('ui_click');
+        subMode = 'purge';
+        renderShrineInner();
+      });
+
+      dom.modalOverlay.querySelector('#shrine-pack-btn')?.addEventListener('click', () => {
+        const actualHeal = Math.min(run.player.maxHp - run.player.hp, healPackAmt);
+        run.player.hp = Math.min(run.player.maxHp, run.player.hp + healPackAmt);
+        markShrineUsed(run.world, x, y);
+        soundEngine.playSfx('campfire');
+        run.emote = 'happy';
+        closeModal();
+        openCardPackModal({
+          title: `SOBRE RÚNICO · ${biome.shortName.toUpperCase()}`,
+          subtitle: 'Elige 1 carta del santuario o cámbiala por Oro.',
+          rewardLine: `+${actualHeal} HP restaurado en el santuario`,
+          cardIds: rollCardPackChoices(biome.id, 3),
+          skipGoldBonus: 10,
+          onResolved: (packRes) => {
+            run.message = packRes.skipped
+              ? `Santuario rúnico: +${actualHeal} HP y +${packRes.bonusGold} Oro.`
+              : `Santuario rúnico: +${actualHeal} HP y nueva carta añadida.`;
+            renderAll();
+          },
+        });
+      });
+
+      dom.modalOverlay.querySelector('#shrine-skip-btn')?.addEventListener('click', () => {
+        soundEngine.playSfx('ui_click');
+        closeModal();
+      });
+      return;
+    }
+
+    const counts = {};
+    for (const cid of deck) {
+      counts[cid] = (counts[cid] || 0) + 1;
+    }
+    const uniqueIds = Object.keys(counts);
+    const isTransmute = subMode === 'transmute';
+
+    dom.modalOverlay.innerHTML = `
+      <div class="modal-card wide shrine-modal">
+        <div class="inv-modal-header">
+          <div>
+            <div class="modal-title" style="margin-bottom:2px;text-align:left;">
+              ${isTransmute ? 'ELIGE CARTA A TRANSMUTAR' : 'ELIGE CARTA A DEPURAR'}
+            </div>
+            <div class="inv-modal-sub">
+              ${
+                isTransmute
+                  ? `Reemplaza 1 copia por una carta aleatoria distinta (+${healTransmuteAmt} HP)`
+                  : `Retira 1 copia permanente del mazo (+${SHRINE_PURGE_GOLD_REWARD} Oro · +${SHRINE_PURGE_KNOWLEDGE_REWARD} Con.)`
+              }
+            </div>
+          </div>
+          <button id="shrine-back-btn" class="retro-btn" type="button">VOLVER</button>
+        </div>
+        <div class="shrine-card-grid">
+          ${uniqueIds
+            .map((cid) => {
+              const card = getCardData(cid);
+              if (!card) return '';
+              return `
+                <button class="retro-btn shrine-card-btn" data-shrine-card="${cid}" type="button">
+                  <img class="shop-card-thumb" src="${card.art}" alt="${card.name}">
+                  <span class="shrine-card-info">
+                    <strong>${card.name}</strong>
+                    <span>${card.cost}⚡ · x${counts[cid]} en mazo</span>
+                  </span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    dom.modalOverlay.querySelector('#shrine-back-btn')?.addEventListener('click', () => {
+      soundEngine.playSfx('ui_click');
+      subMode = 'menu';
+      renderShrineInner();
+    });
+
+    dom.modalOverlay.querySelectorAll('[data-shrine-card]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.shrineCard;
+        const res = transmuteCardInDeck(app.meta, run.classId, cid, { mode: subMode });
+        if (!res.ok) {
+          soundEngine.playSfx('blocked');
+          return;
+        }
+        markShrineUsed(run.world, x, y);
+        soundEngine.playSfx('upgrade');
+        run.emote = 'happy';
+        const oldName = getCardData(res.removedCardId)?.name || res.removedCardId;
+        if (res.mode === 'transmute') {
+          const actualHeal = Math.min(run.player.maxHp - run.player.hp, healTransmuteAmt);
+          run.player.hp = Math.min(run.player.maxHp, run.player.hp + healTransmuteAmt);
+          const newName = getCardData(res.addedCardId)?.name || res.addedCardId;
+          run.message = `Transmutación: ${oldName} → ${newName} (+${actualHeal} HP).`;
+        } else {
+          run.player.gold += res.goldReward;
+          app.meta.knowledge += res.knowledgeReward;
+          run.message = `Carta depurada: -1 ${oldName} (+${res.goldReward} Oro, +${res.knowledgeReward} Con.).`;
+        }
+        closeModal();
+        renderAll();
+      });
+    });
+  };
+
+  dom.modalOverlay.classList.remove('hidden');
+  renderShrineInner();
 }
 
 function handleStepTo(tx, ty) {
@@ -1611,13 +1884,15 @@ function handleStepTo(tx, ty) {
   let pendingChestPack = null;
 
   if (res.campfireAvailable) {
-    const healBase = Math.max(8, Math.round(run.player.maxHp * 0.4));
-    const hpHealed = Math.min(run.player.maxHp - run.player.hp, healBase);
-    run.player.hp = Math.min(run.player.maxHp, run.player.hp + healBase);
+    const hpHealed = Math.max(0, run.player.maxHp - run.player.hp);
+    run.player.hp = run.player.maxHp;
     markCampfireUsed(run.world, tx, ty);
     soundEngine.playSfx('campfire');
     run.emote = 'happy';
-    run.message = `Hoguera encendida en ${biome.name}: recuperas +${hpHealed} HP.`;
+    run.message = `Hoguera en ${biome.name}: vida restaurada (+${hpHealed} HP). Elige una bendición táctica.`;
+    renderAll();
+    openCampfireBlessingModal(biome, hpHealed);
+    return;
   } else if (res.tile === 'campfire') {
     run.emote = 'normal';
     run.message = 'Cenizas frías: esta hoguera ya fue usada en esta salida.';
@@ -1643,9 +1918,9 @@ function handleStepTo(tx, ty) {
     return;
   } else if (res.shrineAvailable) {
     run.emote = 'alert';
-    run.message = 'Santuario de Bendición: acércate para restaurar vida y oro.';
+    run.message = `Santuario de Transmutación en ${biome.name}.`;
     renderAll();
-    openPurifyShrineModal(tx, ty);
+    openPurifyShrineModal(tx, ty, biome);
     return;
   } else if (res.shrineUsed) {
     run.emote = 'normal';
@@ -1676,6 +1951,7 @@ function handleStepTo(tx, ty) {
         gender: run.gender,
         stats: run.player,
         playerDeck: getActiveDeck(app.meta, run.classId),
+        campfireBlessing: run.campfireBlessing,
         worldEnemy: {
           ...enemySpec,
           id: res.encounterEnemyId,
@@ -1685,6 +1961,7 @@ function handleStepTo(tx, ty) {
         },
         currentPlayerHp: run.player.hp,
       });
+      run.campfireBlessing = null;
       soundEngine.playSfx('card_draw');
       renderAll();
       return;
@@ -1961,7 +2238,7 @@ function playDuelSfxList(duel) {
 }
 
 function awardCardDuelVictory(duel) {
-  app.meta.gold = (app.meta.gold || 0) + (duel.rewardGold || 0);
+  app.inventory.gold = (app.inventory.gold || 0) + (duel.rewardGold || 0);
   app.meta.knowledge = (app.meta.knowledge || 0) + (duel.rewardKnowledge || 0);
   app.tavernNotice = `Ganaste en la mesa: +${duel.rewardGold} Oro y +${duel.rewardKnowledge} Conoc.`;
 }
@@ -1993,14 +2270,14 @@ function openCardLobby() {
 function startCardDuel(opponentId) {
   clearEnemyTurnTimers();
   const opp = getCardOpponent(opponentId);
-  if ((app.meta.gold || 0) < (opp.betGold || 0)) {
+  if ((app.inventory.gold || 0) < (opp.betGold || 0)) {
     soundEngine.playSfx('blocked');
     app.tavernNotice = `Necesitas ${opp.betGold} Oro para apostar en ${opp.title}.`;
     renderAll();
     return;
   }
   if (opp.betGold > 0) {
-    app.meta.gold -= opp.betGold;
+    app.inventory.gold -= opp.betGold;
   }
   const stats = computePlayerStats(
     app.selectedClassId,
@@ -2175,6 +2452,7 @@ function renderAll() {
           heroName: app.heroName,
           tavernNotice: app.tavernNotice,
           lobbyTab: app.cardLobbyTab,
+          gold: app.inventory.gold,
         },
         {
           onExitToHub: () => {
@@ -2369,6 +2647,7 @@ function renderAll() {
   }
 
   renderExplorationCompassPanel(dom.timelinePanel, run.world, run.player, app.meta, {
+    campfireBlessing: run.campfireBlessing,
     onOpenDeckBuilder: () => openDeckBuilderModal(),
     onOpenInventory: () => openDeckBuilderModal(),
     onOpenFastTravel: () => openGameFastTravelModal(),

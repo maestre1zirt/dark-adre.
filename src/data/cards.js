@@ -820,3 +820,82 @@ export function rollCardPackChoices(poolKey = 'ash_valley', count = 3, rng = Mat
   }
   return picked;
 }
+
+export const CAMPFIRE_BLESSINGS = {
+  ember_spark: {
+    id: 'ember_spark',
+    name: 'BRASA DE ENERGÍA',
+    shortLabel: '+1⚡ T1',
+    desc: 'Empiezas tu próximo duelo con +1 Energía adicional en el Turno 1.',
+    bonusEnergy: 1,
+  },
+  ember_aegis: {
+    id: 'ember_aegis',
+    name: 'ÉGIDA DE CENIZA',
+    shortLabel: '+6 ESC',
+    desc: 'Empiezas tu próximo duelo con +6 de Escudo inicial.',
+    bonusShield: 6,
+  },
+  ember_fury: {
+    id: 'ember_fury',
+    name: 'LLAMA DE FURIA',
+    shortLabel: 'FURIA 2T',
+    desc: 'Empiezas tu próximo duelo con Furia (+30% daño) durante 2 turnos.',
+    furyTurns: 2,
+  },
+  ember_focus: {
+    id: 'ember_focus',
+    name: 'VISIÓN DEL RESCOLDO',
+    shortLabel: '+1 CARTA',
+    desc: 'Robas +1 carta extra en tu mano inicial del próximo duelo.',
+    bonusDraw: 1,
+  },
+};
+
+export function getCampfireBlessing(id) {
+  return CAMPFIRE_BLESSINGS[id] || null;
+}
+
+export const CARD_SHOP_PACKS = [
+  {
+    id: 'pack_ash',
+    poolKey: 'ash_valley',
+    name: 'Sobre: Valle de Ceniza',
+    desc: 'Elige 1 entre 3 cartas tácticas del Valle de Ceniza.',
+    price: 18,
+    tag: 'SOBRE · 3 CARTAS',
+  },
+  {
+    id: 'pack_mire',
+    poolKey: 'shadow_mire',
+    name: 'Sobre: Ciénaga Sombría',
+    desc: 'Elige 1 entre 3 cartas de veneno, emboscada y ciénaga.',
+    price: 24,
+    tag: 'SOBRE · 3 CARTAS',
+  },
+  {
+    id: 'pack_iron',
+    poolKey: 'iron_barrens',
+    name: 'Sobre: Páramo Férreo',
+    desc: 'Elige 1 entre 3 cartas pesadas de escudo, acero y furia.',
+    price: 24,
+    tag: 'SOBRE · 3 CARTAS',
+  },
+  {
+    id: 'pack_abyss',
+    poolKey: 'abyss_citadel',
+    name: 'Sobre: Ciudadela Abisal',
+    desc: 'Elige 1 entre 3 cartas letales, campos y pactos oscuros.',
+    price: 32,
+    tag: 'SOBRE RARO · 3 CARTAS',
+  },
+];
+
+export const CARD_SHOP_SINGLES = [
+  { cardId: 'spark_surge', price: 16 },
+  { cardId: 'battle_fury', price: 18 },
+  { cardId: 'hex_weakness', price: 20 },
+  { cardId: 'blood_pact', price: 22 },
+  { cardId: 'execution_edge', price: 24 },
+  { cardId: 'field_crimson', price: 26 },
+];

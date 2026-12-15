@@ -6015,3 +6015,114 @@ html, body {
   display: flex;
   justify-content: center;
 }
+
+/* ===========================
+   TIENDA DE CARTAS, HOGUERAS Y SANTUARIOS (v0.4.1)
+   =========================== */
+.shop-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.shop-scroll-area {
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.shop-section-title {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--accent-gold);
+  margin-bottom: 6px;
+}
+
+.shop-packs-grid,
+.shop-singles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shop-card-thumb {
+  width: 52px;
+  height: 44px;
+  object-fit: cover;
+  border: 1px solid #593b37;
+  background: #0c0508;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.campfire-blessings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.campfire-blessing-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+.campfire-blessing-title {
+  font-family: var(--font-pixel);
+  font-size: 8.5px;
+  color: var(--accent-gold);
+}
+
+.campfire-blessing-desc {
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.blessing-badge {
+  border-color: #d9822b;
+  color: #ffd37a;
+  background: rgba(96, 44, 12, 0.72);
+}
+
+.shrine-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding-right: 4px;
+}
+
+.shrine-card-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 6px 8px;
+}
+
+.shrine-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shrine-card-info strong {
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--accent-gold);
+}
+
+.shrine-card-info span {
+  font-family: var(--font-body);
+  font-size: 15px;
+  color: var(--text-muted);
+}

@@ -1,4 +1,5 @@
 import { WORLD_BIOME_ORDER, getBiomeAt } from '../data/areas.js';
+import { getCampfireBlessing } from '../data/cards.js';
 import { getHeroPortrait } from '../data/classes.js';
 import { getItemData } from '../data/items.js';
 import { BACKPACK_SIZE, countBackpackItems, getActiveDeck } from '../engine/state.js';
@@ -199,6 +200,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
   const totalBosses = Object.keys(world.bossLairs || {}).length || 3;
   const nearestBoss = getNearestBossObjective(world, defeatedBosses);
   const deckSize = getActiveDeck(meta, player?.classId).length;
+  const activeBlessing = handlers.campfireBlessing ? getCampfireBlessing(handlers.campfireBlessing) : null;
 
   let bossHint = 'Todos los señores han caído. Explora libremente Dark Adre.';
   if (nearestBoss && !nearestBoss.allCleared) {
@@ -214,6 +216,11 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
       <div class="compass-info-col">
         <div class="compass-top-row">
           <span class="tier-badge lucid">${biome.shortName.toUpperCase()}</span>
+          ${
+            activeBlessing
+              ? `<span class="tier-badge blessing-badge" title="${activeBlessing.desc}">🔥 ${activeBlessing.shortLabel}</span>`
+              : ''
+          }
           <span class="compass-meta">(${world.playerPos.x},${world.playerPos.y})</span>
           <span class="compass-meta">ATALAYAS ${unlockedRegionsCount}/4</span>
           <span class="compass-meta">JEFES ${defeatedBosses.length}/${totalBosses}</span>

@@ -1,5 +1,6 @@
 import { getBiomeConfig } from '../data/areas.js';
 import {
+  getCampfireBlessing,
   getCardData,
   getCardOpponent,
   getFieldConfig,
@@ -299,6 +300,7 @@ export function createCardDuel({
   playerDeck = null,
   worldEnemy = null,
   currentPlayerHp = null,
+  campfireBlessing = null,
   rng = Math.random,
 } = {}) {
   const isWorldCombat = Boolean(worldEnemy);
@@ -349,6 +351,8 @@ export function createCardDuel({
   const enemyMaxEnergy = opp.maxEnergy || enemyBaseEnergy;
   const startFieldId = opp.startFieldId || 'neutral';
   const startFieldCfg = getFieldConfig(startFieldId);
+  const blessingSpec =
+    typeof campfireBlessing === 'string' ? getCampfireBlessing(campfireBlessing) : campfireBlessing || null;
 
   const duel = {
     isWorldCombat,
@@ -470,10 +474,21 @@ export function createCardDuel({
     lastPlayedCard: null,
     lastOpponentAction: null,
     lastTableCard: null,
+    activeBlessing: blessingSpec ? { ...blessingSpec } : null,
     log: [`Empieza el duelo táctico contra ${opp.name}.`],
   };
 
-  duel.lastDrawnCount = drawCards(duel, HAND_SIZE, rng);
+  if (blessingSpec) {
+    if (blessingSpec.bonusEnergy > 0) duel.energy += blessingSpec.bonusEnergy;
+    if (blessingSpec.bonusShield > 0) duel.player.shield += blessingSpec.bonusShield;
+    if (blessingSpec.furyTurns > 0) {
+      duel.player.buffs.furyTurns = Math.max(duel.player.buffs.furyTurns, blessingSpec.furyTurns);
+    }
+    duel.log.push(`Bendición de Hoguera: ${blessingSpec.name} (${blessingSpec.shortLabel}).`);
+  }
+
+  const initialHandSize = HAND_SIZE + (blessingSpec?.bonusDraw || 0);
+  duel.lastDrawnCount = drawCards(duel, initialHandSize, rng);
   drawEnemyCards(duel, ENEMY_HAND_SIZE, rng);
   return duel;
 }

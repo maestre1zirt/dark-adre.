@@ -16,10 +16,14 @@ import {
   MAX_CARD_COPIES,
   MAX_DECK_SIZE,
   MIN_DECK_SIZE,
+  SHRINE_PURGE_GOLD_REWARD,
+  SHRINE_PURGE_KNOWLEDGE_REWARD,
   addCardToCollection,
   addCardToDeck,
   addItem,
   allocateStatPoint,
+  buyCardPack,
+  buyCardSingle,
   buyShopItem,
   canDropInventorySlot,
   computePlayerStats,
@@ -41,6 +45,7 @@ import {
   resetDeckToStarter,
   sellItemFromInventory,
   sortBackpack,
+  transmuteCardInDeck,
   unequipItem,
   unlockArea,
   upgradeClass,
@@ -577,4 +582,60 @@ test('Grimorio: colección, constructor de mazo (10..16, máx 3 copias), reset y
   const reset = resetDeckToStarter(meta, 'berserker');
   assert.equal(reset.ok, true);
   assert.equal(getActiveDeck(meta, 'berserker').length, initialDeck.length);
+});
+
+test('Santuario (transmuteCardInDeck purge/transmute) y Tienda de Cartas (buyCardSingle/buyCardPack)', () => {
+  const meta = createMetaState();
+  const inv = createInitialInventory();
+  inv.gold = 10;
+
+  // Oro insuficiente
+  const failSingle = buyCardSingle(inv, meta, 'berserker', 'spark_surge', 16);
+  assert.equal(failSingle.bought, false);
+  assert.equal(failSingle.reason, 'insufficient_gold');
+
+  const failPack = buyCardPack(inv, 'ash_valley', 18);
+  assert.equal(failPack.bought, false);
+  assert.equal(failPack.reason, 'insufficient_gold');
+
+  // Compra válida de carta suelta y sobre
+  inv.gold = 50;
+  const boughtSingle = buyCardSingle(inv, meta, 'berserker', 'spark_surge', 16, { autoAddToDeck: true });
+  assert.equal(boughtSingle.bought, true);
+  assert.equal(inv.gold, 34);
+  assert.equal(boughtSingle.addedToDeck, true);
+  assert.equal(getActiveDeck(meta, 'berserker').length, 13);
+
+  const boughtPack = buyCardPack(inv, 'shadow_mire', 24, () => 0.2);
+  assert.equal(boughtPack.bought, true);
+  assert.equal(inv.gold, 10);
+  assert.equal(boughtPack.cardIds.length, 3);
+
+  // Depurar cartas hasta el mínimo (10)
+  let deckLen = getActiveDeck(meta, 'berserker').length;
+  while (deckLen > MIN_DECK_SIZE) {
+    const targetId = getActiveDeck(meta, 'berserker')[0];
+    const purgeRes = transmuteCardInDeck(meta, 'berserker', targetId, { mode: 'purge' });
+    assert.equal(purgeRes.ok, true);
+    assert.equal(purgeRes.goldReward, SHRINE_PURGE_GOLD_REWARD);
+    assert.equal(purgeRes.knowledgeReward, SHRINE_PURGE_KNOWLEDGE_REWARD);
+    deckLen = purgeRes.deckSize;
+  }
+
+  // En mínimo (10), depurar falla pero transmutar funciona y actualiza colección
+  const blockedPurge = transmuteCardInDeck(meta, 'berserker', getActiveDeck(meta, 'berserker')[0], {
+    mode: 'purge',
+  });
+  assert.equal(blockedPurge.ok, false);
+  assert.equal(blockedPurge.reason, 'deck_min_size');
+
+  const oldCard = getActiveDeck(meta, 'berserker')[0];
+  const transmuteRes = transmuteCardInDeck(meta, 'berserker', oldCard, {
+    mode: 'transmute',
+    rng: () => 0.15,
+  });
+  assert.equal(transmuteRes.ok, true);
+  assert.equal(transmuteRes.deckSize, MIN_DECK_SIZE);
+  assert.notEqual(transmuteRes.addedCardId, oldCard);
+  assert.ok(getCardCollectionCounts(meta)[transmuteRes.addedCardId] >= 1);
 });
