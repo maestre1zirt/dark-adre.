@@ -177,3 +177,62 @@ export function findSpatialNavTargetIndex(rects, currentIndex, dir, { allowCross
 
   return wrapIdx !== -1 ? wrapIdx : currentIndex;
 }
+
+export function resolveCardDuelFocusIndex(items, options = {}) {
+  if (!Array.isArray(items) || items.length === 0) return -1;
+
+  const {
+    duelStatus = 'active',
+    turnPhase = 'player',
+    isFreshDeal = false,
+    prevAnchor = null,
+    preserveFocus = true,
+  } = options;
+
+  if (duelStatus !== 'active') {
+    const rematchIdx = items.findIndex((it) => it.isRematch);
+    if (rematchIdx !== -1) return rematchIdx;
+    const exitIdx = items.findIndex((it) => it.isExit);
+    return exitIdx !== -1 ? exitIdx : -1;
+  }
+
+  // Durante el turno rival nunca resaltar HUIR [ESC] por defecto
+  if (turnPhase === 'enemy') {
+    return -1;
+  }
+
+  const firstCardIdx = items.findIndex((it) => it.isCard);
+  const endTurnIdx = items.findIndex((it) => it.isEndTurn);
+  const safeDefault = firstCardIdx !== -1 ? firstCardIdx : endTurnIdx;
+
+  if (!preserveFocus || isFreshDeal) {
+    return safeDefault;
+  }
+
+  const anchorStr = typeof prevAnchor === 'string' ? prevAnchor : '';
+  if (anchorStr.startsWith('card:')) {
+    const exactIdx = items.findIndex((it) => it.anchor === anchorStr);
+    if (exactIdx !== -1) return exactIdx;
+
+    const prevCardIdx = Number(anchorStr.slice(5));
+    const cardCandidates = items
+      .map((it, idx) => ({ it, idx }))
+      .filter(({ it }) => it.isCard);
+    if (cardCandidates.length > 0 && Number.isFinite(prevCardIdx)) {
+      cardCandidates.sort((a, b) => {
+        const distA = Math.abs((a.it.cardIndex ?? 0) - prevCardIdx);
+        const distB = Math.abs((b.it.cardIndex ?? 0) - prevCardIdx);
+        if (distA !== distB) return distA - distB;
+        return (a.it.cardIndex ?? 0) - (b.it.cardIndex ?? 0);
+      });
+      return cardCandidates[0].idx;
+    }
+    return endTurnIdx !== -1 ? endTurnIdx : -1;
+  }
+
+  if (anchorStr === 'id:card-end-turn-btn' && endTurnIdx !== -1) {
+    return endTurnIdx;
+  }
+
+  return safeDefault;
+}

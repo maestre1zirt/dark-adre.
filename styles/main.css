@@ -383,7 +383,7 @@ html, body {
   height: 100%;
   display: grid;
   grid-template-columns: 198px 1fr;
-  grid-template-rows: 1fr 136px;
+  grid-template-rows: 1fr 58px;
   gap: 4px;
   padding: 4px;
   background: #090406;
@@ -771,12 +771,12 @@ html, body {
   color: var(--text-muted);
 }
 
-/* BARRA INFERIOR */
+/* BARRA INFERIOR COMPACTA */
 .bottom-hud {
   grid-row: 2;
   grid-column: 1 / span 2;
   display: grid;
-  grid-template-columns: 350px 1fr 78px;
+  grid-template-columns: 1fr auto;
   gap: 4px;
   min-height: 0;
 }
@@ -891,12 +891,13 @@ html, body {
   color: var(--text-muted);
 }
 
-/* TIMELINE Y ENERGÍA */
+/* TIMELINE Y BRÚJULA COMPACTA */
 .timeline-panel {
-  padding: 8px 14px;
+  padding: 4px 10px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  min-width: 0;
 }
 
 .timeline-top {
@@ -1019,17 +1020,20 @@ html, body {
 /* BOTONES DERECHOS */
 .action-rail {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 4px;
+  align-items: stretch;
 }
 
 .rail-btn {
-  flex: 1;
+  flex: 0 0 auto;
+  min-width: 44px;
+  padding: 0 8px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  font-family: var(--font-pixel);
+  font-size: 9px;
   cursor: pointer;
   color: var(--text-main);
 }
@@ -1881,22 +1885,67 @@ html, body {
   color: var(--text-main);
 }
 
-.compass-footer-row {
+.compass-panel {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.compass-canvas {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+
+.compass-info-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.compass-top-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.compass-meta {
+  font-family: var(--font-pixel);
+  font-size: 8.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.compass-track-thin {
+  height: 5px;
+}
+
+.compass-boss-hint {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .compass-actions {
   display: flex;
-  gap: 6px;
+  gap: 5px;
+  align-items: center;
   flex-shrink: 0;
 }
 
 .compass-btn {
-  padding: 3px 8px;
-  font-size: 10px;
+  padding: 4px 8px;
+  font-size: 9px;
+  white-space: nowrap;
 }
 
 /* MODO COMBATE CON CARTAS A PANTALLA COMPLETA EN MUNDO ABIERTO */

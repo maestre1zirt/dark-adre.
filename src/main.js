@@ -94,6 +94,7 @@ import {
   getModalNavDelta,
   getNextModalFocusIndex,
   isModalConfirmKey,
+  resolveCardDuelFocusIndex,
 } from './ui/modalKeyboard.js';
 import { renderConfirmSlotActionModal, renderSaveSlotsModal } from './ui/saveModalView.js';
 import { renderShopModal } from './ui/shopModalView.js';
@@ -1494,6 +1495,7 @@ function handleStepTo(tx, ty) {
       run.emote = 'alert';
       run.combat = null;
       app.lastRenderedCardSeq = -1;
+      app.kbdFocus = { scope: null, index: -1, anchor: null };
       run.cardDuel = createCardDuel({
         classId: run.classId,
         heroName: run.player.heroName,
@@ -1802,6 +1804,7 @@ function startCardDuel(opponentId) {
   const variant = getClassVariant(app.selectedClassId, app.selectedGender);
   const displayName = (app.heroName || '').trim() || variant.defaultName;
   app.cardOpponentId = opp.id;
+  app.kbdFocus = { scope: null, index: -1, anchor: null };
   app.cardDuel = createCardDuel({
     classId: app.selectedClassId,
     heroName: displayName,
@@ -2008,6 +2011,15 @@ function renderAll() {
         },
         isFreshCardAction
       );
+      if (!app.modalOpen) {
+        const sameMode = app.kbdFocus.scope === 'tavern' && app.kbdFocus.tavernMode === 'card_duel';
+        syncCardDuelScopeFocus('tavern', app.cardDuel, {
+          preserveFocus: sameMode,
+          isFreshDeal: isFreshCardAction && app.cardDuel.lastActionType === 'deal',
+        });
+        app.kbdFocus.tavernMode = 'card_duel';
+      }
+      return;
     } else {
       renderTavern(
         dom.tavernScreen,
@@ -2128,34 +2140,24 @@ function renderAll() {
 
   renderMinimap(dom.minimapCanvas, run.world);
   renderStatsPanel(dom.statsPanel, run.player, biome);
-  renderInventoryPanel(dom.inventoryPanel, run.player, {
-    onOpenInventory: (sel = null) => openInventoryModal(sel),
-    onClickPotion: (idx) => {
-      if (run.mode === 'combat' && run.cardDuel?.status === 'active') {
-        if (app.enemyTurnBusy || run.cardDuel.turnPhase === 'enemy') return;
-        const itemId = run.player.potions[idx];
-        if (!itemId) return;
-        const item = getItemData(itemId);
-        const healAmt = item?.healAmount || 16;
-        run.player.hp = Math.min(run.player.maxHp, run.player.hp + healAmt);
-        run.cardDuel.player.hp = Math.min(run.cardDuel.player.maxHp, run.cardDuel.player.hp + healAmt);
-        run.player.potions[idx] = null;
-        soundEngine.playSfx('potion');
-        renderAll();
-      } else if (run.mode === 'explore') {
-        const res = usePotionOutsideCombat(run, idx);
-        if (res.used) {
-          soundEngine.playSfx('potion');
+  if (dom.inventoryPanel) {
+    renderInventoryPanel(dom.inventoryPanel, run.player, {
+      onOpenInventory: (sel = null) => openInventoryModal(sel),
+      onClickPotion: (idx) => {
+        if (run.mode === 'explore') {
+          const res = usePotionOutsideCombat(run, idx);
+          if (res.used) soundEngine.playSfx('potion');
+          renderAll();
         }
-        renderAll();
-      }
-    },
-    onShowTooltip: showTooltip,
-    onMoveTooltip: moveTooltip,
-    onHideTooltip: hideTooltip,
-  });
+      },
+      onShowTooltip: showTooltip,
+      onMoveTooltip: moveTooltip,
+      onHideTooltip: hideTooltip,
+    });
+  }
 
   renderExplorationCompassPanel(dom.timelinePanel, run.world, run.player, app.meta, {
+    onOpenInventory: () => openInventoryModal(null),
     onOpenFastTravel: () => openGameFastTravelModal(),
     onReturnTavern: () => returnToTavern(),
   });
@@ -2192,9 +2194,11 @@ function renderAll() {
       },
       isFreshCardAction
     );
-    if (run.cardDuel.status === 'active' && !app.modalOpen) {
-      const preserveCombatIdx = app.kbdFocus.scope === 'combat';
-      syncScopeFocus('combat', preserveCombatIdx);
+    if (!app.modalOpen) {
+      syncCardDuelScopeFocus('combat', run.cardDuel, {
+        preserveFocus: app.kbdFocus.scope === 'combat',
+        isFreshDeal: isFreshCardAction && run.cardDuel.lastActionType === 'deal',
+      });
     }
   } else {
     dom.combatViewport.classList.remove('active');
@@ -2504,6 +2508,41 @@ function applyKbdFocus(scope, nextIndex, { scroll = true, previewMochila = false
     }
   }
   return target;
+}
+
+function clearScopeFocus(scope) {
+  const root = getScopeRoot(scope);
+  root?.querySelectorAll('.kbd-active').forEach((el) => el.classList.remove('kbd-active'));
+  app.kbdFocus = { ...app.kbdFocus, scope, index: -1, anchor: null };
+}
+
+function syncCardDuelScopeFocus(scope, duel, { preserveFocus = true, isFreshDeal = false } = {}) {
+  if (!duel) {
+    clearScopeFocus(scope);
+    return;
+  }
+  const els = getFocusableElements(scope);
+  const items = els.map((el) => ({
+    anchor: getElementFocusAnchor(el),
+    isCard: el.dataset?.cardIndex !== undefined,
+    cardIndex: el.dataset?.cardIndex !== undefined ? Number(el.dataset.cardIndex) : undefined,
+    isEndTurn: el.id === 'card-end-turn-btn',
+    isForfeit: el.id === 'card-forfeit-btn',
+    isRematch: el.id === 'card-rematch-btn',
+    isExit: el.id === 'card-exit-btn',
+  }));
+  const targetIdx = resolveCardDuelFocusIndex(items, {
+    duelStatus: duel.status,
+    turnPhase: duel.turnPhase,
+    isFreshDeal,
+    prevAnchor: app.kbdFocus.scope === scope ? app.kbdFocus.anchor : null,
+    preserveFocus,
+  });
+  if (targetIdx === -1) {
+    clearScopeFocus(scope);
+  } else {
+    applyKbdFocus(scope, targetIdx, { scroll: false });
+  }
 }
 
 function syncScopeFocus(scope, preserveIndex = false) {
@@ -2819,13 +2858,14 @@ function handleUnifiedAction(action) {
   }
 
   if (app.screen === 'tavern') {
-    if (
-      app.tavernMode === 'card_duel' &&
-      app.cardDuel?.status === 'active' &&
-      (action === 'quickAction' || action === 'shoulderRight')
-    ) {
-      handleEndCardTurn();
-      return true;
+    if (app.tavernMode === 'card_duel' && app.cardDuel) {
+      if (app.enemyTurnBusy || app.cardDuel.turnPhase === 'enemy') {
+        return true;
+      }
+      if (app.cardDuel.status === 'active' && (action === 'quickAction' || action === 'shoulderRight')) {
+        handleEndCardTurn();
+        return true;
+      }
     }
     return moveOrConfirmScope('tavern', action);
   }
@@ -2850,6 +2890,9 @@ function handleUnifiedAction(action) {
 
   if (app.run.mode === 'combat') {
     if (app.run.cardDuel) {
+      if (app.enemyTurnBusy || app.run.cardDuel.turnPhase === 'enemy') {
+        return true;
+      }
       if (app.run.cardDuel.status === 'active' && (action === 'quickAction' || action === 'shoulderRight')) {
         handleEndWorldCardTurn();
         return true;

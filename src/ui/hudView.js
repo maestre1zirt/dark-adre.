@@ -119,14 +119,14 @@ function drawExplorationCompassCanvas(canvas, objective, playerPos) {
   const h = canvas.height;
   const cx = Math.floor(w / 2);
   const cy = Math.floor(h / 2);
-  const r = 30;
+  const r = Math.max(10, Math.floor(Math.min(w, h) / 2) - 5);
 
   ctx.clearRect(0, 0, w, h);
 
   // Aro exterior bronce/oro PC-98
   ctx.fillStyle = '#7d6448';
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#d4a957';
@@ -141,38 +141,38 @@ function drawExplorationCompassCanvas(canvas, objective, playerPos) {
 
   // Marcas cardinales N/S/E/O
   ctx.fillStyle = '#e7c468';
-  ctx.fillRect(cx - 1, cy - r + 2, 2, 5);
+  ctx.fillRect(cx - 1, cy - r + 1, 2, 3);
   ctx.fillStyle = '#a08c7a';
-  ctx.fillRect(cx - 1, cy + r - 7, 2, 5);
-  ctx.fillRect(cx - r + 2, cy - 1, 5, 2);
-  ctx.fillRect(cx + r - 7, cy - 1, 5, 2);
+  ctx.fillRect(cx - 1, cy + r - 4, 2, 3);
+  ctx.fillRect(cx - r + 1, cy - 1, 3, 2);
+  ctx.fillRect(cx + r - 4, cy - 1, 3, 2);
 
   if (objective && playerPos) {
     const dx = objective.x - playerPos.x;
     const dy = objective.y - playerPos.y;
     const angle = Math.atan2(dy, dx);
-    const tipX = Math.round(cx + Math.cos(angle) * (r - 6));
-    const tipY = Math.round(cy + Math.sin(angle) * (r - 6));
-    const tailX = Math.round(cx - Math.cos(angle) * 10);
-    const tailY = Math.round(cy - Math.sin(angle) * 10);
+    const tipX = Math.round(cx + Math.cos(angle) * (r - 4));
+    const tipY = Math.round(cy + Math.sin(angle) * (r - 4));
+    const tailLen = Math.max(4, Math.floor(r * 0.38));
+    const tailX = Math.round(cx - Math.cos(angle) * tailLen);
+    const tailY = Math.round(cy - Math.sin(angle) * tailLen);
 
     ctx.strokeStyle = '#57d9e6';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(tailX, tailY);
     ctx.lineTo(tipX, tipY);
     ctx.stroke();
 
     ctx.fillStyle = '#b93c3c';
-    ctx.fillRect(tipX - 3, tipY - 3, 6, 6);
+    ctx.fillRect(tipX - 2, tipY - 2, 4, 4);
   } else {
-    // Todos los jefes derrotados: emblema dorado
     ctx.fillStyle = '#f2d06b';
-    ctx.fillRect(cx - 5, cy - 5, 10, 10);
+    ctx.fillRect(cx - 4, cy - 4, 8, 8);
   }
 
   ctx.fillStyle = '#fff4e3';
-  ctx.fillRect(cx - 2, cy - 2, 4, 4);
+  ctx.fillRect(cx - 1, cy - 1, 3, 3);
 }
 
 function getCardinalDirection(dx, dy) {
@@ -184,6 +184,7 @@ function getCardinalDirection(dx, dy) {
 }
 
 export function renderExplorationCompassPanel(container, world, player, meta, handlers = {}) {
+  if (!container) return;
   const biome = getBiomeAt(world.playerPos.x, world.playerPos.y, world.width, world.height);
   const exploredPct = getExploredPercent(world);
   const unlockedStones = getUnlockedWaystones(world);
@@ -191,6 +192,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
   const defeatedBosses = Array.isArray(meta?.defeatedBosses) ? meta.defeatedBosses : [];
   const totalBosses = Object.keys(world.bossLairs || {}).length || 3;
   const nearestBoss = getNearestBossObjective(world, defeatedBosses);
+  const bagUsed = countBackpackItems(player?.backpack);
 
   let bossHint = 'Todos los señores han caído. Explora libremente Dark Adre.';
   if (nearestBoss && !nearestBoss.allCleared) {
@@ -199,35 +201,27 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
   }
 
   container.innerHTML = `
-    <div class="watch-panel compass-panel">
+    <div class="compass-panel compass-bar-compact">
       <div class="watch-dial-col">
-        <canvas id="compass-canvas" class="watch-canvas compass-canvas" width="84" height="84"></canvas>
+        <canvas id="compass-canvas" class="compass-canvas" width="44" height="44"></canvas>
       </div>
-      <div class="watch-info">
-        <div class="watch-header-row">
+      <div class="compass-info-col">
+        <div class="compass-top-row">
           <span class="tier-badge lucid">${biome.name.toUpperCase()}</span>
-          <span class="watch-steps">${biome.recommendedLevel} · (${world.playerPos.x},${world.playerPos.y})</span>
-          <span class="watch-acc">JEFES ${defeatedBosses.length}/${totalBosses}</span>
+          <span class="compass-meta">${biome.recommendedLevel} · (${world.playerPos.x},${world.playerPos.y})</span>
+          <span class="compass-meta">JEFES ${defeatedBosses.length}/${totalBosses}</span>
+          <span class="compass-meta">PIEDRAS ${unlockedStones.length}/${totalStones}</span>
+          <span class="compass-meta">EXPL. ${exploredPct}%</span>
         </div>
-
-        <div class="corruption-bar-wrap">
-          <div class="corruption-track">
-            <div class="corruption-fill lucid" style="width:${exploredPct}%"></div>
-          </div>
-          <div class="corruption-ticks">
-            <span>EXPLORADO: ${exploredPct}%</span>
-            <span>PIEDRAS: ${unlockedStones.length}/${totalStones}</span>
-            <span>COMBATE: CARTAS</span>
-          </div>
+        <div class="corruption-track compass-track-thin">
+          <div class="corruption-fill lucid" style="width:${exploredPct}%"></div>
         </div>
-
-        <div class="watch-desc compass-footer-row">
-          <span>${bossHint}</span>
-          <span class="compass-actions">
-            <button id="btn-world-fast-travel" class="retro-btn compass-btn" type="button" ${unlockedStones.length > 0 ? '' : 'disabled'} title="Viaje rápido gratuito entre Piedras de Senda">VIAJE RÁPIDO</button>
-            <button id="btn-world-tavern" class="retro-btn primary compass-btn" type="button" title="Regresar al Último Rescoldo">TABERNA</button>
-          </span>
-        </div>
+        <div class="compass-boss-hint">${bossHint}</div>
+      </div>
+      <div class="compass-actions">
+        <button id="btn-world-inventory" class="retro-btn compass-btn" type="button" title="Abrir Mochila y Equipo [I]">BOLSA [I] (${bagUsed}/${BACKPACK_SIZE})</button>
+        <button id="btn-world-fast-travel" class="retro-btn compass-btn" type="button" ${unlockedStones.length > 0 ? '' : 'disabled'} title="Viaje rápido gratuito entre Piedras de Senda">VIAJE RÁPIDO</button>
+        <button id="btn-world-tavern" class="retro-btn primary compass-btn" type="button" title="Regresar al Último Rescoldo">TABERNA</button>
       </div>
     </div>
   `;
@@ -237,6 +231,7 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
     nearestBoss && !nearestBoss.allCleared ? nearestBoss : null,
     world.playerPos
   );
+  container.querySelector('#btn-world-inventory')?.addEventListener('click', () => handlers.onOpenInventory?.());
   container.querySelector('#btn-world-fast-travel')?.addEventListener('click', () => handlers.onOpenFastTravel?.());
   container.querySelector('#btn-world-tavern')?.addEventListener('click', () => handlers.onReturnTavern?.());
 }

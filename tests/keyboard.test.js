@@ -6,6 +6,7 @@ import {
   getModalNavDelta,
   getNextModalFocusIndex,
   isModalConfirmKey,
+  resolveCardDuelFocusIndex,
 } from '../src/ui/modalKeyboard.js';
 
 test('getModalNavDelta reconoce WASD y flechas direccionales', () => {
@@ -198,4 +199,95 @@ test('findSpatialNavTargetIndex envuelve verticalmente listas de una columna con
   assert.equal(findSpatialNavTargetIndex(rects, 0, 'up'), 3);
   assert.equal(findSpatialNavTargetIndex(rects, 0, 'down'), 1);
   assert.equal(findSpatialNavTargetIndex(rects, 2, 'down'), 3);
+});
+
+test('resolveCardDuelFocusIndex nunca selecciona HUIR [ESC] por defecto al entrar, quedarse sin cartas o cambiar de turno', () => {
+  const fullHandItems = [
+    { anchor: 'id:card-forfeit-btn', isForfeit: true },
+    { anchor: 'id:card-end-turn-btn', isEndTurn: true },
+    { anchor: 'card:0', isCard: true, cardIndex: 0 },
+    { anchor: 'card:2', isCard: true, cardIndex: 2 },
+    { anchor: 'card:3', isCard: true, cardIndex: 3 },
+  ];
+
+  // 1) Al entrar a batalla (aunque hubiese foco previo en HUIR): va a la primera carta jugable
+  assert.equal(
+    resolveCardDuelFocusIndex(fullHandItems, {
+      duelStatus: 'active',
+      turnPhase: 'player',
+      isFreshDeal: true,
+      prevAnchor: 'id:card-forfeit-btn',
+      preserveFocus: false,
+    }),
+    2
+  );
+
+  // 2) Al jugar la carta 2 y quedar cartas 0 y 3, pasa a la carta jugable más cercana (3 antes que 0? tie-break o distancia igual 1 -> 0)
+  const remainingItems = [
+    { anchor: 'id:card-forfeit-btn', isForfeit: true },
+    { anchor: 'id:card-end-turn-btn', isEndTurn: true },
+    { anchor: 'card:0', isCard: true, cardIndex: 0 },
+    { anchor: 'card:3', isCard: true, cardIndex: 3 },
+  ];
+  assert.equal(
+    resolveCardDuelFocusIndex(remainingItems, {
+      duelStatus: 'active',
+      turnPhase: 'player',
+      isFreshDeal: false,
+      prevAnchor: 'card:2',
+      preserveFocus: true,
+    }),
+    3
+  );
+
+  // 3) Al quedarse sin energía o sin cartas jugables: pasa a FIN DE TURNO [E], nunca a HUIR [ESC]
+  const noPlayableItems = [
+    { anchor: 'id:card-forfeit-btn', isForfeit: true },
+    { anchor: 'id:card-end-turn-btn', isEndTurn: true },
+  ];
+  assert.equal(
+    resolveCardDuelFocusIndex(noPlayableItems, {
+      duelStatus: 'active',
+      turnPhase: 'player',
+      isFreshDeal: false,
+      prevAnchor: 'card:3',
+      preserveFocus: true,
+    }),
+    1
+  );
+
+  // 4) Durante el turno del rival solo queda HUIR habilitado -> devuelve -1 (sin foco en HUIR)
+  assert.equal(
+    resolveCardDuelFocusIndex([{ anchor: 'id:card-forfeit-btn', isForfeit: true }], {
+      duelStatus: 'active',
+      turnPhase: 'enemy',
+      prevAnchor: 'id:card-end-turn-btn',
+      preserveFocus: true,
+    }),
+    -1
+  );
+
+  // 5) Al volver tu turno tras repartir nueva mano: baja directo a la primera carta jugable
+  assert.equal(
+    resolveCardDuelFocusIndex(fullHandItems, {
+      duelStatus: 'active',
+      turnPhase: 'player',
+      isFreshDeal: true,
+      prevAnchor: 'id:card-forfeit-btn',
+      preserveFocus: true,
+    }),
+    2
+  );
+
+  // 6) Al terminar el duelo elige revancha o salir
+  assert.equal(
+    resolveCardDuelFocusIndex(
+      [
+        { anchor: 'id:card-forfeit-btn', isForfeit: true },
+        { anchor: 'id:card-exit-btn', isExit: true },
+      ],
+      { duelStatus: 'victory' }
+    ),
+    1
+  );
 });
