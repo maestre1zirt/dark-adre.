@@ -1,17 +1,22 @@
-import { getBiomeAt } from '../data/areas.js';
+import { WORLD_BIOME_ORDER, getBiomeAt } from '../data/areas.js';
 import { getHeroPortrait } from '../data/classes.js';
 import { getItemData } from '../data/items.js';
 import { BACKPACK_SIZE, countBackpackItems } from '../engine/state.js';
-import { getExploredPercent, getNearestBossObjective, getUnlockedWaystones } from '../engine/world.js';
+import {
+  getExploredPercent,
+  getNearestBossObjective,
+  getUnlockedWaystones,
+  getWaystoneList,
+} from '../engine/world.js';
 import { iconImgHtml } from './sprites.js';
 
 export function renderStatsPanel(container, player, biome) {
   const titleText = player.heroName ? player.heroName.toUpperCase() : 'ESTADÍSTICAS';
-  const biomeLabel = biome?.shortName ? biome.shortName.toUpperCase() : 'MUNDO ABIERTO';
+  const levelLabel = biome?.recommendedLevel ? biome.recommendedLevel.toUpperCase() : 'MUNDO ABIERTO';
   container.innerHTML = `
     <div class="panel-header">
       <span>${titleText}</span>
-      <span class="tier-text lucid">${biomeLabel}</span>
+      <span class="tier-text lucid">${levelLabel}</span>
     </div>
     <div class="stats-rows">
       <div class="stat-row">
@@ -188,7 +193,8 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
   const biome = getBiomeAt(world.playerPos.x, world.playerPos.y, world.width, world.height);
   const exploredPct = getExploredPercent(world);
   const unlockedStones = getUnlockedWaystones(world);
-  const totalStones = Object.keys(world.waystones || {}).length || 6;
+  const totalStones = getWaystoneList(world).length || 4;
+  const unlockedRegionsCount = WORLD_BIOME_ORDER.filter((id) => Boolean(world.unlockedRegions?.[id])).length;
   const defeatedBosses = Array.isArray(meta?.defeatedBosses) ? meta.defeatedBosses : [];
   const totalBosses = Object.keys(world.bossLairs || {}).length || 3;
   const nearestBoss = getNearestBossObjective(world, defeatedBosses);
@@ -207,11 +213,12 @@ export function renderExplorationCompassPanel(container, world, player, meta, ha
       </div>
       <div class="compass-info-col">
         <div class="compass-top-row">
-          <span class="tier-badge lucid">${biome.name.toUpperCase()}</span>
-          <span class="compass-meta">${biome.recommendedLevel} · (${world.playerPos.x},${world.playerPos.y})</span>
+          <span class="tier-badge lucid">${biome.shortName.toUpperCase()}</span>
+          <span class="compass-meta">(${world.playerPos.x},${world.playerPos.y})</span>
+          <span class="compass-meta">ATALAYAS ${unlockedRegionsCount}/4</span>
           <span class="compass-meta">JEFES ${defeatedBosses.length}/${totalBosses}</span>
           <span class="compass-meta">PIEDRAS ${unlockedStones.length}/${totalStones}</span>
-          <span class="compass-meta">EXPL. ${exploredPct}%</span>
+          <span class="compass-meta">${exploredPct}%</span>
         </div>
         <div class="corruption-track compass-track-thin">
           <div class="corruption-fill lucid" style="width:${exploredPct}%"></div>

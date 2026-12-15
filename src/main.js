@@ -62,6 +62,7 @@ import {
   SHRINE_GOLD_REWARD,
   SHRINE_HEAL_RATIO,
   WAYSTONE_TRAVEL_COST,
+  WORLD_LAYOUT_VERSION,
   activateWatchtower,
   clearTileEnemy,
   createWorld,
@@ -1184,7 +1185,12 @@ function startRun(
   app.activeAreaId = areaId;
   const savedWorld = app.worlds[areaId];
   const existingWorld =
-    savedWorld && savedWorld.width === 64 && savedWorld.height === 64 ? savedWorld : null;
+    savedWorld &&
+    savedWorld.width === 64 &&
+    savedWorld.height === 64 &&
+    savedWorld.worldVersion === WORLD_LAYOUT_VERSION
+      ? savedWorld
+      : null;
 
   app.run = createRunState(app.meta, classId, Date.now(), {
     gender,
@@ -1455,7 +1461,9 @@ function handleStepTo(tx, ty) {
     const tower = activateWatchtower(run.world, tx, ty);
     soundEngine.playSfx('upgrade');
     run.emote = 'happy';
-    run.message = `¡Atalaya! Mapa explorado al ${tower.exploredPct}% y ${tower.unopenedChests} cofre(s) marcados en tu minimapa.`;
+    run.message = tower.newlyUnlocked
+      ? `¡Atalaya de ${tower.biomeName} activada! Región revelada por completo (${tower.unlockedRegionCount}/${tower.totalRegions} · ${tower.regionUnopenedChests} cofre(s)).`
+      : `Atalaya de ${tower.biomeName}: región ya desbloqueada (${tower.exploredPct}% explorado).`;
   } else if (res.waystoneReached) {
     const stoneInfo = unlockWaystone(run.world, tx, ty);
     soundEngine.playSfx(stoneInfo.newlyUnlocked ? 'upgrade' : 'ui_click');
@@ -2034,7 +2042,11 @@ function renderAll() {
           inventory: app.inventory,
           activeAreaId: 1,
           unlockedWaystones:
-            app.worlds[1] && app.worlds[1].width === 64 ? getUnlockedWaystones(app.worlds[1]) : [],
+            app.worlds[1] &&
+            app.worlds[1].width === 64 &&
+            app.worlds[1].worldVersion === WORLD_LAYOUT_VERSION
+              ? getUnlockedWaystones(app.worlds[1])
+              : [],
         },
         app.audio,
         {

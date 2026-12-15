@@ -1,8 +1,9 @@
-import { WORLD_BIOMES, getAreaConfig, getBiomeAt } from '../data/areas.js';
+import { WORLD_BIOME_ORDER, WORLD_BIOMES, getAreaConfig, getBiomeAt } from '../data/areas.js';
 import { ENEMIES } from '../data/enemies.js';
 import { LOOT_TABLES } from '../data/items.js';
 
 export const GRID_SIZE = 64;
+export const WORLD_LAYOUT_VERSION = 2;
 export const WAYSTONE_TRAVEL_COST = 0;
 export const PURIFY_SHRINE_GOLD_COST = 0;
 export const PURIFY_SHRINE_STEPS = 0;
@@ -88,7 +89,7 @@ function carveClearing(tiles, center, radius, width, height, rng) {
       const ny = center.y + dy;
       if (nx <= 1 || ny <= 1 || nx >= width - 2 || ny >= height - 2) continue;
       if (Math.hypot(dx, dy) <= radius + (rng() < 0.35 ? 0.4 : -0.2)) {
-        if (tiles[ny][nx] !== 'tavern' && tiles[ny][nx] !== 'ruins' && tiles[ny][nx] !== 'road') {
+        if (tiles[ny][nx] === 'forest' || tiles[ny][nx] === 'rock') {
           tiles[ny][nx] = 'meadow';
         }
       }
@@ -97,26 +98,28 @@ function carveClearing(tiles, center, radius, width, height, rng) {
 }
 
 function defaultBossLairs(width, height, rng) {
+  const cx = Math.floor(width / 2);
+  const cy = Math.floor(height / 2);
   const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
   const j = (range) => Math.floor((rng() - 0.5) * 2 * range);
   return [
     {
       bossId: 'ruins_guardian',
       biomeId: 'ash_valley',
-      x: clamp(Math.floor(width * 0.68) + j(2), 6, width - 7),
-      y: clamp(Math.floor(height * 0.36) + j(2), 6, height - 7),
+      x: clamp(Math.floor(width * 0.19) + j(2), 6, cx - 6),
+      y: clamp(Math.floor(height * 0.21) + j(2), 6, cy - 6),
     },
     {
       bossId: 'hollow_knight',
       biomeId: 'shadow_mire',
-      x: clamp(Math.floor(width * 0.78) + j(3), 5, width - 6),
-      y: clamp(Math.floor(height * 0.14) + j(2), 4, height - 6),
+      x: clamp(Math.floor(width * 0.81) + j(2), cx + 6, width - 7),
+      y: clamp(Math.floor(height * 0.21) + j(2), 6, cy - 6),
     },
     {
       bossId: 'mist_lord',
       biomeId: 'abyss_citadel',
-      x: clamp(Math.floor(width * 0.85) + j(3), 6, width - 5),
-      y: clamp(Math.floor(height * 0.84) + j(3), 6, height - 5),
+      x: clamp(Math.floor(width * 0.81) + j(2), cx + 6, width - 7),
+      y: clamp(Math.floor(height * 0.79) + j(2), cy + 6, height - 7),
     },
   ];
 }
@@ -253,39 +256,60 @@ function findTilesOfType(world, type) {
   return found;
 }
 
-function pickAndPlaceLandmarks(world, pool, placedAll, type, targetCount, minTavern, minSpacing) {
-  const existing = findTilesOfType(world, type);
-  let count = existing.length;
-  const samePlaced = [...existing];
+function getRegionIdealCenter(biomeId, width, height) {
+  const q1x = Math.floor(width * 0.25);
+  const q3x = Math.floor(width * 0.75);
+  const q1y = Math.floor(height * 0.25);
+  const q3y = Math.floor(height * 0.75);
+  if (biomeId === 'ash_valley') return { x: q1x, y: q1y };
+  if (biomeId === 'shadow_mire') return { x: q3x, y: q1y };
+  if (biomeId === 'iron_barrens') return { x: q1x, y: q3y };
+  return { x: q3x, y: q3y };
+}
+
+function placeOneLandmarkInRegion(world, biomeId, type, placedAll, rng, { minTavern = 9, clearRadius = 0 } = {}) {
+  const existing = findTilesOfType(world, type).find(
+    (p) => getBiomeAt(p.x, p.y, world.width, world.height).id === biomeId
+  );
+  if (existing) return existing;
+
   const bossLairs = getEffectiveBossLairs(world);
+  const center = getRegionIdealCenter(biomeId, world.width, world.height);
+  const cx = Math.floor(world.width / 2);
+  const cy = Math.floor(world.height / 2);
 
-  const tryPass = (reqTavern, reqSpacing) => {
-    for (let i = pool.length - 1; i >= 0 && count < targetCount; i -= 1) {
-      const spot = pool[i];
-      if (world.tiles[spot.y][spot.x] !== 'road' && world.tiles[spot.y][spot.x] !== 'meadow') continue;
-      const dTav = Math.abs(spot.x - world.tavernPos.x) + Math.abs(spot.y - world.tavernPos.y);
-      const nearBoss = bossLairs.some((b) => Math.abs(spot.x - b.x) + Math.abs(spot.y - b.y) < 3);
-      if (dTav < reqTavern || nearBoss) continue;
+  const candidates = [];
+  for (let y = 3; y < world.height - 3; y += 1) {
+    for (let x = 3; x < world.width - 3; x += 1) {
+      if (Math.abs(x - cx) <= 3 && Math.abs(y - cy) <= 3) continue;
+      if (getBiomeAt(x, y, world.width, world.height).id !== biomeId) continue;
+      const t = world.tiles[y][x];
+      if (t !== 'road' && t !== 'meadow') continue;
 
-      const farFromSame = samePlaced.every(
-        (p) => Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y) >= reqSpacing
-      );
-      const farFromOthers = placedAll.every(
-        (p) => Math.abs(p.x - spot.x) + Math.abs(p.y - spot.y) >= 3
-      );
-      if (!farFromSame || !farFromOthers) continue;
+      const dTav = Math.abs(x - world.tavernPos.x) + Math.abs(y - world.tavernPos.y);
+      if (dTav < minTavern) continue;
 
-      world.tiles[spot.y][spot.x] = type;
-      samePlaced.push(spot);
-      placedAll.push(spot);
-      pool.splice(i, 1);
-      count += 1;
+      const nearBoss = bossLairs.some((b) => Math.abs(x - b.x) + Math.abs(y - b.y) < 3);
+      if (nearBoss) continue;
+
+      const farFromOthers = placedAll.every((p) => Math.abs(p.x - x) + Math.abs(p.y - y) >= 5);
+      if (!farFromOthers) continue;
+
+      const distCenter = Math.hypot(x - center.x, y - center.y);
+      candidates.push({ x, y, score: distCenter + rng() * 6 });
     }
-  };
+  }
 
-  tryPass(minTavern, minSpacing);
-  if (count < targetCount) tryPass(Math.min(4, minTavern), Math.min(5, minSpacing));
-  if (count < targetCount) tryPass(2, 2);
+  candidates.sort((a, b) => a.score - b.score);
+  const chosen = candidates[0];
+  if (!chosen) return null;
+
+  if (clearRadius > 0) {
+    carveClearing(world.tiles, chosen, clearRadius, world.width, world.height, rng);
+  }
+  world.tiles[chosen.y][chosen.x] = type;
+  placedAll.push(chosen);
+  return chosen;
 }
 
 export function ensureWorldLandmarks(world, seed = world.seed || 1) {
@@ -293,21 +317,14 @@ export function ensureWorldLandmarks(world, seed = world.seed || 1) {
   if (!world.unlockedWaystones || typeof world.unlockedWaystones !== 'object') {
     world.unlockedWaystones = {};
   }
+  if (!world.unlockedRegions || typeof world.unlockedRegions !== 'object') {
+    world.unlockedRegions = {};
+  }
   if (!world.usedShrines || typeof world.usedShrines !== 'object') {
     world.usedShrines = {};
   }
   if (typeof world.revealedChests !== 'boolean') {
     world.revealedChests = false;
-  }
-
-  const bossLairs = getEffectiveBossLairs(world);
-  const forbidden = new Set([
-    key(world.tavernPos.x, world.tavernPos.y),
-    key(world.spawnPos.x, world.spawnPos.y),
-    key(world.ruinsPos.x, world.ruinsPos.y),
-  ]);
-  for (const lair of bossLairs) {
-    forbidden.add(key(lair.x, lair.y));
   }
 
   const placedAll = [
@@ -317,27 +334,27 @@ export function ensureWorldLandmarks(world, seed = world.seed || 1) {
     ...findTilesOfType(world, 'campfire'),
   ];
 
-  const pool = [];
-  for (let y = 2; y < world.height - 2; y += 1) {
-    for (let x = 2; x < world.width - 2; x += 1) {
-      const k = key(x, y);
-      if (forbidden.has(k)) continue;
-      if (world.tiles[y][x] === 'road' || world.tiles[y][x] === 'meadow') {
-        pool.push({ x, y });
-      }
-    }
-  }
-
   const rng = createSeededRng((seed ^ 0x51f15e) >>> 0);
-  for (let i = pool.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
 
-  pickAndPlaceLandmarks(world, pool, placedAll, 'waystone', 6, 7, 13);
-  pickAndPlaceLandmarks(world, pool, placedAll, 'watchtower', 6, 6, 12);
-  pickAndPlaceLandmarks(world, pool, placedAll, 'purify_shrine', 5, 8, 12);
-  pickAndPlaceLandmarks(world, pool, placedAll, 'campfire', 6, 6, 10);
+  // Exactamente 1 Atalaya, 1 Piedra de Senda, 1 Santuario y 1 Hoguera por cada una de las 4 regiones
+  for (const biomeId of WORLD_BIOME_ORDER) {
+    placeOneLandmarkInRegion(world, biomeId, 'watchtower', placedAll, rng, {
+      minTavern: 9,
+      clearRadius: 2,
+    });
+    placeOneLandmarkInRegion(world, biomeId, 'waystone', placedAll, rng, {
+      minTavern: 10,
+      clearRadius: 1,
+    });
+    placeOneLandmarkInRegion(world, biomeId, 'purify_shrine', placedAll, rng, {
+      minTavern: 10,
+      clearRadius: 1,
+    });
+    placeOneLandmarkInRegion(world, biomeId, 'campfire', placedAll, rng, {
+      minTavern: 8,
+      clearRadius: 1,
+    });
+  }
 
   return world;
 }
@@ -349,62 +366,68 @@ export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9
   const cx = Math.floor(width / 2);
   const cy = Math.floor(height / 2);
 
-  const tiles = Array.from({ length: height }, () =>
-    Array.from({ length: width }, () => {
-      const r = rng();
-      if (r < 0.56) return 'forest';
-      if (r < 0.72) return 'rock';
+  // Terreno despejado: llanura abierta transitable con borde natural de roca/bosque
+  const tiles = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (__, x) => {
+      if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
+        return rng() < 0.55 ? 'rock' : 'forest';
+      }
       return 'meadow';
     })
   );
+
+  // Arboledas / formaciones orgánicas dispersas (~18% de obstáculos totales para dejar explanadas amplias)
+  const clusterCount = 26;
+  for (let c = 0; c < clusterCount; c += 1) {
+    const gx = 4 + Math.floor(rng() * (width - 8));
+    const gy = 4 + Math.floor(rng() * (height - 8));
+    if (Math.hypot(gx - cx, gy - cy) < 7) continue;
+    const type = rng() < 0.62 ? 'forest' : 'rock';
+    const radius = 1 + Math.floor(rng() * 2);
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx <= 2 || ny <= 2 || nx >= width - 3 || ny >= height - 3) continue;
+        if (Math.hypot(nx - cx, ny - cy) < 6) continue;
+        if (Math.hypot(dx, dy) <= radius + 0.2 && rng() < 0.62) {
+          tiles[ny][nx] = type;
+        }
+      }
+    }
+  }
+
+  for (let y = 2; y < height - 2; y += 1) {
+    for (let x = 2; x < width - 2; x += 1) {
+      if (Math.hypot(x - cx, y - cy) < 6) continue;
+      if (tiles[y][x] === 'meadow' && rng() < 0.065) {
+        tiles[y][x] = rng() < 0.65 ? 'forest' : 'rock';
+      }
+    }
+  }
 
   const tavernPos = { x: cx, y: cy };
   const bossLairs = defaultBossLairs(width, height, rng);
   const ruinsPos = { x: bossLairs[0].x, y: bossLairs[0].y };
 
-  // Red de senderos del mundo abierto conectando el centro con los 4 biomas y todos los jefes
-  const waypoints = [
-    { x: cx, y: 10 },
-    { x: cx, y: height - 11 },
-    { x: 10, y: cy },
-    { x: width - 11, y: cy },
-    { x: 12, y: 12 },
-    { x: width - 13, y: 14 },
-    { x: 12, y: height - 13 },
-    { x: width - 13, y: height - 13 },
-    { x: cx - 10, y: cy - 8 },
-    { x: cx + 10, y: cy + 8 },
-  ];
+  // Caminos principales conectando la Taberna con los 4 biomas, las 3 guaridas de jefe y un anillo exterior
+  const regionHubs = WORLD_BIOME_ORDER.map((id) => getRegionIdealCenter(id, width, height));
+  for (const hub of regionHubs) {
+    carvePath(tiles, tavernPos, hub, rng);
+    carveClearing(tiles, hub, 3, width, height, rng);
+  }
+  carvePath(tiles, regionHubs[0], regionHubs[1], rng);
+  carvePath(tiles, regionHubs[1], regionHubs[3], rng);
+  carvePath(tiles, regionHubs[3], regionHubs[2], rng);
+  carvePath(tiles, regionHubs[2], regionHubs[0], rng);
 
-  for (const wp of waypoints) {
-    carvePath(tiles, tavernPos, wp, rng);
-    carveClearing(tiles, wp, 2, width, height, rng);
-  }
-  for (let i = 0; i < 8; i += 1) {
-    carvePath(tiles, waypoints[i], waypoints[(i + 1) % 8], rng);
-  }
   for (const lair of bossLairs) {
     carvePath(tiles, tavernPos, lair, rng);
-    carveClearing(tiles, lair, 2, width, height, rng);
+    carveClearing(tiles, lair, 3, width, height, rng);
   }
 
-  // Plaza central limpia alrededor de El Último Rescoldo
-  carveClearing(tiles, tavernPos, 3, width, height, rng);
-
-  // Suavizar bordes de caminos con claros transitables
-  for (let y = 2; y < height - 2; y += 1) {
-    for (let x = 2; x < width - 2; x += 1) {
-      if (tiles[y][x] === 'road') {
-        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (tiles[ny][nx] !== 'road' && rng() < 0.34) {
-            tiles[ny][nx] = 'meadow';
-          }
-        }
-      }
-    }
-  }
+  // Gran explanada central alrededor de El Último Rescoldo
+  carveClearing(tiles, tavernPos, 4, width, height, rng);
 
   tiles[tavernPos.y][tavernPos.x] = 'tavern';
   for (const lair of bossLairs) {
@@ -419,6 +442,7 @@ export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9
   const world = {
     seed,
     areaId: Number(areaId) || 1,
+    worldVersion: WORLD_LAYOUT_VERSION,
     isOpenWorld: true,
     width,
     height,
@@ -431,6 +455,7 @@ export function createWorld(seed = Date.now(), encounterSeed = seed ^ 0x9e3779b9
     playerPos: { ...spawnPos },
     usedCampfires: {},
     unlockedWaystones: {},
+    unlockedRegions: {},
     usedShrines: {},
     revealedChests: false,
     enemies: {},
@@ -524,12 +549,46 @@ export function revealFogRadius(world, center, radius = WATCHTOWER_REVEAL_RADIUS
 }
 
 export function activateWatchtower(world, x, y) {
-  const newlyRevealed = revealFogRadius(world, { x, y }, WATCHTOWER_REVEAL_RADIUS);
-  world.revealedChests = true;
-  const unopenedChests = Object.values(world.chests || {}).filter((c) => c && !c.opened).length;
+  if (!world.unlockedRegions || typeof world.unlockedRegions !== 'object') {
+    world.unlockedRegions = {};
+  }
+  const biome = getBiomeAt(x, y, world.width, world.height);
+  const newlyUnlocked = !world.unlockedRegions[biome.id];
+  world.unlockedRegions[biome.id] = true;
+
+  let newlyRevealed = 0;
+  for (let ty = 0; ty < world.height; ty += 1) {
+    for (let tx = 0; tx < world.width; tx += 1) {
+      if (getBiomeAt(tx, ty, world.width, world.height).id === biome.id) {
+        if (world.fog[ty][tx] === 0) {
+          world.fog[ty][tx] = 1;
+          newlyRevealed += 1;
+        }
+      }
+    }
+  }
+  newlyRevealed += revealFogRadius(world, { x, y }, 6);
+
+  let regionUnopenedChests = 0;
+  let unopenedChests = 0;
+  for (const [k, chest] of Object.entries(world.chests || {})) {
+    if (!chest || chest.opened) continue;
+    unopenedChests += 1;
+    const [cx, cy] = k.split(',').map(Number);
+    if (getBiomeAt(cx, cy, world.width, world.height).id === biome.id) {
+      regionUnopenedChests += 1;
+    }
+  }
+
   return {
+    biomeId: biome.id,
+    biomeName: biome.name,
+    newlyUnlocked,
     newlyRevealed,
+    regionUnopenedChests,
     unopenedChests,
+    unlockedRegionCount: Object.keys(world.unlockedRegions).length,
+    totalRegions: WORLD_BIOME_ORDER.length,
     exploredPct: getExploredPercent(world),
   };
 }
@@ -679,7 +738,14 @@ export function inspectMinimapTile(world, x, y) {
     const bossName = lair ? ENEMIES[lair.bossId]?.name || biome.bossName : biome.bossName || 'Jefe de zona';
     return { title: 'RUINAS DEL JEFE', subtitle: `Guarida: ${bossName} (${coords})`, coords };
   }
-  if (type === 'watchtower') return { title: 'ATALAYA', subtitle: `Revela gran región y cofres (${coords})`, coords };
+  if (type === 'watchtower') {
+    const unlocked = Boolean(world.unlockedRegions?.[biome.id]);
+    return {
+      title: `ATALAYA · ${biome.shortName}`,
+      subtitle: `${unlocked ? 'Región revelada por completo' : 'Actívala para revelar toda esta región'} (${coords})`,
+      coords,
+    };
+  }
   if (type === 'waystone') {
     const info = getWaystoneList(world).find((w) => w.key === k);
     return {
@@ -726,9 +792,16 @@ export function serializeWorldMap(world) {
       unlockedWaystones[k] = true;
     }
   }
+  const unlockedRegions = {};
+  for (const [rid, v] of Object.entries(world.unlockedRegions || {})) {
+    if (v === true && WORLD_BIOME_ORDER.includes(rid)) {
+      unlockedRegions[rid] = true;
+    }
+  }
   return {
     seed: world.seed,
     areaId: Number(world.areaId) || 1,
+    worldVersion: Number(world.worldVersion) || WORLD_LAYOUT_VERSION,
     isOpenWorld: true,
     width: world.width,
     height: world.height,
@@ -739,6 +812,7 @@ export function serializeWorldMap(world) {
     ruinsPos: { ...world.ruinsPos },
     bossLairs: Array.isArray(world.bossLairs) ? world.bossLairs.map((b) => ({ ...b })) : [],
     unlockedWaystones,
+    unlockedRegions,
   };
 }
 
@@ -765,10 +839,19 @@ export function restoreWorldMap(saved) {
       }
     }
   }
+  const unlockedRegions = {};
+  if (saved.unlockedRegions && typeof saved.unlockedRegions === 'object') {
+    for (const [rid, v] of Object.entries(saved.unlockedRegions)) {
+      if (v === true && WORLD_BIOME_ORDER.includes(rid)) {
+        unlockedRegions[rid] = true;
+      }
+    }
+  }
 
   const world = {
     seed: saved.seed || 1,
     areaId: Number(saved.areaId) || 1,
+    worldVersion: Number(saved.worldVersion) || 1,
     isOpenWorld: true,
     width: GRID_SIZE,
     height: GRID_SIZE,
@@ -781,6 +864,7 @@ export function restoreWorldMap(saved) {
     playerPos: { ...saved.spawnPos },
     usedCampfires: {},
     unlockedWaystones,
+    unlockedRegions,
     usedShrines: {},
     revealedChests: false,
     enemies: {},

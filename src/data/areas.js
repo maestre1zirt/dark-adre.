@@ -154,7 +154,20 @@ export const WORLD_BIOMES = {
     chestGoldRange: [10, 20],
     chestLootTable: 'chest',
     bossLootTable: 'boss_area1',
-    palette: AREAS[1].palette,
+    palette: {
+      groundBg: '#161213',
+      mossDots: '#252a1d',
+      tuftMain: '#3c522c',
+      tuftDry: '#6a5233',
+      roadOuter: '#4a3226',
+      roadInner: '#634535',
+      roadStone: '#7b5d49',
+      roadCrack: '#311f18',
+      miniRoad: '#84634c',
+      miniMeadow: '#2f3f28',
+      miniForest: '#1c2c1c',
+      miniRock: '#524e54',
+    },
   },
   shadow_mire: {
     id: 'shadow_mire',
@@ -169,7 +182,20 @@ export const WORLD_BIOMES = {
     chestGoldRange: [18, 30],
     chestLootTable: 'chest_area2',
     bossLootTable: 'boss_area2',
-    palette: AREAS[2].palette,
+    palette: {
+      groundBg: '#0d1715',
+      mossDots: '#172e29',
+      tuftMain: '#285446',
+      tuftDry: '#475c3d',
+      roadOuter: '#2d332d',
+      roadInner: '#3f473d',
+      roadStone: '#535e52',
+      roadCrack: '#19211b',
+      miniRoad: '#586655',
+      miniMeadow: '#1c3b34',
+      miniForest: '#112620',
+      miniRock: '#394a48',
+    },
   },
   iron_barrens: {
     id: 'iron_barrens',
@@ -185,18 +211,18 @@ export const WORLD_BIOMES = {
     chestLootTable: 'chest_area2',
     bossLootTable: 'boss_area2',
     palette: {
-      groundBg: '#121318',
-      mossDots: '#1f232c',
-      tuftMain: '#384354',
-      tuftDry: '#615442',
-      roadOuter: '#3a3430',
-      roadInner: '#524943',
-      roadStone: '#6b635c',
-      roadCrack: '#241e1b',
-      miniRoad: '#766d66',
-      miniMeadow: '#29303b',
-      miniForest: '#1b2029',
-      miniRock: '#59606d',
+      groundBg: '#12141a',
+      mossDots: '#1e2430',
+      tuftMain: '#38465a',
+      tuftDry: '#6c513e',
+      roadOuter: '#393330',
+      roadInner: '#524944',
+      roadStone: '#6f665f',
+      roadCrack: '#241f1c',
+      miniRoad: '#766c65',
+      miniMeadow: '#293240',
+      miniForest: '#1c222d',
+      miniRock: '#5b6372',
     },
   },
   abyss_citadel: {
@@ -212,7 +238,20 @@ export const WORLD_BIOMES = {
     chestGoldRange: [26, 44],
     chestLootTable: 'chest_area3',
     bossLootTable: 'boss_area3',
-    palette: AREAS[3].palette,
+    palette: {
+      groundBg: '#160b11',
+      mossDots: '#28131d',
+      tuftMain: '#52202e',
+      tuftDry: '#6b353e',
+      roadOuter: '#371e28',
+      roadInner: '#4e2c39',
+      roadStone: '#6b404e',
+      roadCrack: '#1d0d14',
+      miniRoad: '#764555',
+      miniMeadow: '#361824',
+      miniForest: '#240f18',
+      miniRock: '#563945',
+    },
   },
 };
 
@@ -223,14 +262,16 @@ export function getBiomeConfig(biomeId = 'ash_valley') {
 export function getBiomeAt(x, y, width = 64, height = 64) {
   const cx = Math.floor(width / 2);
   const cy = Math.floor(height / 2);
-  const dist = Math.hypot(x - cx, y - cy);
-  if (dist <= width * 0.25) {
+  if (Math.abs(x - cx) <= 3 && Math.abs(y - cy) <= 3) {
     return WORLD_BIOMES.ash_valley;
   }
-  if (y < cy) {
+  if (x < cx && y < cy) {
+    return WORLD_BIOMES.ash_valley;
+  }
+  if (x >= cx && y < cy) {
     return WORLD_BIOMES.shadow_mire;
   }
-  if (x < cx + Math.floor(width * 0.14)) {
+  if (x < cx && y >= cy) {
     return WORLD_BIOMES.iron_barrens;
   }
   return WORLD_BIOMES.abyss_citadel;

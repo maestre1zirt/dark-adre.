@@ -9,12 +9,12 @@ function hash2d(x, y) {
   return ((x * 73856093) ^ (y * 19349663)) >>> 0;
 }
 
-function drawMossGround(ctx, x, y, px, py, pal) {
+function drawMossGround(ctx, x, y, px, py, pal, biomeId = 'ash_valley') {
   const h = hash2d(x, y);
   ctx.fillStyle = pal.groundBg;
   ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
 
-  // Dithering de musgo oscuro y hierba seca PC-98
+  // Dithering base del suelo PC-98
   ctx.fillStyle = pal.mossDots;
   for (let i = 0; i < 6; i += 1) {
     const dx = ((h >> (i * 3)) % 10) * 4 + 2;
@@ -22,19 +22,58 @@ function drawMossGround(ctx, x, y, px, py, pal) {
     ctx.fillRect(px + dx, py + dy, 4, 2);
   }
 
-  // Matas de pasto oscuras y doradas apagadas
-  const tuftX = px + 6 + (h % 14);
-  const tuftY = py + 8 + ((h >> 4) % 14);
-  ctx.fillStyle = pal.tuftMain;
-  ctx.fillRect(tuftX, tuftY + 2, 2, 6);
-  ctx.fillRect(tuftX + 4, tuftY, 2, 8);
-  ctx.fillRect(tuftX + 8, tuftY + 3, 2, 5);
+  if (biomeId === 'shadow_mire') {
+    if (h % 5 === 0) {
+      ctx.fillStyle = '#153a39';
+      ctx.fillRect(px + 10, py + 14, 18, 12);
+      ctx.fillStyle = '#2c6862';
+      ctx.fillRect(px + 13, py + 17, 10, 4);
+    }
+    const reedX = px + 8 + (h % 20);
+    const reedY = py + 8 + ((h >> 4) % 18);
+    ctx.fillStyle = pal.tuftMain;
+    ctx.fillRect(reedX, reedY + 2, 2, 7);
+    ctx.fillRect(reedX + 5, reedY, 2, 9);
+    ctx.fillStyle = pal.tuftDry;
+    ctx.fillRect(reedX + 5, reedY, 2, 2);
+  } else if (biomeId === 'iron_barrens') {
+    if (h % 4 === 0) {
+      ctx.fillStyle = '#252b36';
+      ctx.fillRect(px + 6, py + 8, 28, 2);
+      ctx.fillRect(px + 6, py + 8, 2, 24);
+      ctx.fillStyle = '#734b38';
+      ctx.fillRect(px + 28, py + 10, 4, 3);
+    }
+    ctx.fillStyle = pal.tuftMain;
+    ctx.fillRect(px + 10 + (h % 16), py + 24 + ((h >> 5) % 8), 5, 2);
+    ctx.fillStyle = pal.tuftDry;
+    ctx.fillRect(px + 22 + ((h >> 8) % 10), py + 14 + ((h >> 11) % 12), 4, 2);
+  } else if (biomeId === 'abyss_citadel') {
+    if (h % 6 === 0) {
+      ctx.fillStyle = '#4a1826';
+      ctx.fillRect(px + 10, py + 18, 18, 2);
+      ctx.fillRect(px + 18, py + 12, 2, 14);
+      ctx.fillStyle = '#a63345';
+      ctx.fillRect(px + 15, py + 18, 6, 2);
+    }
+    ctx.fillStyle = pal.tuftMain;
+    ctx.fillRect(px + 8 + (h % 18), py + 10 + ((h >> 4) % 16), 3, 3);
+    ctx.fillStyle = '#993748';
+    ctx.fillRect(px + 26 + ((h >> 8) % 10), py + 28 + ((h >> 12) % 8), 2, 2);
+  } else {
+    const tuftX = px + 6 + (h % 14);
+    const tuftY = py + 8 + ((h >> 4) % 14);
+    ctx.fillStyle = pal.tuftMain;
+    ctx.fillRect(tuftX, tuftY + 2, 2, 6);
+    ctx.fillRect(tuftX + 4, tuftY, 2, 8);
+    ctx.fillRect(tuftX + 8, tuftY + 3, 2, 5);
 
-  const dryX = px + 24 + ((h >> 8) % 10);
-  const dryY = py + 24 + ((h >> 12) % 10);
-  ctx.fillStyle = pal.tuftDry;
-  ctx.fillRect(dryX, dryY + 2, 2, 5);
-  ctx.fillRect(dryX + 4, dryY, 2, 7);
+    const dryX = px + 24 + ((h >> 8) % 10);
+    const dryY = py + 24 + ((h >> 12) % 10);
+    ctx.fillStyle = pal.tuftDry;
+    ctx.fillRect(dryX, dryY + 2, 2, 5);
+    ctx.fillRect(dryX + 4, dryY, 2, 7);
+  }
 }
 
 function isRoadNeighbor(world, x, y) {
@@ -87,20 +126,32 @@ function drawRoadTile(ctx, world, x, y, px, py, pal) {
 
 function drawTerrainTile(ctx, type, x, y, px, py, world, tick, area, options = {}) {
   const pal = area.palette;
+  const biomeId = area.id || 'ash_valley';
   if (type === 'road') {
     drawRoadTile(ctx, world, x, y, px, py, pal);
   } else if (type === 'meadow') {
-    drawMossGround(ctx, x, y, px, py, pal);
+    drawMossGround(ctx, x, y, px, py, pal, biomeId);
   } else if (type === 'forest') {
-    drawMossGround(ctx, x, y, px, py, pal);
+    drawMossGround(ctx, x, y, px, py, pal, biomeId);
     ctx.fillStyle = 'rgba(7, 4, 6, 0.55)';
     ctx.fillRect(px + 8, py + 32, 28, 7);
     const variant = hash2d(x, y) % 5;
-    const spriteKey = variant === 0 ? 'tree_dead' : variant % 2 === 0 ? 'tree_b' : 'tree_a';
+    let spriteKey = variant === 0 ? 'tree_dead' : variant % 2 === 0 ? 'tree_b' : 'tree_a';
+    if (biomeId === 'shadow_mire') {
+      spriteKey = variant === 0 ? 'tree_dead' : 'tree_mire';
+    } else if (biomeId === 'iron_barrens') {
+      spriteKey = variant === 0 ? 'tree_dead' : 'pillar_iron';
+    } else if (biomeId === 'abyss_citadel') {
+      spriteKey = 'pillar_abyss';
+    }
     ctx.drawImage(getSpriteCanvas(spriteKey), px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
   } else if (type === 'rock') {
-    drawMossGround(ctx, x, y, px, py, pal);
-    ctx.drawImage(getSpriteCanvas('rock_crag'), px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+    drawMossGround(ctx, x, y, px, py, pal, biomeId);
+    let rockKey = 'rock_crag';
+    if (biomeId === 'shadow_mire') rockKey = 'rock_mire';
+    else if (biomeId === 'iron_barrens') rockKey = 'rock_iron';
+    else if (biomeId === 'abyss_citadel') rockKey = 'rock_abyss';
+    ctx.drawImage(getSpriteCanvas(rockKey), px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
   } else if (type === 'tavern') {
     drawRoadTile(ctx, world, x, y, px, py, pal);
     if (tick % 2 === 0) {
@@ -321,7 +372,8 @@ export function renderMinimap(canvas, world) {
       const fog = world.fog[y][x];
       if (fog === 0) continue;
 
-      const pal = getBiomeAt(x, y, world.width, world.height).palette;
+      const biome = getBiomeAt(x, y, world.width, world.height);
+      const pal = biome.palette;
       const type = world.tiles[y][x];
       const k = `${x},${y}`;
       let color = '#241d20';
@@ -332,7 +384,7 @@ export function renderMinimap(canvas, world) {
       else if (type === 'tavern') color = '#f2b84b';
       else if (type === 'campfire') color = world.usedCampfires?.[k] ? '#665b58' : '#e07a34';
       else if (type === 'ruins') color = '#b93c3c';
-      else if (type === 'watchtower') color = '#ffe082';
+      else if (type === 'watchtower') color = world.unlockedRegions?.[biome.id] ? '#8fd47e' : '#ffe082';
       else if (type === 'waystone') color = world.unlockedWaystones?.[k] ? '#57d9e6' : '#7a8c99';
       else if (type === 'purify_shrine') color = world.usedShrines?.[k] ? '#666670' : '#d8f4ff';
 
@@ -369,6 +421,12 @@ export function renderMinimap(canvas, world) {
       }
     }
   }
+
+  const midX = Math.floor(world.width / 2) * cell;
+  const midY = Math.floor(world.height / 2) * cell;
+  ctx.fillStyle = 'rgba(222, 194, 166, 0.08)';
+  ctx.fillRect(midX, 0, 1, canvas.height);
+  ctx.fillRect(0, midY, canvas.width, 1);
 
   ctx.fillStyle = '#fff4d6';
   ctx.fillRect(world.playerPos.x * cell, world.playerPos.y * cell, Math.max(2, cell), Math.max(2, cell));

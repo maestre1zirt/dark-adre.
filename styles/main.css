@@ -1910,16 +1910,29 @@ html, body {
 .compass-top-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: nowrap;
   overflow: hidden;
 }
 
+.compass-top-row .tier-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: 8px;
+  padding: 2px 6px;
+}
+
 .compass-meta {
   font-family: var(--font-pixel);
-  font-size: 8.5px;
+  font-size: 8px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.minimap-panel .panel-header span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .compass-track-thin {

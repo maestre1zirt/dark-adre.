@@ -4,6 +4,7 @@ import { getBiomeAt, WORLD_BIOME_ORDER } from '../src/data/areas.js';
 import {
   GRID_SIZE,
   WAYSTONE_TRAVEL_COST,
+  WORLD_LAYOUT_VERSION,
   activateWatchtower,
   createWorld,
   getExploredPercent,
@@ -90,69 +91,91 @@ test('serializeWorldMap y restoreWorldMap preservan mapa desbloqueado', () => {
   assert.equal(getExploredPercent(restored), getExploredPercent(w));
 });
 
-test('createWorld incluye 6 Atalayas, 6 Piedras de Senda y 5 Santuarios caminables', () => {
+test('createWorld genera terreno despejado y exactamente 1 Atalaya, 1 Piedra, 1 Santuario y 1 Hoguera por región', () => {
   const w = createWorld(555);
-  let watchtowers = 0;
-  let waystones = 0;
-  let shrines = 0;
+  assert.equal(w.worldVersion, WORLD_LAYOUT_VERSION);
+
+  let interiorTotal = 0;
+  let interiorWalkable = 0;
+  const perBiome = Object.fromEntries(
+    WORLD_BIOME_ORDER.map((id) => [id, { watchtower: 0, waystone: 0, purify_shrine: 0, campfire: 0 }])
+  );
 
   for (let y = 0; y < w.height; y += 1) {
     for (let x = 0; x < w.width; x += 1) {
       const t = w.tiles[y][x];
-      if (t === 'watchtower') {
-        watchtowers += 1;
+      if (x >= 2 && y >= 2 && x <= w.width - 3 && y <= w.height - 3) {
+        interiorTotal += 1;
+        if (isWalkable(w, x, y)) interiorWalkable += 1;
+      }
+      if (t === 'watchtower' || t === 'waystone' || t === 'purify_shrine' || t === 'campfire') {
         assert.equal(isWalkable(w, x, y), true);
-      } else if (t === 'waystone') {
-        waystones += 1;
-        assert.equal(isWalkable(w, x, y), true);
-      } else if (t === 'purify_shrine') {
-        shrines += 1;
-        assert.equal(isWalkable(w, x, y), true);
+        const bid = getBiomeAt(x, y, w.width, w.height).id;
+        perBiome[bid][t] += 1;
       }
     }
   }
 
-  assert.equal(watchtowers, 6);
-  assert.equal(waystones, 6);
-  assert.equal(shrines, 5);
-  assert.equal(getWaystoneList(w).length, 6);
+  assert.ok(interiorWalkable / interiorTotal >= 0.72, `Ratio caminable insuficiente: ${interiorWalkable}/${interiorTotal}`);
+  for (const bid of WORLD_BIOME_ORDER) {
+    assert.deepEqual(perBiome[bid], { watchtower: 1, waystone: 1, purify_shrine: 1, campfire: 1 }, `Falló bioma ${bid}`);
+  }
+
+  assert.equal(getWaystoneList(w).length, 4);
   assert.equal(getUnlockedWaystones(w).length, 0);
 });
 
-test('Atalaya revela mapa/cofres, Piedra de Senda persiste y Obelisco se reinicia por salida', () => {
+test('Atalaya desbloquea y revela por completo su región sin revelar otras; Piedra y Santuario persisten bien', () => {
   const w = createWorld(666);
   const beforePct = getExploredPercent(w);
 
-  // Localizar primera atalaya y piedra
   let towerPos = null;
   let shrinePos = null;
   for (let y = 0; y < w.height; y += 1) {
     for (let x = 0; x < w.width; x += 1) {
-      if (w.tiles[y][x] === 'watchtower' && !towerPos) towerPos = { x, y };
+      if (w.tiles[y][x] === 'watchtower' && getBiomeAt(x, y, w.width, w.height).id === 'shadow_mire') {
+        towerPos = { x, y };
+      }
       if (w.tiles[y][x] === 'purify_shrine' && !shrinePos) shrinePos = { x, y };
     }
   }
+  assert.ok(towerPos);
   const stones = getWaystoneList(w);
 
-  // Activar Atalaya
+  // Activar Atalaya de Ciénaga Sombría revela 100% de ese cuadrante
   const towerRes = activateWatchtower(w, towerPos.x, towerPos.y);
-  assert.ok(towerRes.exploredPct > beforePct);
-  assert.equal(w.revealedChests, true);
+  assert.equal(towerRes.biomeId, 'shadow_mire');
+  assert.equal(towerRes.newlyUnlocked, true);
+  assert.equal(towerRes.unlockedRegionCount, 1);
+  assert.equal(w.unlockedRegions.shadow_mire, true);
+  assert.ok(towerRes.exploredPct >= beforePct + 15);
   assert.ok(towerRes.unopenedChests >= 1);
+
+  for (let y = 0; y < w.height; y += 1) {
+    for (let x = 0; x < w.width; x += 1) {
+      if (getBiomeAt(x, y, w.width, w.height).id === 'shadow_mire') {
+        assert.ok(w.fog[y][x] >= 1, `Casilla (${x},${y}) de shadow_mire quedó oculta`);
+      }
+    }
+  }
+  // Verificar que unlockedRegions sobrevive serialize/restore
+  const saved = serializeWorldMap(w);
+  assert.equal(saved.unlockedRegions.shadow_mire, true);
+  const restored = restoreWorldMap(saved);
+  assert.equal(restored.unlockedRegions.shadow_mire, true);
 
   // Desbloquear Piedra de Senda y teletransportar
   const ws = unlockWaystone(w, stones[0].x, stones[0].y);
   assert.equal(ws.newlyUnlocked, true);
   assert.equal(getUnlockedWaystones(w).length, 1);
-  teleportPlayer(w, stones[0], 2.8);
+  teleportPlayer(w, stones[0], 4);
   assert.deepEqual(w.playerPos, { x: stones[0].x, y: stones[0].y });
 
-  // Marcar obelisco usado y repoblar encuentros (como al salir otra vez de Taberna)
+  // Marcar santuario usado y repoblar encuentros
   markShrineUsed(w, shrinePos.x, shrinePos.y);
   assert.equal(w.usedShrines[`${shrinePos.x},${shrinePos.y}`], true);
 
   populateWorldEncounters(w, 7777);
-  assert.equal(w.revealedChests, false);
   assert.deepEqual(w.usedShrines, {});
   assert.equal(getUnlockedWaystones(w).length, 1);
 });
@@ -160,22 +183,22 @@ test('Atalaya revela mapa/cofres, Piedra de Senda persiste y Obelisco se reinici
 test('restoreWorldMap migra mapas previos sin monumentos conservando niebla explorada', () => {
   const w = createWorld(888);
   const legacySaved = serializeWorldMap(w);
-  // Simular mapa antiguo sin watchtower/waystone/purify_shrine ni unlockedWaystones
   for (let y = 0; y < GRID_SIZE; y += 1) {
     for (let x = 0; x < GRID_SIZE; x += 1) {
       const t = legacySaved.tiles[y][x];
-      if (t === 'watchtower' || t === 'waystone' || t === 'purify_shrine') {
+      if (t === 'watchtower' || t === 'waystone' || t === 'purify_shrine' || t === 'campfire') {
         legacySaved.tiles[y][x] = 'road';
       }
     }
   }
   delete legacySaved.unlockedWaystones;
+  delete legacySaved.unlockedRegions;
   legacySaved.fog[22][22] = 1;
 
   const migrated = restoreWorldMap(legacySaved);
   assert.ok(migrated);
   assert.equal(migrated.fog[22][22], 1);
-  assert.equal(getWaystoneList(migrated).length, 6);
+  assert.equal(getWaystoneList(migrated).length, 4);
 });
 
 test('brújula de jefes detecta objetivo más cercano e inspectMinimapTile funciona sin portones', () => {
