@@ -225,8 +225,15 @@ export function populateWorldEncounters(world, encounterSeed = Date.now()) {
     chestCount += 1;
   }
 
-  // Eventos del camino
-  const eventPool = ['blood_altar', 'fallen_corpse', 'dark_spring'];
+  // Eventos del camino (clásicos + eventos tácticos de cartas)
+  const eventPool = [
+    'blood_altar',
+    'fallen_corpse',
+    'dark_spring',
+    'wandering_card_peddler',
+    'card_swap_altar',
+    'forgotten_grimoire',
+  ];
   let eventCount = 0;
   while (eventCount < 12 && candidates.length > 0) {
     const spot = candidates.pop();

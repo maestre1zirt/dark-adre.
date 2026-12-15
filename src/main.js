@@ -19,7 +19,7 @@ import {
 } from './data/cards.js';
 import { getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ENEMIES } from './data/enemies.js';
-import { WORLD_EVENTS, resolveEventChoice } from './data/events.js';
+import { WORLD_EVENTS, resolveEventChoiceDetailed } from './data/events.js';
 import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import {
@@ -556,6 +556,7 @@ function openWorldEventModal(eventId) {
   const event = WORLD_EVENTS[eventId];
   if (!event) return;
   const run = app.run;
+  const biome = getBiomeAt(run.world.playerPos.x, run.world.playerPos.y, run.world.width, run.world.height);
   app.modalOpen = true;
 
   dom.modalOverlay.innerHTML = `
@@ -564,10 +565,10 @@ function openWorldEventModal(eventId) {
       <div class="modal-body">${event.description}</div>
       <div class="event-choices">
         ${event.choices
-          .map(
-            (c, idx) =>
-              `<button class="retro-btn ${idx === 0 ? 'primary' : ''}" data-event-choice="${idx}" type="button">${c.label}</button>`
-          )
+          .map((c, idx) => {
+            const disabled = typeof c.canSelect === 'function' ? !c.canSelect(run, app.meta) : false;
+            return `<button class="retro-btn ${idx === 0 ? 'primary' : ''}" data-event-choice="${idx}" type="button" ${disabled ? 'disabled' : ''}>${c.label}</button>`;
+          })
           .join('')}
       </div>
     </div>
@@ -577,13 +578,32 @@ function openWorldEventModal(eventId) {
   dom.modalOverlay.querySelectorAll('[data-event-choice]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const choiceIdx = Number(btn.dataset.eventChoice);
-      const outcome = resolveEventChoice(eventId, choiceIdx, run, app.meta);
+      const outcome = resolveEventChoiceDetailed(eventId, choiceIdx, run, app.meta, {
+        biomeId: biome.id,
+      });
       markEventResolved(run.world, run.world.playerPos.x, run.world.playerPos.y);
-      run.message = outcome;
+      run.message = outcome.message;
       run.emote = 'happy';
       closeModal();
       soundEngine.playSfx('chest_loot');
       renderAll();
+
+      if (outcome.openCardPack) {
+        const packSpec = outcome.openCardPack;
+        openCardPackModal({
+          title: packSpec.title || 'SOBRE DE EVENTO',
+          subtitle: packSpec.subtitle || 'Elige 1 carta o cámbiala por Oro.',
+          rewardLine: packSpec.rewardLine || `Evento en ${biome.name}`,
+          cardIds: rollCardPackChoices(packSpec.poolKey || biome.id, 3),
+          skipGoldBonus: packSpec.skipGoldBonus ?? 9,
+          onResolved: (packRes) => {
+            run.message = packRes.skipped
+              ? `Evento completado (+${packRes.bonusGold} Oro).`
+              : `¡Carta obtenida del evento${packRes.addedToDeck ? ' y añadida al Mazo' : ' (en Colección)'}!`;
+            renderAll();
+          },
+        });
+      }
     });
   });
 }
@@ -1286,19 +1306,18 @@ function openShopModal(defaultTab = 'cards') {
 function openHelpModal() {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
   app.shopModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card wide help-modal">
-      <div class="modal-title">CONTROLES Y GUÍA</div>
+      <div class="modal-title">CONTROLES Y GUÍA · MUNDO DE CARTAS</div>
       <div class="help-list">
-        <div><strong>Áreas, Portones y Minimapa:</strong> Hay <strong>3 Áreas</strong> progresivas. Vence al Jefe de las Ruinas para obtener su <strong>Llave</strong>, abre el <strong>Portón Sellado</strong> y desbloquea la zona siguiente. Pasa el cursor sobre el <strong>minimapa</strong> para inspeccionar cualquier punto.</div>
-        <div><strong>Reloj de Mano Corrupto:</strong> Sales con <strong>40 pasos</strong> (+3 por cada punto en <strong>Adaptación</strong>). A mayor corrupción suben Daño y recompensas, pero baja Precisión, pierdes Vida y salen más enemigos. ¡Tanto 0 pasos como caer en combate causan <strong>muerte permanente</strong>!</div>
-        <div><strong>Mochila, Forja y Tienda [I]:</strong> Gestiona 12 espacios y 10 armas con rarezas. En la <strong>Taberna</strong> puedes <strong>comprar</strong> en la Tienda de Varek, <strong>vender</strong> armas, pociones, anillos o amuletos sobrantes por Oro y <strong>forjar</strong> armas hasta <strong>+3</strong>.</div>
-        <div><strong>Subida de Nivel y Curación:</strong> Gasta Conocimiento en la Taberna para ganar <strong>+1 punto definitivo</strong>. Solo te curas con pociones, en <strong>hogueras del mapa</strong> (1 uso por salida) o entrando en la <strong>Taberna</strong>.</div>
-        <div><strong>Combate Táctico [1–6]:</strong> [1] Rápido (+1 ⚡), [2] Rompeguardia (-2 ⛨), [3] Guardia / Parry (-55% daño, bloquea estados y Contraataca), [4] Táctica (1⚡), [5] Remate (2⚡) y [6] Poción rápida (libre).</div>
-        <div><strong>Postura y Quiebre:</strong> Reduce la Postura (⛨) enemiga a 0 para <strong>QUEBRAR</strong> al enemigo: cancela su próximo ataque y recibe <strong>+40% daño</strong>.</div>
-        <div><strong>Teclado completo:</strong> [WASD / Flechas] moverse y navegar en 2D, [Enter / Espacio] confirmar, [1–2] pociones al explorar, [I] Mochila ([E] rápido, [Tab] acciones), [H] Ayuda, [M] Audio, [C] CRT y [Esc] volver.</div>
-        <div><strong>Mando / Gamepad:</strong> [D-Pad / Stick Izq.] moverse y navegar 2D (incluida cuadrícula de combate), [A / ✕] confirmar, [X / □] rápido en Mochila, [B / ○] volver, [Y / △ o Start] Mochila, [LB / RB] pociones, acciones o 1X/2X, [Select] Guía.</div>
+        <div><strong>Mundo Abierto (4 Regiones):</strong> Explora libremente desde <em>El Último Rescoldo</em> <strong>(32, 32)</strong> sin corrupción ni límite de pasos. Activa la <strong>Atalaya</strong> de cada bioma para revelar toda la región y ganar un sobre, y usa <strong>Piedras de Senda</strong> para <strong>Viaje Rápido gratis</strong>.</div>
+        <div><strong>Combate de Cartas (3 ⚡/turno):</strong> Juega cartas con <strong>[1–5]</strong> y termina turno con <strong>[E]</strong> (<strong>[RB]</strong> en mando). Las <strong>Cartas de Campo</strong> transforman el tablero 3 turnos y los <strong>combos (x2–x5)</strong> escalan rayos y audio FM.</div>
+        <div><strong>Grimorio y Sobres [I]:</strong> Pulsa <strong>[I]</strong> para editar <strong>Mi Mazo (10–16 cartas, máx. 3 copias)</strong> e inspeccionar las <strong>19 cartas en 3D</strong>. Cofres, Atalayas, batallas y eventos otorgan <strong>sobres de 3 cartas</strong>.</div>
+        <div><strong>Hogueras y Santuarios:</strong> Las <strong>Hogueras</strong> curan al <strong>100% HP</strong> y dan 1 bendición para tu próximo duelo (<code>+1⚡ T1</code>, <code>+6 ESC</code>, <code>FURIA 2T</code>, <code>+1 CARTA</code>). Los <strong>Santuarios</strong> permiten <strong>Transmutar</strong>, <strong>Depurar (+18 Oro, +1 Con.)</strong> o abrir un <strong>Sobre Rúnico</strong>.</div>
+        <div><strong>Taberna y Tienda de Cartas:</strong> Compra <strong>Sobres por bioma</strong> y <strong>Cartas sueltas</strong> en la <strong>Tienda de Cartas</strong> de Varek (con Oro compartido con la <strong>Mesa de Cartas</strong>), sube nivel con Conocimiento, forja equipo o guarda en <strong>3 ranuras</strong>.</div>
+        <div><strong>Teclado y Mando:</strong> <strong>[WASD / Flechas]</strong> o <strong>[D-Pad / Stick]</strong> mover y navegar 2D, <strong>[Enter / Espacio]</strong> o <strong>[A / ✕]</strong> confirmar, <strong>[I]</strong> o <strong>[Y / △]</strong> Grimorio, <strong>[H]</strong> o <strong>[Select]</strong> Guía, <strong>[M]</strong> Audio, <strong>[C]</strong> CRT y <strong>[Esc]</strong> o <strong>[B / ○]</strong> volver.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>

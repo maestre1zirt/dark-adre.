@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CLASS_ORDER, getClassVariant, getHeroPortrait } from '../src/data/classes.js';
-import { WORLD_EVENTS, resolveEventChoice } from '../src/data/events.js';
+import { WORLD_EVENTS, resolveEventChoice, resolveEventChoiceDetailed } from '../src/data/events.js';
 import {
   AMULET_IDS,
   ARMOR_IDS,
@@ -638,4 +638,45 @@ test('Santuario (transmuteCardInDeck purge/transmute) y Tienda de Cartas (buyCar
   assert.equal(transmuteRes.deckSize, MIN_DECK_SIZE);
   assert.notEqual(transmuteRes.addedCardId, oldCard);
   assert.ok(getCardCollectionCounts(meta)[transmuteRes.addedCardId] >= 1);
+});
+
+test('eventos aleatorios centrados en cartas (Mercader errante, Altar del pacto, Grimorio olvidado)', () => {
+  const meta = createMetaState();
+  const run = createRunState(meta, 'berserker', 999);
+
+  // 1. Mercader errante de cartas
+  run.player.gold = 10;
+  const noGold = resolveEventChoiceDetailed('wandering_card_peddler', 0, run, meta, { biomeId: 'ash_valley' });
+  assert.equal(noGold.openCardPack, null);
+
+  run.player.gold = 20;
+  const boughtPack = resolveEventChoiceDetailed('wandering_card_peddler', 0, run, meta, { biomeId: 'shadow_mire' });
+  assert.equal(run.player.gold, 6);
+  assert.ok(boughtPack.openCardPack);
+  assert.equal(boughtPack.openCardPack.poolKey, 'shadow_mire');
+
+  // 2. Altar del pacto de cartas (transmutar y pacto de sangre sin bajar de 1 HP)
+  run.player.hp = 20;
+  const deckBefore = [...getActiveDeck(meta, 'berserker')];
+  const altarTransmute = resolveEventChoiceDetailed('card_swap_altar', 0, run, meta, { rng: () => 0.12 });
+  assert.equal(altarTransmute.openCardPack, null);
+  assert.equal(run.player.hp, 32);
+  assert.notDeepEqual(getActiveDeck(meta, 'berserker'), deckBefore);
+
+  run.player.hp = 5;
+  const bloodPact = resolveEventChoiceDetailed('card_swap_altar', 1, run, meta, { biomeId: 'iron_barrens' });
+  assert.equal(run.player.hp, 1);
+  assert.ok(bloodPact.openCardPack);
+  assert.equal(bloodPact.openCardPack.poolKey, 'iron_barrens');
+
+  // 3. Grimorio olvidado
+  const tomePack = resolveEventChoiceDetailed('forgotten_grimoire', 0, run, meta);
+  assert.ok(tomePack.openCardPack);
+  assert.equal(tomePack.openCardPack.poolKey, 'watchtower');
+
+  const knBefore = meta.knowledge;
+  const tomeBless = resolveEventChoiceDetailed('forgotten_grimoire', 1, run, meta);
+  assert.equal(tomeBless.openCardPack, null);
+  assert.equal(run.campfireBlessing, 'ember_spark');
+  assert.equal(meta.knowledge, knBefore + 1);
 });
