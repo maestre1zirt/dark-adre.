@@ -281,7 +281,7 @@ function buildEnemyHandFanHtml(enemy, isFreshRefill, isEnemyTurn) {
               style="--efan-angle:${angle}deg; --efan-y:${fanY}px; --edeal-delay:${i * 55}ms;"
               aria-hidden="true"
             >
-              <div class="enemy-fan-back-diamond"></div>
+              <img class="enemy-fan-logo" src="assets/logo-emblem.jpg" alt="" draggable="false">
             </div>
           `;
         }).join('')}
@@ -329,7 +329,7 @@ function buildTableCardHtml(tc, field, isFreshTablePlay) {
         </div>
         <div class="table-card-face table-card-back" aria-hidden="true">
           <div class="table-card-back-frame">
-            <div class="table-card-back-diamond">${iconImgHtml('sword')}</div>
+            <img class="table-card-back-logo" src="assets/logo-emblem.jpg" alt="" draggable="false">
             <div class="table-card-back-brand">DARK ADRE</div>
           </div>
         </div>
@@ -690,9 +690,6 @@ export function renderCardInspectorModal(
       <div class="card-inspector-topbar">
         <div class="card-inspector-badges">
           <span class="card-inspector-source">${sourceLabel} · CARTA ${safeIndex + 1} / ${list.length}</span>
-          <span class="card-inspector-art-status ${card.art ? 'ready' : 'pending'}">
-            ${card.art ? 'ARTE PC-98 LISTO' : 'ICONO TEMPORAL'}
-          </span>
         </div>
         <button id="card-inspector-close-btn" class="retro-btn" type="button">VOLVER [ESC]</button>
       </div>
@@ -757,11 +754,7 @@ export function renderCardInspectorModal(
 
             <div class="card-3d-face card-3d-back">
               <div class="card-3d-back-frame">
-                <div class="card-3d-back-emblem">
-                  <div class="card-3d-back-diamond">
-                    ${iconImgHtml('sword')}
-                  </div>
-                </div>
+                <img class="card-3d-back-logo" src="assets/logo-emblem.jpg" alt="Emblema de Dark Adre" draggable="false">
                 <div class="card-3d-back-brand">DARK ADRE</div>
                 <div class="card-3d-back-sub">EL ÚLTIMO RESCOLDO · CARTAS TÁCTICAS</div>
               </div>

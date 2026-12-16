@@ -6387,3 +6387,52 @@ html, body {
 .card-lobby-minimal .card-lobby-tabs-row {
   justify-content: space-between;
 }
+
+/* ===========================
+   EMBLEMA OFICIAL PC-98 DE DARK ADRE (v0.4.4)
+   =========================== */
+.title-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.title-emblem {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  image-rendering: pixelated;
+  border: 2px solid var(--border-gold);
+  background: #14070c;
+  box-shadow: 0 0 14px rgba(232, 194, 107, 0.25);
+  flex-shrink: 0;
+}
+
+.card-3d-back-logo {
+  width: 170px;
+  height: 170px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border-radius: 2px;
+  mix-blend-mode: lighten;
+  filter: drop-shadow(0 0 10px rgba(232, 194, 107, 0.28));
+  pointer-events: none;
+}
+
+.table-card-back-logo {
+  width: 78px;
+  height: 78px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  mix-blend-mode: lighten;
+  pointer-events: none;
+}
+
+.enemy-fan-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  mix-blend-mode: lighten;
+  pointer-events: none;
+}

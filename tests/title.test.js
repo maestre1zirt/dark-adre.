@@ -37,4 +37,12 @@ test('versión centralizada sincronizada con package.json y portada', () => {
     { onSelect: () => {}, onActivate: () => {} }
   );
   assert.ok(fakeContainer.innerHTML.includes(APP_EDITION_LABEL));
+  assert.ok(fakeContainer.innerHTML.includes('assets/logo-emblem.jpg'));
+
+  const emblemPath = new URL('../assets/logo-emblem.jpg', import.meta.url);
+  assert.equal(fs.existsSync(emblemPath), true);
+  assert.ok(fs.statSync(emblemPath).size > 1000);
+
+  const indexHtml = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(indexHtml.includes('href="assets/logo-emblem.jpg"'));
 });
