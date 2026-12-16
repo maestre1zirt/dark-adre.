@@ -6126,3 +6126,264 @@ html, body {
   font-size: 15px;
   color: var(--text-muted);
 }
+
+/* ===========================
+   TABERNA Y LOBBY MINIMALISTAS PC-98 (v0.4.3)
+   =========================== */
+.tavern-layout.tavern-minimal {
+  background: linear-gradient(
+    to bottom,
+    rgba(12, 5, 8, 0.72) 0%,
+    rgba(12, 5, 8, 0.06) 24%,
+    rgba(12, 5, 8, 0.08) 64%,
+    rgba(9, 4, 6, 0.92) 100%
+  );
+  padding: 12px 18px 14px;
+}
+
+.tavern-topbar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tavern-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: rgba(16, 7, 11, 0.9);
+  border: 2px solid var(--border-gold);
+}
+
+.tavern-topbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tavern-topbar-title {
+  font-family: var(--font-pixel);
+  font-size: 13px;
+  color: var(--border-bright);
+  text-shadow: 2px 2px 0 #000;
+  letter-spacing: 0.5px;
+}
+
+.tavern-stat-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tavern-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  background: var(--bg-well);
+  border: 1px solid #4c3135;
+  font-family: var(--font-pixel);
+  font-size: 8px;
+  color: var(--text-muted);
+}
+
+.tavern-pill strong {
+  color: var(--text-main);
+  font-weight: normal;
+}
+
+.tavern-pill.gold {
+  color: var(--accent-gold);
+  border-color: #6b4e24;
+}
+
+.tavern-pill img {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+}
+
+.tavern-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tavern-topbar-actions .retro-btn {
+  padding: 5px 11px;
+  font-size: 8.5px;
+}
+
+.tavern-toast {
+  align-self: flex-start;
+  padding: 4px 10px;
+  background: rgba(16, 28, 18, 0.92);
+  border: 1px solid #4f8a58;
+  color: #bceec4;
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.tavern-spacer {
+  flex: 1;
+  min-height: 0;
+}
+
+.tavern-dock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px;
+  background: rgba(16, 7, 11, 0.92);
+  border: 2px solid var(--border-gold);
+}
+
+.tavern-hero-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 215px;
+  flex-shrink: 0;
+}
+
+.tavern-hero-portrait {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  object-position: center top;
+  image-rendering: pixelated;
+  border: 2px solid var(--border-gold);
+  background: #0c0508;
+  flex-shrink: 0;
+}
+
+.tavern-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tavern-hero-name {
+  font-family: var(--font-pixel);
+  font-size: 10px;
+  color: var(--border-bright);
+}
+
+.tavern-hero-sub {
+  font-family: var(--font-body);
+  font-size: 18px;
+  color: var(--text-muted);
+}
+
+.tavern-dock-actions {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tavern-dock-actions.with-waystone {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tavern-dock-actions .retro-btn {
+  padding: 8px 10px;
+  font-size: 8.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tavern-dock-actions .retro-btn.has-alert {
+  border-color: var(--border-bright);
+  color: var(--accent-gold);
+}
+
+.modal-card.hero-sheet-modal {
+  width: 680px;
+  max-width: 96%;
+  padding: 14px 18px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-sheet-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-sheet-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hero-sheet-stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 6px;
+}
+
+.hero-sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.card-lobby-minimal .card-lobby-header {
+  padding: 6px 12px;
+  background: rgba(16, 7, 11, 0.9);
+  border: 2px solid var(--border-gold);
+}
+
+.card-lobby-minimal .card-lobby-opponents {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.card-lobby-minimal .card-opp-card.compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.card-lobby-minimal .card-opp-portrait {
+  object-position: center top;
+  width: 58px;
+  height: 58px;
+}
+
+.card-lobby-minimal .card-opp-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.card-lobby-minimal .card-opp-play-btn {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  font-size: 8.5px;
+}
+
+.card-lobby-minimal .card-lobby-tabs-row {
+  justify-content: space-between;
+}

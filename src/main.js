@@ -17,7 +17,7 @@ import {
   getCardOpponent,
   rollCardPackChoices,
 } from './data/cards.js';
-import { getClassVariant, getDefaultHeroName } from './data/classes.js';
+import { CLASSES, getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ENEMIES } from './data/enemies.js';
 import { WORLD_EVENTS, resolveEventChoiceDetailed } from './data/events.js';
 import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
@@ -63,6 +63,7 @@ import {
   extractInventoryFromPlayer,
   getActiveDeck,
   getCardCollectionCounts,
+  getUpgradeCost,
   moveInventorySlot,
   movePotionToQuickSlot,
   moveQuickSlotToBackpack,
@@ -204,6 +205,7 @@ const app = {
   deckModalFilter: 'all',
   deckModalStatusMsg: '',
   cardPackModalOpen: false,
+  heroModalOpen: false,
   shopModalOpen: false,
   shopTab: 'cards',
   shopStatusMsg: '',
@@ -307,6 +309,7 @@ function closeModal() {
   app.inventoryModalOpen = false;
   app.deckModalOpen = false;
   app.cardPackModalOpen = false;
+  app.heroModalOpen = false;
   app.shopModalOpen = false;
   app.cardInspectorOpen = false;
   app.cardInspectorController = null;
@@ -454,6 +457,7 @@ function openDeckBuilderModal() {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
   app.cardPackModalOpen = false;
+  app.heroModalOpen = false;
   app.shopModalOpen = false;
   app.cardInspectorOpen = false;
   app.deckModalOpen = true;
@@ -461,6 +465,123 @@ function openDeckBuilderModal() {
   soundEngine.playSfx('ui_click');
   dom.modalOverlay.classList.remove('hidden');
   renderDeckBuilderOverlay();
+}
+
+function renderHeroSheetOverlay() {
+  if (!app.heroModalOpen) return;
+  const cls = CLASSES[app.selectedClassId] || CLASSES.berserker;
+  const variant = getClassVariant(cls.id, app.selectedGender);
+  const displayName = app.heroName?.trim() || variant.defaultName;
+  const level = app.meta.classLevels?.[cls.id] || 1;
+  const unspent = app.meta.unspentPoints?.[cls.id] || 0;
+  const stats = computePlayerStats(cls.id, app.meta.statPoints?.[cls.id], app.inventory?.equipment || {});
+  const upgradeCost = getUpgradeCost(level);
+  const canUpgrade = (app.meta.knowledge || 0) >= upgradeCost;
+
+  const statItems = [
+    { key: 'maxHp', label: 'VIDA', icon: 'heart', val: `${stats.maxHp}`, gain: '+4 HP' },
+    { key: 'armor', label: 'ARMADURA', icon: 'armor_heavy', val: `${stats.armor}`, gain: '+1 ARM' },
+    { key: 'attack', label: 'ATAQUE', icon: 'sword', val: `${stats.attack}`, gain: '+1 ATQ' },
+    { key: 'luck', label: 'SUERTE', icon: 'crit', val: `${stats.luck}%`, gain: '+3% SUE' },
+    { key: 'adaptation', label: 'EXPLOR.', icon: 'adaptation', val: `${stats.adaptation}`, gain: '+1 Visión' },
+  ];
+
+  dom.modalOverlay.innerHTML = `
+    <div class="modal-card wide hero-sheet-modal">
+      <div class="hero-sheet-head">
+        <div class="hero-sheet-identity">
+          <img class="tavern-hero-portrait" src="${variant.portrait}" alt="${displayName}">
+          <div>
+            <div class="modal-title" style="margin-bottom:2px;text-align:left;">${displayName.toUpperCase()} · ${variant.classTitle.toUpperCase()} NV.${level}</div>
+            <div class="inv-modal-sub">CONOCIMIENTO: ${app.meta.knowledge || 0} · PUNTOS LIBRES: ${unspent}</div>
+          </div>
+        </div>
+        <button id="hero-sheet-close-btn" class="retro-btn primary" type="button">CERRAR [ESC]</button>
+      </div>
+
+      ${
+        unspent > 0
+          ? `<div class="unspent-banner" style="margin:6px 0;">PUNTOS POR ASIGNAR: ${unspent} — ELIGE UNA ESTADÍSTICA (+)</div>`
+          : ''
+      }
+
+      <div class="hero-sheet-stats">
+        ${statItems
+          .map(
+            (st) => `
+              <div class="board-stat hero-sheet-stat-card">
+                <div class="muted-text">${st.label}</div>
+                <div class="board-stat-val">${iconImgHtml(st.icon)}<span>${st.val}</span></div>
+                ${
+                  unspent > 0
+                    ? `<button class="retro-btn primary stat-alloc-btn" data-hero-alloc="${st.key}" type="button" title="Asignar +1 punto (${st.gain})">+ (${st.gain})</button>`
+                    : ''
+                }
+              </div>
+            `
+          )
+          .join('')}
+      </div>
+
+      <div class="hero-sheet-footer">
+        <button id="hero-sheet-upgrade-btn" class="retro-btn ${canUpgrade ? 'primary' : ''}" type="button" ${canUpgrade ? '' : 'disabled'}>
+          SUBIR NIVEL (${upgradeCost} CONOC.)
+        </button>
+        <button id="hero-sheet-change-btn" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>
+      </div>
+    </div>
+  `;
+
+  dom.modalOverlay.classList.remove('hidden');
+
+  dom.modalOverlay.querySelector('#hero-sheet-close-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+    renderAll();
+  });
+
+  dom.modalOverlay.querySelectorAll('[data-hero-alloc]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = allocateStatPoint(app.meta, cls.id, btn.dataset.heroAlloc);
+      soundEngine.playSfx(res.allocated ? 'upgrade' : 'blocked');
+      if (res.allocated) {
+        app.tavernNotice = `Punto asignado. Puntos restantes: ${res.remainingPoints}.`;
+      }
+      renderAll();
+      renderHeroSheetOverlay();
+    });
+  });
+
+  dom.modalOverlay.querySelector('#hero-sheet-upgrade-btn')?.addEventListener('click', () => {
+    const up = upgradeClass(app.meta, cls.id);
+    soundEngine.playSfx(up.upgraded ? 'upgrade' : 'blocked');
+    if (up.upgraded) {
+      app.tavernNotice = `Subiste a Nv.${up.newLevel} (+1 punto). Asígnalo aquí y guarda con Varek.`;
+    }
+    renderAll();
+    renderHeroSheetOverlay();
+  });
+
+  dom.modalOverlay.querySelector('#hero-sheet-change-btn')?.addEventListener('click', () => {
+    soundEngine.playSfx('ui_click');
+    closeModal();
+    app.screen = 'charselect';
+    renderAll();
+  });
+}
+
+function openHeroSheetModal() {
+  app.modalOpen = true;
+  app.inventoryModalOpen = false;
+  app.deckModalOpen = false;
+  app.cardPackModalOpen = false;
+  app.shopModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.audioPanelOpen = false;
+  app.heroModalOpen = true;
+  hideTooltip();
+  soundEngine.playSfx('ui_click');
+  renderHeroSheetOverlay();
 }
 
 function openCardPackModal({
@@ -2550,6 +2671,7 @@ function renderAll() {
           onOpenInventory: () => openDeckBuilderModal(),
           onOpenShop: () => openShopModal(),
           onOpenCardLobby: () => openCardLobby(),
+          onOpenHeroSheet: () => openHeroSheetModal(),
           onOpenFastTravel: () => openTavernFastTravelModal(),
           onSelectArea: () => {},
           onUpgradeClass: (id) => {
@@ -3151,7 +3273,7 @@ function moveOrConfirmScope(scope, action) {
 
 function handleUnifiedAction(action) {
   if (action === 'inventory') {
-    if (app.deckModalOpen) {
+    if (app.deckModalOpen || app.heroModalOpen) {
       soundEngine.playSfx('ui_click');
       closeModal();
       renderAll();
@@ -3190,7 +3312,7 @@ function handleUnifiedAction(action) {
   }
 
   if (action === 'cancel') {
-    if (app.deckModalOpen) {
+    if (app.deckModalOpen || app.heroModalOpen) {
       soundEngine.playSfx('ui_click');
       closeModal();
       renderAll();
@@ -3443,7 +3565,11 @@ const modalFocusObserver = new MutationObserver(() => {
   if (isOpen) {
     const preserve =
       modalObserverWasOpen &&
-      (app.inventoryModalOpen || app.deckModalOpen || app.shopModalOpen || app.cardInspectorOpen);
+      (app.inventoryModalOpen ||
+        app.deckModalOpen ||
+        app.shopModalOpen ||
+        app.heroModalOpen ||
+        app.cardInspectorOpen);
     queueMicrotask(() => {
       if (!dom.modalOverlay.classList.contains('hidden')) {
         syncScopeFocus('modal', preserve);

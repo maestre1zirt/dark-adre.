@@ -48,11 +48,8 @@ export function renderTavern(
 
   const topControlsHtml = `
     <div class="tavern-audio-controls">
+      <button id="tavern-btn-audio" class="retro-btn" type="button">AUDIO${muted ? ' · OFF' : ''}</button>
       <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
-      <button id="tavern-btn-mute" class="retro-btn" type="button">
-        ${muted ? 'AUDIO: OFF [M]' : 'AUDIO: ON [M]'}
-      </button>
-      <button id="tavern-btn-audio" class="retro-btn" type="button">VOLUMEN</button>
     </div>
   `;
 
@@ -164,125 +161,53 @@ export function renderTavern(
     return;
   }
 
-  const statItems = [
-    { key: 'maxHp', label: 'VIDA', icon: 'heart', val: `${stats.maxHp}`, gain: '+4 HP' },
-    { key: 'armor', label: 'ARMADURA', icon: 'armor_heavy', val: `${stats.armor}`, gain: '+1 ARM' },
-    { key: 'attack', label: 'ATAQUE', icon: 'sword', val: `${stats.attack}`, gain: '+1 ATQ' },
-    { key: 'luck', label: 'SUERTE', icon: 'crit', val: `${stats.luck}%`, gain: '+3% SUE' },
-    { key: 'adaptation', label: 'EXPLOR.', icon: 'adaptation', val: `${stats.adaptation}`, gain: '+1 Visión' },
-  ];
+  const heroAlertLabel = unspent > 0 ? ` (+${unspent})` : canUpgrade ? ' (↑)' : '';
 
   container.innerHTML = `
-    <div class="tavern-layout">
-      <div class="tavern-top">
-        <div class="tavern-brand">
-          <div class="tavern-title">DARK ADRE</div>
-          <p class="tavern-subtitle">El fuego de El Último Rescoldo aguarda en el corazón del mundo abierto.</p>
-          <div class="tavern-meta-row">
-            <div class="tavern-meta-card">
-              <span class="tavern-meta-label">CONOC.</span>
-              <span class="tavern-meta-val">${meta.knowledge}</span>
-            </div>
-            <div class="tavern-meta-card">
-              <span class="tavern-meta-label">JEFES</span>
-              <span class="tavern-meta-val">${defeatedBosses.length}/3</span>
-            </div>
-            <div class="tavern-meta-card">
-              <span class="tavern-meta-label">ORO</span>
-              <span class="tavern-meta-val gold">${iconImgHtml('gold')}<span>${gold}</span></span>
+    <div class="tavern-layout tavern-minimal">
+      <div class="tavern-topbar-wrap">
+        <header class="tavern-topbar">
+          <div class="tavern-topbar-left">
+            <div class="tavern-topbar-title">EL ÚLTIMO RESCOLDO</div>
+            <div class="tavern-stat-pills">
+              <span class="tavern-pill gold">${iconImgHtml('gold')}<span>${gold}</span></span>
+              <span class="tavern-pill">CONOC. <strong>${meta.knowledge}</strong></span>
+              <span class="tavern-pill">JEFES <strong>${defeatedBosses.length}/3</strong></span>
             </div>
           </div>
-          ${topControlsHtml}
-          ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
+          <div class="tavern-topbar-actions">
+            <button id="tavern-btn-audio" class="retro-btn" type="button">AUDIO${muted ? ' · OFF' : ''}</button>
+            <button id="tavern-btn-menu" class="retro-btn" type="button">MENÚ</button>
+          </div>
+        </header>
+        ${tavernNotice ? `<div class="tavern-toast">${tavernNotice}</div>` : ''}
+      </div>
+
+      <div class="tavern-spacer" aria-hidden="true"></div>
+
+      <section class="tavern-dock">
+        <div class="tavern-hero-chip">
+          <img class="tavern-hero-portrait" src="${variant.portrait}" alt="${displayName}">
+          <div class="tavern-hero-meta">
+            <div class="tavern-hero-name">${displayName.toUpperCase()}</div>
+            <div class="tavern-hero-sub">${variant.classTitle} · Nv.${level}</div>
+          </div>
         </div>
 
-        <div class="tavern-board wide-board">
-          <div class="board-head">
-            <span class="board-class-name">${displayName.toUpperCase()} · ${variant.classTitle.toUpperCase()}</span>
-            <span class="board-level">NV ${level} · MUNDO ABIERTO (64×64)</span>
-          </div>
-
-          <div class="area-selector-row">
-            ${WORLD_BIOME_ORDER.map((bid) => {
-              const b = WORLD_BIOMES[bid];
-              return `<span class="area-pill active" style="cursor:default;">${b.shortName} <span class="area-rec-lvl">${b.recommendedLevel}</span></span>`;
-            }).join('')}
-          </div>
-
+        <div class="tavern-dock-actions ${unlockedWaystones.length > 0 ? 'with-waystone' : ''}">
+          <button id="btn-start-run" class="retro-btn primary" type="button">EXPLORAR</button>
+          <button id="btn-tavern-cards" class="retro-btn" type="button">MESA DE CARTAS</button>
+          <button id="btn-tavern-shop" class="retro-btn" type="button">TIENDA</button>
+          <button id="btn-tavern-backpack" class="retro-btn" type="button">MI MAZO [I] (${deckSize})</button>
+          <button id="btn-tavern-hero" class="retro-btn ${unspent > 0 || canUpgrade ? 'has-alert' : ''}" type="button">HÉROE${heroAlertLabel}</button>
+          <button id="btn-talk-innkeeper" class="retro-btn" type="button">VAREK / GUARDAR</button>
           ${
-            unspent > 0
-              ? `<div class="unspent-banner">PUNTOS POR ASIGNAR: ${unspent} — ELIGE UNA ESTADÍSTICA (+)</div>`
+            unlockedWaystones.length > 0
+              ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada">VIAJE RÁPIDO</button>`
               : ''
           }
-
-          <div class="board-stats five-cols">
-            ${statItems
-              .map(
-                (st) => `
-                  <div class="board-stat">
-                    <div class="muted-text">${st.label}</div>
-                    <div class="board-stat-val">${iconImgHtml(st.icon)}<span>${st.val}</span></div>
-                    ${
-                      unspent > 0
-                        ? `<button class="retro-btn primary stat-alloc-btn" data-alloc-stat="${st.key}" type="button" title="Asignar +1 punto (${st.gain})">+ (${st.gain})</button>`
-                        : ''
-                    }
-                  </div>
-                `
-              )
-              .join('')}
-          </div>
-
-          <div class="board-skill-row">
-            <div>
-              <div class="board-skill-title">${cls.skill.name.toUpperCase()}</div>
-              <p class="board-skill-desc">${cls.skill.description}</p>
-            </div>
-            <div class="board-actions">
-              <button id="btn-upgrade-class" class="retro-btn" ${canUpgrade ? '' : 'disabled'}>
-                SUBIR NIVEL (${upgradeCost} CONOC.)
-              </button>
-              <button id="btn-start-run" class="retro-btn primary">
-                EXPLORAR MUNDO ABIERTO
-              </button>
-              ${
-                unlockedWaystones.length > 0
-                  ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada (Gratis)">VIAJE RÁPIDO (GRATIS)</button>`
-                  : ''
-              }
-            </div>
-          </div>
         </div>
-      </div>
-
-      <div class="tavern-hub-bottom">
-        <div class="hero-card selected" style="cursor:default;transform:none;">
-          <img src="${variant.portrait}" alt="${displayName}">
-          <div class="hero-card-info">
-            <h3>${displayName} · ${variant.classTitle} Nv.${level}</h3>
-            <div class="hero-card-sub">${variant.label} · ${cls.subtitle}</div>
-            <p class="hero-card-quote">${cls.quote}</p>
-            <div class="tavern-audio-controls" style="margin-top:8px;">
-              <button id="btn-tavern-backpack" class="retro-btn" type="button">MI MAZO / GRIMORIO [I] (${deckSize})</button>
-              <button id="btn-tavern-shop" class="retro-btn primary" type="button">TIENDA DE CARTAS</button>
-              <button id="btn-tavern-cards" class="retro-btn primary" type="button">MESA DE CARTAS</button>
-              <button id="btn-change-char" class="retro-btn" type="button">CAMBIAR PERSONAJE</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="hero-card" id="btn-talk-innkeeper">
-          <img src="${INNKEEPER_PORTRAIT}" alt="${INNKEEPER_NAME}">
-          <div class="hero-card-info">
-            <h3>${INNKEEPER_NAME}</h3>
-            <div class="hero-card-sub">Posadero · Guardar partida (3 slots)</div>
-            <p class="hero-card-quote">«Habla conmigo para guardar tu partida en el libro o escuchar sobre estas tierras.»</p>
-            <div class="tavern-audio-controls" style="margin-top:8px;">
-              <button class="retro-btn primary" type="button">HABLAR CON VAREK</button>
-            </div>
-          </div>
-        </div>
-      </div>
+      </section>
     </div>
   `;
 
@@ -296,22 +221,6 @@ export function renderTavern(
 
   container.querySelector('#tavern-btn-audio')?.addEventListener('click', () => {
     handlers.onToggleAudioPanel();
-  });
-
-  container.querySelector('#btn-upgrade-class')?.addEventListener('click', () => {
-    handlers.onUpgradeClass(cls.id);
-  });
-
-  container.querySelectorAll('[data-alloc-stat]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      handlers.onAllocateStat(cls.id, btn.dataset.allocStat);
-    });
-  });
-
-  container.querySelectorAll('[data-select-area]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      handlers.onSelectArea?.(Number(btn.dataset.selectArea));
-    });
   });
 
   container.querySelector('#btn-start-run')?.addEventListener('click', () => {
@@ -334,8 +243,8 @@ export function renderTavern(
     handlers.onOpenCardLobby?.();
   });
 
-  container.querySelector('#btn-change-char')?.addEventListener('click', () => {
-    handlers.onChangeCharacter();
+  container.querySelector('#btn-tavern-hero')?.addEventListener('click', () => {
+    handlers.onOpenHeroSheet?.();
   });
 
   container.querySelector('#btn-talk-innkeeper')?.addEventListener('click', () => {

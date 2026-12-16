@@ -394,22 +394,16 @@ export function renderCardLobbyView(
 
   container.style.backgroundImage = "url('assets/tavern-bg.jpg')";
   container.innerHTML = `
-    <div class="card-lobby-layout">
+    <div class="card-lobby-layout card-lobby-minimal">
       <div class="card-lobby-header">
-        <div>
-          <div class="title-version">EL ÚLTIMO RESCOLDO · DUELO TÁCTICO DE CARTAS</div>
-          <h2 class="charselect-title">MESA DE CARTAS DE VAREK</h2>
-        </div>
+        <h2 class="charselect-title" style="margin:0;">MESA DE CARTAS</h2>
         <div class="card-lobby-header-right">
-          <div class="tavern-meta-card">
-            <span class="tavern-meta-label">ORO</span>
-            <span class="tavern-meta-val gold">${iconImgHtml('gold')}<span>${gold}</span></span>
-          </div>
-          <button id="card-lobby-back-btn" class="retro-btn" type="button">VOLVER A LA TABERNA</button>
+          <span class="tavern-pill gold">${iconImgHtml('gold')}<span>${gold}</span></span>
+          <button id="card-lobby-back-btn" class="retro-btn" type="button">VOLVER</button>
         </div>
       </div>
 
-      ${tavernNotice ? `<div class="tavern-notice">${tavernNotice}</div>` : ''}
+      ${tavernNotice ? `<div class="tavern-toast">${tavernNotice}</div>` : ''}
 
       <div class="card-lobby-grid">
         <div class="card-lobby-opponents">
@@ -418,23 +412,20 @@ export function renderCardLobbyView(
             const canAfford = gold >= (opp.betGold || 0);
             const betLabel = opp.betGold > 0 ? `APOSTAR ${opp.betGold} ORO` : 'JUGAR GRATIS';
             return `
-              <div class="card-opp-card panel">
-                <div class="card-opp-top">
-                  <img src="${opp.portrait}" alt="${opp.name}" class="card-opp-portrait">
-                  <div class="card-opp-meta">
-                    <div class="card-opp-title">${opp.title.toUpperCase()}</div>
-                    <div class="card-opp-name">${opp.name}</div>
-                    <div class="card-opp-stats">HP ${opp.hp} · ARM ${opp.armor} · Premio: ${opp.rewardGold} Oro</div>
-                  </div>
+              <div class="card-opp-card panel compact">
+                <img src="${opp.portrait}" alt="${opp.name}" class="card-opp-portrait">
+                <div class="card-opp-meta">
+                  <div class="card-opp-title">${opp.title.toUpperCase()}</div>
+                  <div class="card-opp-name">${opp.name}</div>
+                  <div class="card-opp-stats">HP ${opp.hp} · ARM ${opp.armor} · +${opp.rewardGold} Oro</div>
                 </div>
-                <p class="card-opp-desc">${opp.description}</p>
                 <button
                   type="button"
-                  class="retro-btn ${opp.betGold === 0 || canAfford ? 'primary' : ''}"
+                  class="retro-btn ${opp.betGold === 0 || canAfford ? 'primary' : ''} card-opp-play-btn"
                   data-card-opponent="${opp.id}"
                   ${canAfford ? '' : 'disabled title="Necesitas más Oro para apostar"'}
                 >
-                  ${canAfford ? betLabel : `FALTAN ${opp.betGold - gold} ORO`}
+                  ${canAfford ? betLabel : `FALTAN ${opp.betGold - gold}`}
                 </button>
               </div>
             `;
@@ -442,10 +433,6 @@ export function renderCardLobbyView(
         </div>
 
         <div class="card-lobby-deck panel">
-          <div class="panel-header">
-            <span>${isCatalog ? 'CATÁLOGO COMPLETO DE CARTAS' : `MI MAZO · ${displayName.toUpperCase()} (${variant.classTitle.toUpperCase()})`}</span>
-            <span class="card-art-progress-badge">${artStats.illustrated}/${artStats.total} ILUSTRADAS</span>
-          </div>
           <div class="card-lobby-tabs-row">
             <div class="card-lobby-tabs" role="tablist">
               <button
@@ -467,14 +454,13 @@ export function renderCardLobbyView(
                 CATÁLOGO (${catalogIds.length})
               </button>
             </div>
-            <button id="card-lobby-edit-deck-btn" class="retro-btn" type="button" style="padding:3px 9px;font-size:10px;">EDITAR MAZO</button>
-            <span class="muted-text card-energy-cap">${BASE_MAX_ENERGY}⚡/TURNO</span>
+            <button id="card-lobby-edit-deck-btn" class="retro-btn" type="button" style="padding:4px 10px;font-size:8px;">EDITAR MAZO</button>
           </div>
           <div class="card-deck-summary-chips">
-            <span class="status-chip bleed">ATAQUE: ${activeSummary.counts.attack}</span>
-            <span class="status-chip buff">DEFENSA: ${activeSummary.counts.defense}</span>
-            <span class="status-chip vuln">TÁCTICA: ${activeSummary.counts.tactic}</span>
-            <span class="status-chip heal">CAMPO: ${activeSummary.counts.field}</span>
+            <span class="status-chip bleed">ATQ: ${activeSummary.counts.attack}</span>
+            <span class="status-chip buff">DEF: ${activeSummary.counts.defense}</span>
+            <span class="status-chip vuln">TÁC: ${activeSummary.counts.tactic}</span>
+            <span class="status-chip heal">CAM: ${activeSummary.counts.field}</span>
           </div>
           <div class="card-deck-list">
             ${activeList
@@ -492,16 +478,12 @@ export function renderCardLobbyView(
                     <span class="card-mini-cost">${c.cost}⚡</span>
                     ${c.art ? `<img class="card-mini-thumb" src="${c.art}" alt="${c.name}">` : iconImgHtml(c.icon)}
                     <span class="card-mini-name">${c.name}</span>
-                    <span class="card-mini-art-dot ${c.art ? 'ready' : 'pending'}" title="${c.art ? 'Arte PC-98 listo' : 'Icono temporal'}"></span>
                     <span class="card-mini-type">${c.typeLabel}</span>
                   </button>
                 `;
               })
               .join('')}
           </div>
-          <p class="muted-text" style="font-size:17px;line-height:1.1;">
-            Selecciona cualquier carta para verla en grande y girarla en 3D · En duelo: teclas 1–5, flechas/mando o mouse.
-          </p>
         </div>
       </div>
     </div>
