@@ -61,7 +61,6 @@ export function renderTitleScreen(container, { savedCount, selectedIndex, audioS
               <h1 class="title-logo">DARK ADRE</h1>
             </div>
           </div>
-          <p class="title-tagline">El Último Rescoldo — Duelos Tácticos de Cartas PC-98</p>
         </header>
 
         <nav class="title-menu" aria-label="Opciones del menú principal">

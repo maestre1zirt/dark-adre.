@@ -18,7 +18,6 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
     collection = {},
     filter = 'all',
     statusMsg = '',
-    showLegacyBagBtn = true,
   } = state;
 
   const deckCounts = {};
@@ -31,9 +30,16 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
   }
 
   const catalogOrder = getCardCatalogIds();
+  const sortByCostThenCatalog = (a, b) => {
+    const costDiff = (a.card.cost ?? 0) - (b.card.cost ?? 0);
+    if (costDiff !== 0) return costDiff;
+    return catalogOrder.indexOf(a.card.id) - catalogOrder.indexOf(b.card.id);
+  };
+
   const activeEntries = catalogOrder
     .filter((id) => (deckCounts[id] || 0) > 0)
-    .map((id) => ({ card: getCardData(id), count: deckCounts[id] }));
+    .map((id) => ({ card: getCardData(id), count: deckCounts[id] }))
+    .sort(sortByCostThenCatalog);
 
   const ownedEntries = catalogOrder
     .filter((id) => (collection[id] || 0) > 0)
@@ -42,106 +48,147 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
       owned: collection[id] || 0,
       inDeck: deckCounts[id] || 0,
     }))
-    .filter(({ card }) => filter === 'all' || card.type === filter);
+    .filter(({ card }) => filter === 'all' || card.type === filter)
+    .sort(sortByCostThenCatalog);
 
   const canRemoveAny = activeDeck.length > MIN_DECK_SIZE;
   const isFull = activeDeck.length >= MAX_DECK_SIZE;
+  const fillPct = Math.min(100, Math.round((activeDeck.length / MAX_DECK_SIZE) * 100));
 
   container.innerHTML = `
     <div class="modal-card deck-builder-modal">
       <div class="deck-modal-head">
-        <div>
-          <div class="modal-title" style="margin-bottom:2px;">GRIMORIO · MAZO DE ${heroName.toUpperCase()} (${classTitle.toUpperCase()})</div>
+        <div class="deck-head-left">
+          <div class="modal-title" style="margin:0;text-align:left;">MI MAZO · ${heroName.toUpperCase()}</div>
           <div class="deck-summary-chips">
-            <span class="deck-count-pill">MAZO: <strong>${activeDeck.length}/${MAX_DECK_SIZE}</strong> (MÍN. ${MIN_DECK_SIZE})</span>
-            <span class="card-type-chip attack">ATQ: ${typeCounts.attack}</span>
-            <span class="card-type-chip defense">DEF: ${typeCounts.defense}</span>
-            <span class="card-type-chip tactic">TÁC: ${typeCounts.tactic}</span>
-            <span class="card-type-chip field">CAM: ${typeCounts.field}</span>
+            <span class="deck-count-pill">${activeDeck.length} / ${MAX_DECK_SIZE} CARTAS</span>
+            <span class="deck-rule-note">${classTitle} · Mín. ${MIN_DECK_SIZE} · Máx. ${MAX_CARD_COPIES}/carta</span>
+            <span class="card-type-chip attack">ATQ ${typeCounts.attack}</span>
+            <span class="card-type-chip defense">DEF ${typeCounts.defense}</span>
+            <span class="card-type-chip tactic">TÁC ${typeCounts.tactic}</span>
+            <span class="card-type-chip field">CAM ${typeCounts.field}</span>
           </div>
         </div>
         <div class="deck-head-actions">
-          ${showLegacyBagBtn ? '<button id="deck-open-bag-btn" class="retro-btn" type="button" title="Abrir Mochila de Equipo / Pociones">BOLSA</button>' : ''}
-          <button id="deck-reset-btn" class="retro-btn" type="button">RESTAURAR BASE</button>
+          <button id="deck-reset-btn" class="retro-btn" type="button">RESTAURAR</button>
           <button id="deck-close-btn" class="retro-btn primary" type="button">CERRAR [ESC]</button>
         </div>
       </div>
 
-      ${statusMsg ? `<div class="deck-status-msg">${statusMsg}</div>` : ''}
+      <div class="deck-toolbar">
+        <div class="deck-filter-row" role="tablist" aria-label="Filtrar cartas por tipo">
+          ${FILTER_TABS.map(
+            (t) => `<button class="retro-btn deck-filter-btn ${filter === t.id ? 'primary' : ''}" data-deck-filter="${t.id}" type="button">${t.label}</button>`
+          ).join('')}
+        </div>
+        ${statusMsg ? `<div class="deck-status-inline">${statusMsg}</div>` : ''}
+      </div>
 
       <div class="deck-builder-grid">
-        <section class="deck-col panel">
-          <div class="deck-col-title">MAZO ACTIVO (${activeDeck.length}/${MAX_DECK_SIZE})</div>
-          <div class="deck-scroll-list">
+        <section class="deck-gallery-col panel">
+          <div class="deck-gallery-scroll">
+            ${
+              ownedEntries.length === 0
+                ? '<div class="muted-text" style="padding:18px;">No tienes cartas en esta categoría.</div>'
+                : `<div class="deck-cards-grid">
+                    ${ownedEntries
+                      .map(({ card, owned, inDeck }) => {
+                        const canAdd = !isFull && inDeck < owned && inDeck < MAX_CARD_COPIES;
+                        const canRemove = inDeck > 0 && canRemoveAny;
+                        const addReason = isFull
+                          ? `Mazo lleno (${MAX_DECK_SIZE} máx.)`
+                          : inDeck >= MAX_CARD_COPIES
+                            ? `Máximo ${MAX_CARD_COPIES} copias por mazo`
+                            : inDeck >= owned
+                              ? 'Todas tus copias ya están en el mazo'
+                              : 'Añadir 1 copia al mazo';
+                        const removeReason =
+                          inDeck <= 0
+                            ? 'No está en el mazo'
+                            : !canRemoveAny
+                              ? `Mínimo ${MIN_DECK_SIZE} cartas en el mazo`
+                              : 'Quitar 1 copia del mazo';
+                        return `
+                          <article class="deck-card-tile type-${card.type} ${inDeck > 0 ? 'in-deck' : ''}">
+                            <div class="deck-card-top">
+                              <span class="deck-card-cost">${card.cost}⚡</span>
+                              <span class="deck-card-type">${card.typeLabel}</span>
+                              <button class="retro-btn deck-3d-btn" data-deck-inspect="${card.id}" type="button" title="Inspeccionar en 3D">3D</button>
+                            </div>
+
+                            <button class="deck-card-art" data-deck-inspect="${card.id}" type="button" title="Ver ${card.name} en 3D">
+                              ${card.art ? `<img src="${card.art}" alt="${card.name}">` : iconImgHtml(card.icon)}
+                            </button>
+
+                            <div class="deck-card-name">${card.name}</div>
+                            <div class="deck-card-desc">${card.description}</div>
+
+                            <div class="deck-card-stepper">
+                              <button
+                                class="retro-btn deck-step-btn"
+                                data-deck-remove="${card.id}"
+                                type="button"
+                                ${canRemove ? '' : 'disabled'}
+                                title="${removeReason}"
+                              >−</button>
+                              <div class="deck-stepper-count">
+                                <strong>${inDeck} EN MAZO</strong>
+                                <span>Tienes ${owned}</span>
+                              </div>
+                              <button
+                                class="retro-btn primary deck-step-btn"
+                                data-deck-add="${card.id}"
+                                type="button"
+                                ${canAdd ? '' : 'disabled'}
+                                title="${addReason}"
+                              >+</button>
+                            </div>
+                          </article>
+                        `;
+                      })
+                      .join('')}
+                  </div>`
+            }
+          </div>
+        </section>
+
+        <aside class="deck-sidebar-col panel">
+          <div class="deck-sidebar-head">
+            <span class="deck-col-title">TU BARAJA</span>
+            <span class="deck-sidebar-count">${activeDeck.length}/${MAX_DECK_SIZE}</span>
+          </div>
+          <div class="deck-cap-bar" aria-hidden="true">
+            <div class="deck-cap-fill" style="width:${fillPct}%"></div>
+          </div>
+          <div class="deck-sidebar-list">
             ${
               activeEntries.length === 0
                 ? '<div class="muted-text" style="padding:10px;">Sin cartas en el mazo.</div>'
                 : activeEntries
                     .map(
                       ({ card, count }) => `
-                        <div class="deck-row type-${card.type}">
-                          <div class="deck-row-art">
+                        <div class="deck-list-item type-${card.type}">
+                          <div class="deck-list-thumb">
                             ${card.art ? `<img src="${card.art}" alt="${card.name}">` : iconImgHtml(card.icon)}
                           </div>
-                          <div class="deck-row-info">
-                            <div class="deck-row-title">${card.cost}⚡ ${card.name} <span class="deck-qty-badge">×${count}</span></div>
-                            <div class="deck-row-desc">${card.description}</div>
-                          </div>
-                          <div class="deck-row-btns">
-                            <button class="retro-btn deck-mini-btn" data-deck-inspect="${card.id}" type="button" title="Ver carta 3D">3D</button>
-                            <button class="retro-btn deck-mini-btn" data-deck-remove="${card.id}" type="button" ${canRemoveAny ? '' : 'disabled title="Mínimo 10 cartas en el mazo"'}>-1</button>
-                          </div>
+                          <span class="deck-list-cost">${card.cost}⚡</span>
+                          <span class="deck-list-name">${card.name}</span>
+                          <span class="deck-list-qty">×${count}</span>
+                          <button
+                            class="retro-btn deck-list-rm"
+                            data-deck-remove="${card.id}"
+                            type="button"
+                            ${canRemoveAny ? '' : 'disabled'}
+                            title="${canRemoveAny ? 'Quitar 1 copia' : `Mínimo ${MIN_DECK_SIZE} cartas`}"
+                          >−</button>
                         </div>
                       `
                     )
                     .join('')
             }
           </div>
-        </section>
-
-        <section class="deck-col panel">
-          <div class="deck-col-head-row">
-            <span class="deck-col-title">COLECCIÓN DE CARTAS</span>
-            <div class="deck-filter-row">
-              ${FILTER_TABS.map(
-                (t) => `<button class="retro-btn deck-filter-btn ${filter === t.id ? 'primary' : ''}" data-deck-filter="${t.id}" type="button">${t.label}</button>`
-              ).join('')}
-            </div>
-          </div>
-          <div class="deck-scroll-list">
-            ${
-              ownedEntries.length === 0
-                ? '<div class="muted-text" style="padding:10px;">No tienes cartas en esta categoría.</div>'
-                : ownedEntries
-                    .map(({ card, owned, inDeck }) => {
-                      const canAdd = !isFull && inDeck < owned && inDeck < MAX_CARD_COPIES;
-                      const lockReason = isFull
-                        ? 'Mazo lleno (16 máx.)'
-                        : inDeck >= MAX_CARD_COPIES
-                          ? `Límite de ${MAX_CARD_COPIES} copias por mazo`
-                          : inDeck >= owned
-                            ? 'Sin copias libres en colección'
-                            : 'Añadir al mazo';
-                      return `
-                        <div class="deck-row type-${card.type}">
-                          <div class="deck-row-art">
-                            ${card.art ? `<img src="${card.art}" alt="${card.name}">` : iconImgHtml(card.icon)}
-                          </div>
-                          <div class="deck-row-info">
-                            <div class="deck-row-title">${card.cost}⚡ ${card.name} <span class="deck-own-badge">${inDeck}/${owned}</span></div>
-                            <div class="deck-row-desc">${card.description}</div>
-                          </div>
-                          <div class="deck-row-btns">
-                            <button class="retro-btn deck-mini-btn" data-deck-inspect="${card.id}" type="button" title="Ver carta 3D">3D</button>
-                            <button class="retro-btn primary deck-mini-btn" data-deck-add="${card.id}" type="button" ${canAdd ? '' : 'disabled'} title="${lockReason}">+1</button>
-                          </div>
-                        </div>
-                      `;
-                    })
-                    .join('')
-            }
-          </div>
-        </section>
+          <div class="deck-sidebar-foot">Pulsa una ilustración o [3D] para girar la carta.</div>
+        </aside>
       </div>
     </div>
   `;
@@ -150,7 +197,6 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
 
   container.querySelector('#deck-close-btn')?.addEventListener('click', () => handlers.onClose?.());
   container.querySelector('#deck-reset-btn')?.addEventListener('click', () => handlers.onResetDeck?.());
-  container.querySelector('#deck-open-bag-btn')?.addEventListener('click', () => handlers.onOpenLegacyBag?.());
   container.querySelectorAll('[data-deck-filter]').forEach((btn) => {
     btn.addEventListener('click', () => handlers.onChangeFilter?.(btn.dataset.deckFilter));
   });
