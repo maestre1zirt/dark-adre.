@@ -1,4 +1,4 @@
-import { getCardData } from '../data/cards.js';
+import { getCardData, getCardRarityInfo } from '../data/cards.js';
 import { getItemData } from '../data/items.js';
 import { BACKPACK_SIZE, MAX_DECK_SIZE, QUICK_POTION_SLOTS, countBackpackItems } from '../engine/state.js';
 import { buildComparisonHtml } from './inventoryModalView.js';
@@ -16,7 +16,7 @@ export function renderShopModal(overlay, state, handlers) {
 
   const cardsHtml = `
     <div class="shop-scroll-area">
-      <div class="shop-section-title">SOBRES POR BIOMA (ELIGE 1 DE 3 CARTAS)</div>
+      <div class="shop-section-title">SOBRES DE CARTAS (TE QUEDAS LAS 3 CARTAS)</div>
       <div class="shop-packs-grid">
         ${(state.cardPacks || [])
           .map((pack) => {
@@ -48,6 +48,7 @@ export function renderShopModal(overlay, state, handlers) {
           .map((entry) => {
             const card = getCardData(entry.cardId);
             if (!card) return '';
+            const rarity = getCardRarityInfo(card.rarity);
             const owned = Math.max(0, Number(cardCollection[card.id]) || 0);
             const atLimit = owned >= 9;
             const canAfford = gold >= entry.price;
@@ -59,7 +60,7 @@ export function renderShopModal(overlay, state, handlers) {
                   <img class="shop-card-thumb" src="${card.art}" alt="${card.name}">
                   <div class="shop-item-info">
                     <div class="shop-item-name">${card.name} · ${card.cost}⚡</div>
-                    <div class="shop-item-meta">${card.typeLabel} · TIENES: ${owned}</div>
+                    <div class="shop-item-meta">${card.typeLabel} · <span class="rarity-text-${rarity.id}">${rarity.label}</span> · TIENES: ${owned}</div>
                     <div class="shop-item-desc">${card.description || card.desc || ''}</div>
                   </div>
                 </div>

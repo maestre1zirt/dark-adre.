@@ -6080,56 +6080,463 @@ html, body {
   text-align: center;
 }
 
-/* SOBRE DE 3 CARTAS */
+/* SOBRE 3D ANIMADO Y RAREZAS DE CARTAS (v0.5.2) */
+.deck-count-pill.is-invalid,
+.deck-sidebar-count.is-invalid {
+  border-color: #c94848;
+  color: #ff9c9c;
+  background: rgba(68, 18, 22, 0.9);
+}
+
+.deck-cap-fill.is-invalid {
+  background: linear-gradient(90deg, #9c2b2b, #e06b6b);
+}
+
+.rarity-badge {
+  font-family: var(--font-pixel);
+  font-size: 6.8px;
+  padding: 2px 5px;
+  border: 1px solid #59443e;
+  background: #140b0f;
+  letter-spacing: 0.3px;
+}
+
+.rarity-badge.rarity-common,
+.rarity-text-common {
+  color: #c7bdb1;
+  border-color: #6b6158;
+}
+
+.rarity-badge.rarity-rare,
+.rarity-text-rare {
+  color: #7ee3ff;
+  border-color: #3d9ec4;
+  background: rgba(12, 34, 48, 0.88);
+}
+
+.rarity-badge.rarity-epic,
+.rarity-text-epic {
+  color: #dfa6ff;
+  border-color: #9b52d6;
+  background: rgba(38, 14, 58, 0.9);
+}
+
+.rarity-badge.rarity-mythic,
+.rarity-text-mythic {
+  color: #ffe388;
+  border-color: #e69d2e;
+  background: rgba(66, 22, 12, 0.94);
+  text-shadow: 0 0 6px rgba(255, 196, 72, 0.55);
+}
+
 .modal-card.card-pack-modal {
-  width: 780px;
+  width: 820px;
   max-width: 96%;
   max-height: 92%;
   padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  position: relative;
 }
 
 .card-pack-reward-line {
-  font-size: 18px;
+  font-size: 17px;
   color: var(--accent-gold);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .card-pack-subtitle {
   font-size: 17px;
   color: var(--text-muted);
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  text-align: center;
 }
 
-.card-pack-grid {
+.pack-3d-viewport {
+  position: relative;
+  width: 100%;
+  height: 295px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.pack-3d-scene {
+  width: 220px;
+  height: 276px;
+  perspective: 950px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  --pack-glare-x: 50%;
+  --pack-glare-y: 32%;
+  --pack-glare-opacity: 0.35;
+}
+
+.pack-3d-scene.is-dragging {
+  cursor: grabbing;
+}
+
+.pack-3d-rig {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.14s ease-out;
+}
+
+.pack-3d-scene.is-dragging .pack-3d-rig {
+  transition: none;
+}
+
+.pack-3d-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border: 2px solid var(--border-gold);
+  background: linear-gradient(165deg, #241219 0%, #12070c 60%, #1b0c12 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.85), inset 0 0 18px rgba(0, 0, 0, 0.72);
+}
+
+.pack-3d-face.tier-bronze { border-color: #c8954d; }
+.pack-3d-face.tier-silver {
+  border-color: #6bcce6;
+  background: linear-gradient(165deg, #102430 0%, #09121a 65%, #12222c 100%);
+}
+.pack-3d-face.tier-amethyst {
+  border-color: #b46be8;
+  background: linear-gradient(165deg, #261238 0%, #11071a 65%, #200e30 100%);
+}
+.pack-3d-face.tier-crimson {
+  border-color: #f2be54;
+  background: linear-gradient(165deg, #3a1414 0%, #160609 62%, #2b0f10 100%);
+  box-shadow: 0 0 24px rgba(242, 166, 62, 0.35), inset 0 0 20px rgba(212, 68, 38, 0.35);
+}
+
+.pack-3d-back {
+  transform: rotateY(180deg);
+  padding: 12px;
+  justify-content: center;
+  align-items: center;
+}
+
+.pack-3d-back-frame {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(232, 194, 107, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px;
+  text-align: center;
+}
+
+.pack-3d-seal-top {
+  height: 36px;
+  background: linear-gradient(180deg, rgba(232, 194, 107, 0.22), rgba(20, 8, 12, 0.92));
+  border-bottom: 2px dashed rgba(232, 194, 107, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-pixel);
+  font-size: 6px;
+  color: var(--accent-gold);
+  letter-spacing: 0.4px;
+}
+
+.pack-seal-line {
+  flex: 1;
+  height: 1px;
+  background: rgba(232, 194, 107, 0.35);
+}
+
+.pack-3d-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: center;
+}
+
+.pack-3d-emblem {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  mix-blend-mode: lighten;
+  filter: drop-shadow(0 0 10px rgba(232, 194, 107, 0.32));
+  pointer-events: none;
+}
+
+.pack-3d-title {
+  font-family: var(--font-pixel);
+  font-size: 9.5px;
+  line-height: 1.35;
+  color: var(--border-bright);
+}
+
+.pack-3d-sub {
+  font-family: var(--font-pixel);
+  font-size: 6.5px;
+  color: var(--text-muted);
+}
+
+.pack-3d-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--pack-glare-opacity);
+  background: radial-gradient(
+    circle at var(--pack-glare-x) var(--pack-glare-y),
+    rgba(255, 240, 190, 0.42) 0%,
+    rgba(255, 210, 120, 0.12) 34%,
+    transparent 65%
+  );
+  mix-blend-mode: screen;
+}
+
+/* Fase de rasgado y explosión por rareza */
+.card-pack-stage.is-tearing .pack-3d-rig {
+  animation: packCharge 0.48s ease-in-out forwards;
+}
+
+.card-pack-stage.is-tearing .pack-3d-seal-top {
+  animation: packRipTop 0.55s 0.22s ease-out forwards;
+}
+
+.pack-burst-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+.card-pack-stage.is-tearing .pack-burst-fx {
+  opacity: 1;
+}
+
+.pack-tear-beam {
+  position: absolute;
+  width: 0;
+  height: 4px;
+  top: 22%;
+  background: linear-gradient(90deg, transparent, #fff6cf, #ffe082, transparent);
+  box-shadow: 0 0 18px #ffe082;
+}
+
+.card-pack-stage.is-tearing .pack-tear-beam {
+  animation: packTearSweep 0.42s 0.18s ease-out forwards;
+}
+
+.pack-burst-flash {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255, 240, 195, 0.92), transparent 70%);
+}
+
+.card-pack-stage.is-tearing.best-rarity-rare .pack-burst-flash {
+  background: radial-gradient(circle, rgba(130, 235, 255, 0.95), rgba(45, 160, 225, 0.45) 45%, transparent 72%);
+}
+
+.card-pack-stage.is-tearing.best-rarity-epic .pack-burst-flash {
+  background: radial-gradient(circle, rgba(235, 175, 255, 0.98), rgba(155, 65, 225, 0.55) 48%, transparent 74%);
+}
+
+.card-pack-stage.is-tearing.best-rarity-mythic .pack-burst-flash {
+  background: radial-gradient(circle, #fff8d6 0%, rgba(255, 188, 66, 0.92) 38%, rgba(224, 62, 42, 0.55) 62%, transparent 78%);
+}
+
+.card-pack-stage.is-tearing .pack-burst-flash {
+  animation: packBurstFlash 0.65s 0.25s ease-out forwards;
+}
+
+.pack-burst-ring {
+  position: absolute;
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 3px solid #ffe082;
+  opacity: 0;
+}
+
+.best-rarity-rare .pack-burst-ring { border-color: #6ce3ff; }
+.best-rarity-epic .pack-burst-ring { border-color: #cf7dff; }
+.best-rarity-mythic .pack-burst-ring { border-color: #ffae38; box-shadow: 0 0 22px #ff6a2e; }
+
+.card-pack-stage.is-tearing .pack-burst-ring.ring-a {
+  animation: packBurstRing 0.62s 0.24s ease-out forwards;
+}
+.card-pack-stage.is-tearing .pack-burst-ring.ring-b {
+  animation: packBurstRing 0.68s 0.36s ease-out forwards;
+}
+
+.pack-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #ffe082;
+  opacity: 0;
+}
+
+.best-rarity-rare .pack-spark,
+.rarity-rare .pack-spark { background: #7be8ff; }
+.best-rarity-epic .pack-spark,
+.rarity-epic .pack-spark { background: #dc8aff; box-shadow: 0 0 8px #be52ff; }
+.best-rarity-mythic .pack-spark,
+.rarity-mythic .pack-spark { background: #ffd866; box-shadow: 0 0 10px #ff5a2b; width: 7px; height: 7px; }
+
+.card-pack-stage.is-tearing .pack-spark,
+.pack-reveal-slot.is-revealed .pack-spark {
+  animation: packSparkFly 0.62s var(--spark-delay, 0ms) ease-out forwards;
+}
+
+.pack-tearing-note {
+  font-family: var(--font-pixel);
+  font-size: 9px;
+  color: var(--accent-gold);
+}
+
+/* Fase 3: Revelación 3D carta por carta */
+.pack-reveal-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 12px;
 }
 
-.card-pack-option {
+.pack-reveal-slot {
+  height: 266px;
+  perspective: 900px;
+  animation: packCardEnter 0.34s calc(var(--deal-idx, 0) * 90ms) both ease-out;
+}
+
+.pack-reveal-card {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+}
+
+.pack-reveal-inner {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(0.22, 0.9, 0.32, 1);
+}
+
+.pack-reveal-slot.is-revealed .pack-reveal-inner {
+  transform: rotateY(180deg);
+}
+
+.pack-reveal-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
   padding: 8px;
-  gap: 6px;
-  min-height: 245px;
-  text-align: left;
   background: #180d12;
   border: 2px solid var(--border-gold);
 }
 
-.card-pack-option.card-type-attack { border-color: #b93c3c; }
-.card-pack-option.card-type-defense { border-color: #4c82b8; }
-.card-pack-option.card-type-tactic { border-color: #9c5ec2; }
-.card-pack-option.card-type-field { border-color: #529c50; }
+.pack-reveal-back {
+  padding: 8px;
+  background: linear-gradient(170deg, #1b0c13 0%, #10060a 100%);
+}
 
-.card-pack-option:hover,
-.card-pack-option.kbd-active {
-  transform: translateY(-4px);
-  border-color: var(--border-bright);
-  box-shadow: 0 0 14px rgba(242, 208, 107, 0.38);
+.pack-reveal-back.rarity-common { border-color: #8c7b6b; }
+.pack-reveal-back.rarity-rare {
+  border-color: #4dc4e8;
+  box-shadow: 0 0 16px rgba(77, 196, 232, 0.36);
+}
+.pack-reveal-back.rarity-epic {
+  border-color: #b46be8;
+  box-shadow: 0 0 22px rgba(180, 107, 232, 0.48);
+}
+.pack-reveal-back.rarity-mythic {
+  border-color: #ffc84d;
+  box-shadow: 0 0 26px rgba(255, 174, 52, 0.65), inset 0 0 14px rgba(224, 62, 42, 0.38);
+  animation: mythicPulse 1.3s ease-in-out infinite;
+}
+
+.pack-reveal-back-frame {
+  flex: 1;
+  border: 1px solid rgba(232, 194, 107, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.pack-reveal-back-logo {
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  mix-blend-mode: lighten;
+  pointer-events: none;
+}
+
+.pack-reveal-hint {
+  font-family: var(--font-pixel);
+  font-size: 7.5px;
+  color: var(--accent-gold);
+}
+
+.pack-reveal-front {
+  transform: rotateY(180deg);
+  gap: 6px;
+  overflow: hidden;
+}
+
+.pack-reveal-front.rarity-rare {
+  border-color: #54cef0;
+  box-shadow: 0 0 16px rgba(84, 206, 240, 0.32);
+}
+.pack-reveal-front.rarity-epic {
+  border-color: #ba73ed;
+  box-shadow: 0 0 22px rgba(186, 115, 237, 0.48);
+}
+.pack-reveal-front.rarity-mythic {
+  border-color: #ffd059;
+  box-shadow: 0 0 26px rgba(255, 190, 64, 0.62), inset 0 0 16px rgba(212, 68, 38, 0.25);
+}
+
+.pack-card-burst-fx {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
 }
 
 .card-pack-head {
@@ -6141,13 +6548,13 @@ html, body {
 
 .card-pack-owned {
   font-family: var(--font-pixel);
-  font-size: 7.5px;
-  color: var(--text-muted);
+  font-size: 7px;
+  color: var(--accent-gold);
 }
 
 .card-pack-art {
   width: 100%;
-  height: 110px;
+  height: 112px;
   background: #0c0508;
   border: 1px solid #593b37;
   display: flex;
@@ -6179,7 +6586,73 @@ html, body {
 .card-pack-footer {
   display: flex;
   justify-content: center;
+  gap: 10px;
 }
+
+@keyframes packCharge {
+  0% { transform: scale(1) rotateZ(0deg); }
+  25% { transform: scale(1.06) rotateZ(-3deg); }
+  55% { transform: scale(1.1) rotateZ(3deg); }
+  80% { transform: scale(1.13) rotateZ(-2deg); }
+  100% { transform: scale(1.16) rotateZ(0deg); opacity: 0.15; }
+}
+
+@keyframes packRipTop {
+  0% { transform: translateY(0) rotateZ(0deg); opacity: 1; }
+  100% { transform: translateY(-48px) rotateZ(-12deg); opacity: 0; }
+}
+
+@keyframes packTearSweep {
+  0% { width: 0; opacity: 1; }
+  70% { width: 320px; opacity: 1; }
+  100% { width: 360px; opacity: 0; }
+}
+
+@keyframes packBurstFlash {
+  0% { transform: scale(0.4); opacity: 1; }
+  65% { transform: scale(3.4); opacity: 0.85; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+
+@keyframes packBurstRing {
+  0% { transform: scale(0.5); opacity: 0.95; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+
+@keyframes packSparkFly {
+  0% { transform: rotate(var(--spark-angle)) translateX(0) scale(1.1); opacity: 1; }
+  100% { transform: rotate(var(--spark-angle)) translateX(var(--spark-dist)) scale(0.2); opacity: 0; }
+}
+
+@keyframes packCardEnter {
+  0% { transform: translateY(22px) scale(0.88); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes mythicPulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(255, 174, 52, 0.55), inset 0 0 12px rgba(224, 62, 42, 0.35); }
+  50% { box-shadow: 0 0 32px rgba(255, 224, 110, 0.85), inset 0 0 18px rgba(255, 92, 42, 0.55); }
+}
+
+@keyframes modalEpicShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-4px, -2px); }
+  80% { transform: translate(4px, 2px); }
+}
+
+@keyframes modalMythicShake {
+  0%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(-8px, 5px); }
+  30% { transform: translate(8px, -5px); }
+  45% { transform: translate(-7px, -4px); }
+  60% { transform: translate(7px, 4px); }
+  75% { transform: translate(-4px, 2px); }
+}
+
+.anim-epic-shake { animation: modalEpicShake 0.42s ease-out; }
+.anim-mythic-shake { animation: modalMythicShake 0.56s ease-out; }
 
 /* ===========================
    TIENDA DE CARTAS, HOGUERAS Y SANTUARIOS (v0.4.1)

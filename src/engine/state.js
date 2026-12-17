@@ -1,5 +1,5 @@
 import { AREA_KEYS, AREA_ORDER } from '../data/areas.js';
-import { CARDS, getStarterDeckForClass, rollCardPackChoices } from '../data/cards.js';
+import { CARDS, getStarterDeckForClass, rollBoosterPackCards, rollCardPackChoices } from '../data/cards.js';
 import { CLASSES, getDefaultHeroName } from '../data/classes.js';
 import { getItemData, getItemSellPrice, getWeaponUpgradeInfo } from '../data/items.js';
 import {
@@ -272,6 +272,34 @@ export function resetDeckToStarter(meta, classId) {
   if (!meta.classDecks) meta.classDecks = {};
   meta.classDecks[safeClass] = getStarterDeckForClass(safeClass);
   return { ok: true, deckSize: meta.classDecks[safeClass].length };
+}
+
+export function setActiveDeck(meta, classId, nextDeck) {
+  if (!meta || !Array.isArray(nextDeck)) return { ok: false, reason: 'invalid_deck' };
+  if (nextDeck.length < MIN_DECK_SIZE) {
+    return { ok: false, reason: 'deck_min_size', deckSize: nextDeck.length };
+  }
+  if (nextDeck.length > MAX_DECK_SIZE) {
+    return { ok: false, reason: 'deck_full', deckSize: nextDeck.length };
+  }
+
+  const counts = {};
+  for (const cardId of nextDeck) {
+    if (!CARDS[cardId]) return { ok: false, reason: 'invalid_card', cardId };
+    counts[cardId] = (counts[cardId] || 0) + 1;
+    if (counts[cardId] > MAX_CARD_COPIES) {
+      return { ok: false, reason: 'max_copies', cardId };
+    }
+    const owned = Math.max(0, Number(meta.cardCollection?.[cardId]) || 0);
+    if (counts[cardId] > owned) {
+      return { ok: false, reason: 'no_spare_copy', cardId };
+    }
+  }
+
+  const safeClass = classId === 'rogue' ? 'rogue' : 'berserker';
+  if (!meta.classDecks) meta.classDecks = {};
+  meta.classDecks[safeClass] = [...nextDeck];
+  return { ok: true, deckSize: nextDeck.length };
 }
 
 export function transmuteCardInDeck(
@@ -892,7 +920,7 @@ export function buyCardSingle(
   };
 }
 
-export function buyCardPack(inventory, poolKey, price, rng = Math.random) {
+export function buyCardPack(inventory, poolKeyOrPack, price, rng = Math.random) {
   if (!inventory || typeof inventory !== 'object') {
     return { bought: false, reason: 'invalid_inventory' };
   }
@@ -904,10 +932,14 @@ export function buyCardPack(inventory, poolKey, price, rng = Math.random) {
   }
 
   inventory.gold -= price;
-  const cardIds = rollCardPackChoices(poolKey, 3, rng);
+  const isBoosterObj =
+    poolKeyOrPack && typeof poolKeyOrPack === 'object' && poolKeyOrPack.weights;
+  const cardIds = isBoosterObj
+    ? rollBoosterPackCards(poolKeyOrPack, 3, rng)
+    : rollCardPackChoices(poolKeyOrPack, 3, rng);
   return {
     bought: true,
-    poolKey,
+    poolKey: isBoosterObj ? poolKeyOrPack.id : poolKeyOrPack,
     price,
     newGold: inventory.gold,
     cardIds,

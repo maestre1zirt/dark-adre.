@@ -43,6 +43,8 @@ import {
   saveToSlot,
 } from './engine/saveSlots.js';
 import {
+  MAX_CARD_COPIES,
+  MAX_DECK_SIZE,
   MIN_DECK_SIZE,
   SHRINE_PURGE_GOLD_REWARD,
   SHRINE_PURGE_KNOWLEDGE_REWARD,
@@ -71,6 +73,7 @@ import {
   removeCardFromDeck,
   resetDeckToStarter,
   sellItemFromInventory,
+  setActiveDeck,
   sortBackpack,
   syncPlayerDerivedStats,
   transmuteCardInDeck,
@@ -204,7 +207,9 @@ const app = {
   deckModalOpen: false,
   deckModalFilter: 'all',
   deckModalStatusMsg: '',
+  deckDraft: null,
   cardPackModalOpen: false,
+  cardPackController: null,
   heroModalOpen: false,
   shopModalOpen: false,
   shopTab: 'cards',
@@ -308,7 +313,12 @@ function closeModal() {
   app.modalOpen = false;
   app.inventoryModalOpen = false;
   app.deckModalOpen = false;
+  if (!app.cardInspectorReturnToDeck) {
+    app.deckDraft = null;
+  }
   app.cardPackModalOpen = false;
+  app.cardPackController?.destroy?.();
+  app.cardPackController = null;
   app.heroModalOpen = false;
   app.shopModalOpen = false;
   app.cardInspectorOpen = false;
@@ -376,39 +386,62 @@ function closeCardInspector() {
   }
 }
 
+function tryCloseDeckBuilder() {
+  const draft = Array.isArray(app.deckDraft)
+    ? app.deckDraft
+    : getActiveDeck(app.meta, app.selectedClassId);
+  if (draft.length < MIN_DECK_SIZE) {
+    soundEngine.playSfx('blocked');
+    const missing = MIN_DECK_SIZE - draft.length;
+    app.deckModalStatusMsg = `Faltan ${missing} carta(s) para salir (mín. ${MIN_DECK_SIZE}).`;
+    renderDeckBuilderOverlay();
+    return false;
+  }
+  setActiveDeck(app.meta, app.selectedClassId, draft);
+  app.deckDraft = null;
+  soundEngine.playSfx('ui_click');
+  closeModal();
+  renderAll();
+  return true;
+}
+
 function renderDeckBuilderOverlay() {
   if (!app.deckModalOpen) return;
+  if (!Array.isArray(app.deckDraft)) {
+    app.deckDraft = [...getActiveDeck(app.meta, app.selectedClassId)];
+  }
   const variant = getClassVariant(app.selectedClassId, app.selectedGender);
   const displayName = (app.heroName || '').trim() || variant.defaultName;
+  const collectionCounts = getCardCollectionCounts(app.meta);
+
   renderDeckBuilderModal(
     dom.modalOverlay,
     {
       heroName: displayName,
       classTitle: variant.classTitle,
       classId: app.selectedClassId,
-      activeDeck: getActiveDeck(app.meta, app.selectedClassId),
-      collection: getCardCollectionCounts(app.meta),
+      activeDeck: app.deckDraft,
+      collection: collectionCounts,
       filter: app.deckModalFilter || 'all',
       statusMsg: app.deckModalStatusMsg || '',
-      showLegacyBagBtn: true,
     },
     {
       onClose: () => {
+        tryCloseDeckBuilder();
+      },
+      onClearDeck: () => {
+        app.deckDraft = [];
+        app.deckModalStatusMsg = `Mazo vaciado (0/${MAX_DECK_SIZE}). Elige al menos ${MIN_DECK_SIZE} cartas para salir.`;
         soundEngine.playSfx('ui_click');
-        closeModal();
-        renderAll();
+        renderDeckBuilderOverlay();
       },
       onResetDeck: () => {
         resetDeckToStarter(app.meta, app.selectedClassId);
-        app.deckModalStatusMsg = 'Mazo restaurado a su composición inicial (12 cartas).';
+        app.deckDraft = [...getActiveDeck(app.meta, app.selectedClassId)];
+        app.deckModalStatusMsg = `Mazo restaurado a su composición base (${app.deckDraft.length} cartas).`;
         soundEngine.playSfx('upgrade');
         renderAll();
         renderDeckBuilderOverlay();
-      },
-      onOpenLegacyBag: () => {
-        soundEngine.playSfx('ui_click');
-        app.deckModalOpen = false;
-        openInventoryModal(null);
       },
       onChangeFilter: (filter) => {
         app.deckModalFilter = filter;
@@ -416,31 +449,45 @@ function renderDeckBuilderOverlay() {
         renderDeckBuilderOverlay();
       },
       onAddCard: (cardId) => {
-        const res = addCardToDeck(app.meta, app.selectedClassId, cardId);
-        if (!res.ok) {
+        const draft = app.deckDraft;
+        const owned = Math.max(0, Number(collectionCounts[cardId]) || 0);
+        const inDeck = draft.filter((id) => id === cardId).length;
+        if (draft.length >= MAX_DECK_SIZE) {
           soundEngine.playSfx('blocked');
-          app.deckModalStatusMsg =
-            res.reason === 'deck_full'
-              ? 'El mazo alcanzó el máximo de 16 cartas.'
-              : res.reason === 'max_copies'
-                ? 'Máximo 3 copias de la misma carta en el mazo.'
-                : 'No tienes copias libres en tu colección.';
+          app.deckModalStatusMsg = `El mazo alcanzó el máximo de ${MAX_DECK_SIZE} cartas.`;
+        } else if (inDeck >= MAX_CARD_COPIES) {
+          soundEngine.playSfx('blocked');
+          app.deckModalStatusMsg = `Máximo ${MAX_CARD_COPIES} copias de la misma carta en el mazo.`;
+        } else if (inDeck >= owned) {
+          soundEngine.playSfx('blocked');
+          app.deckModalStatusMsg = 'No tienes más copias libres en tu colección.';
         } else {
+          draft.push(cardId);
+          if (draft.length >= MIN_DECK_SIZE) {
+            setActiveDeck(app.meta, app.selectedClassId, draft);
+          }
           soundEngine.playSfx('equip');
-          app.deckModalStatusMsg = `Carta añadida (${res.deckSize}/16).`;
+          app.deckModalStatusMsg = `Carta añadida (${draft.length}/${MAX_DECK_SIZE}).`;
         }
         renderAll();
         renderDeckBuilderOverlay();
       },
       onRemoveCard: (cardId) => {
-        const res = removeCardFromDeck(app.meta, app.selectedClassId, cardId);
-        if (!res.ok) {
+        const draft = app.deckDraft;
+        const idx = draft.lastIndexOf(cardId);
+        if (idx === -1) {
           soundEngine.playSfx('blocked');
-          app.deckModalStatusMsg = 'El mazo debe tener al menos 10 cartas.';
-        } else {
-          soundEngine.playSfx('ui_click');
-          app.deckModalStatusMsg = `Carta retirada (${res.deckSize}/16).`;
+          return;
         }
+        draft.splice(idx, 1);
+        if (draft.length >= MIN_DECK_SIZE) {
+          setActiveDeck(app.meta, app.selectedClassId, draft);
+          app.deckModalStatusMsg = `Carta retirada (${draft.length}/${MAX_DECK_SIZE}).`;
+        } else {
+          const missing = MIN_DECK_SIZE - draft.length;
+          app.deckModalStatusMsg = `Faltan ${missing} carta(s) para el mínimo (${MIN_DECK_SIZE}).`;
+        }
+        soundEngine.playSfx('ui_click');
         renderAll();
         renderDeckBuilderOverlay();
       },
@@ -461,6 +508,10 @@ function openDeckBuilderModal() {
   app.shopModalOpen = false;
   app.cardInspectorOpen = false;
   app.deckModalOpen = true;
+  app.cardInspectorReturnToDeck = false;
+  if (!Array.isArray(app.deckDraft)) {
+    app.deckDraft = [...getActiveDeck(app.meta, app.selectedClassId)];
+  }
   app.deckModalStatusMsg = '';
   soundEngine.playSfx('ui_click');
   dom.modalOverlay.classList.remove('hidden');
@@ -586,10 +637,10 @@ function openHeroSheetModal() {
 
 function openCardPackModal({
   title = 'SOBRE DE CARTAS',
-  subtitle = 'Elige 1 carta para incorporarla a tu Colección y Mazo.',
+  subtitle = 'Gira el sobre en 3D o pulsa ABRIR para revelar tus 3 cartas.',
   rewardLine = '',
+  packTier = 'bronze',
   cardIds = [],
-  skipGoldBonus = 8,
   onResolved = null,
 } = {}) {
   app.modalOpen = true;
@@ -600,35 +651,35 @@ function openCardPackModal({
   app.cardPackModalOpen = true;
 
   const activeClassId = app.run?.classId || app.selectedClassId;
-  renderCardPackModal(
+  app.cardPackController = renderCardPackModal(
     dom.modalOverlay,
     {
       title,
       subtitle,
       rewardLine,
+      packTier,
       cardIds,
       ownedCounts: getCardCollectionCounts(app.meta),
       deckSize: getActiveDeck(app.meta, activeClassId).length,
-      skipGoldBonus,
     },
     {
-      onPickCard: (cardId) => {
-        const added = addCardToCollection(app.meta, cardId, {
-          autoAddToClassId: activeClassId,
-        });
+      onPlaySfx: (sfxName) => soundEngine.playSfx(sfxName),
+      onCollectAll: (pickedIds) => {
+        const results = pickedIds.map((cardId) =>
+          addCardToCollection(app.meta, cardId, {
+            autoAddToClassId: activeClassId,
+          })
+        );
         soundEngine.playSfx('upgrade');
         closeModal();
-        onResolved?.({ skipped: false, cardId, ...added });
-      },
-      onSkip: (bonusGold) => {
-        if (app.run?.player) {
-          app.run.player.gold += bonusGold;
-        } else {
-          app.inventory.gold = (app.inventory.gold || 0) + bonusGold;
-        }
-        soundEngine.playSfx('ui_click');
-        closeModal();
-        onResolved?.({ skipped: true, bonusGold });
+        onResolved?.({
+          skipped: false,
+          cardIds: pickedIds,
+          cardId: pickedIds[pickedIds.length - 1] || null,
+          addedCount: results.length,
+          addedToDeck: results.some((r) => r.addedToDeck),
+          results,
+        });
       },
     }
   );
@@ -1321,7 +1372,7 @@ function renderShopModalOverlay() {
       onBuyCardPack: (packId) => {
         const pack = CARD_SHOP_PACKS.find((p) => p.id === packId);
         if (!pack) return;
-        const res = buyCardPack(app.inventory, pack.poolKey, pack.price);
+        const res = buyCardPack(app.inventory, pack, pack.price);
         if (!res.bought) {
           soundEngine.playSfx('blocked');
           app.shopStatusMsg = `Oro insuficiente: necesitas ${res.cost} Oro para ${pack.name}.`;
@@ -1332,19 +1383,17 @@ function renderShopModalOverlay() {
         app.shopModalOpen = false;
         openCardPackModal({
           title: pack.name.toUpperCase(),
-          subtitle: 'Elige 1 carta para tu Colección y Mazo, o cámbiala por Oro.',
+          subtitle: 'Gira el sobre en 3D o pulsa ABRIR para revelar tus 3 cartas.',
           rewardLine: `Sobre adquirido por ${pack.price} Oro · Oro restante: ${res.newGold}`,
+          packTier: pack.tier || 'bronze',
           cardIds: res.cardIds,
-          skipGoldBonus: 10,
           onResolved: (packRes) => {
-            if (packRes.skipped) {
-              app.tavernNotice = `Cambiaste ${pack.name} por +${packRes.bonusGold} Oro.`;
-              app.shopStatusMsg = `Sobre cambiado por +${packRes.bonusGold} Oro.`;
-            } else {
-              const cardName = getCardData(packRes.cardId)?.name || 'Carta';
-              app.tavernNotice = `¡${cardName} añadida desde ${pack.name}!`;
-              app.shopStatusMsg = `¡Obtuviste ${cardName}${packRes.addedToDeck ? ' (añadida al Mazo)' : ' (en Colección)'}!`;
-            }
+            const names = (packRes.cardIds || [])
+              .map((id) => getCardData(id)?.name)
+              .filter(Boolean)
+              .join(', ');
+            app.tavernNotice = `¡Obtuviste 3 cartas en ${pack.name}: ${names}!`;
+            app.shopStatusMsg = `¡Guardaste 3 cartas: ${names}!`;
             app.shopModalOpen = true;
             app.modalOpen = true;
             dom.modalOverlay.classList.remove('hidden');
@@ -3275,7 +3324,11 @@ function moveOrConfirmScope(scope, action) {
 
 function handleUnifiedAction(action) {
   if (action === 'inventory') {
-    if (app.deckModalOpen || app.heroModalOpen) {
+    if (app.deckModalOpen) {
+      tryCloseDeckBuilder();
+      return true;
+    }
+    if (app.heroModalOpen) {
       soundEngine.playSfx('ui_click');
       closeModal();
       renderAll();
@@ -3314,7 +3367,11 @@ function handleUnifiedAction(action) {
   }
 
   if (action === 'cancel') {
-    if (app.deckModalOpen || app.heroModalOpen) {
+    if (app.deckModalOpen) {
+      tryCloseDeckBuilder();
+      return true;
+    }
+    if (app.heroModalOpen) {
       soundEngine.playSfx('ui_click');
       closeModal();
       renderAll();
@@ -3435,6 +3492,20 @@ function handleUnifiedAction(action) {
         return true;
       }
       return false;
+    }
+    if (app.cardPackModalOpen && app.cardPackController) {
+      const packPhase = app.cardPackController.getPhase?.();
+      if (packPhase === 'sealed') {
+        if (action === 'up') { app.cardPackController.tiltBy(18, 0); return true; }
+        if (action === 'down') { app.cardPackController.tiltBy(-18, 0); return true; }
+        if (action === 'left') { app.cardPackController.tiltBy(0, -28); return true; }
+        if (action === 'right') { app.cardPackController.tiltBy(0, 28); return true; }
+      }
+      if (action === 'confirm' || action === 'quickAction') {
+        app.cardPackController.triggerPrimary();
+        return true;
+      }
+      return true;
     }
     if (app.inventoryModalOpen) {
       if (action === 'quickAction') {
@@ -3688,6 +3759,49 @@ window.addEventListener('keydown', (e) => {
       soundEngine.playSfx('ui_click');
       return;
     }
+  }
+
+  if (app.modalOpen && app.cardPackModalOpen && app.cardPackController) {
+    const packPhase = app.cardPackController.getPhase?.();
+    if (packPhase === 'sealed') {
+      if (key === 'w' || key === 'arrowup') {
+        e.preventDefault();
+        app.cardPackController.tiltBy(18, 0);
+        return;
+      }
+      if (key === 's' || key === 'arrowdown') {
+        e.preventDefault();
+        app.cardPackController.tiltBy(-18, 0);
+        return;
+      }
+      if (key === 'a' || key === 'arrowleft') {
+        e.preventDefault();
+        app.cardPackController.tiltBy(0, -28);
+        return;
+      }
+      if (key === 'd' || key === 'arrowright') {
+        e.preventDefault();
+        app.cardPackController.tiltBy(0, 28);
+        return;
+      }
+      if (key === 'r') {
+        e.preventDefault();
+        app.cardPackController.resetTilt();
+        soundEngine.playSfx('ui_click');
+        return;
+      }
+    }
+    if (packPhase === 'reveal' && (key === '1' || key === '2' || key === '3')) {
+      e.preventDefault();
+      app.cardPackController.revealIndex(Number(key) - 1);
+      return;
+    }
+    if (isModalConfirmKey(key)) {
+      e.preventDefault();
+      app.cardPackController.triggerPrimary();
+      return;
+    }
+    return;
   }
 
   const navDelta = getModalNavDelta(key);

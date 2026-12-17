@@ -1,4 +1,4 @@
-import { getCardCatalogIds, getCardData } from '../data/cards.js';
+import { getCardCatalogIds, getCardData, getCardRarityInfo } from '../data/cards.js';
 import { MAX_CARD_COPIES, MAX_DECK_SIZE, MIN_DECK_SIZE } from '../engine/state.js';
 import { iconImgHtml } from './sprites.js';
 
@@ -51,8 +51,9 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
     .filter(({ card }) => filter === 'all' || card.type === filter)
     .sort(sortByCostThenCatalog);
 
-  const canRemoveAny = activeDeck.length > MIN_DECK_SIZE;
   const isFull = activeDeck.length >= MAX_DECK_SIZE;
+  const missingCount = Math.max(0, MIN_DECK_SIZE - activeDeck.length);
+  const canClose = missingCount === 0;
   const fillPct = Math.min(100, Math.round((activeDeck.length / MAX_DECK_SIZE) * 100));
 
   container.innerHTML = `
@@ -61,8 +62,8 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
         <div class="deck-head-left">
           <div class="modal-title" style="margin:0;text-align:left;">MI MAZO · ${heroName.toUpperCase()}</div>
           <div class="deck-summary-chips">
-            <span class="deck-count-pill">${activeDeck.length} / ${MAX_DECK_SIZE} CARTAS</span>
-            <span class="deck-rule-note">${classTitle} · Mín. ${MIN_DECK_SIZE} · Máx. ${MAX_CARD_COPIES}/carta</span>
+            <span class="deck-count-pill ${canClose ? '' : 'is-invalid'}">${activeDeck.length} / ${MAX_DECK_SIZE} CARTAS</span>
+            <span class="deck-rule-note">${classTitle} · Mín. ${MIN_DECK_SIZE} al salir · Máx. ${MAX_CARD_COPIES}/carta</span>
             <span class="card-type-chip attack">ATQ ${typeCounts.attack}</span>
             <span class="card-type-chip defense">DEF ${typeCounts.defense}</span>
             <span class="card-type-chip tactic">TÁC ${typeCounts.tactic}</span>
@@ -70,8 +71,16 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
           </div>
         </div>
         <div class="deck-head-actions">
+          <button id="deck-clear-btn" class="retro-btn" type="button" ${activeDeck.length === 0 ? 'disabled' : ''}>VACIAR</button>
           <button id="deck-reset-btn" class="retro-btn" type="button">RESTAURAR</button>
-          <button id="deck-close-btn" class="retro-btn primary" type="button">CERRAR [ESC]</button>
+          <button
+            id="deck-close-btn"
+            class="retro-btn ${canClose ? 'primary' : ''}"
+            type="button"
+            ${canClose ? '' : `disabled title="Necesitas al menos ${MIN_DECK_SIZE} cartas en el mazo para salir"`}
+          >
+            ${canClose ? 'CERRAR [ESC]' : `FALTAN ${missingCount} CARTAS`}
+          </button>
         </div>
       </div>
 
@@ -93,8 +102,9 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
                 : `<div class="deck-cards-grid">
                     ${ownedEntries
                       .map(({ card, owned, inDeck }) => {
+                        const rarityInfo = getCardRarityInfo(card.rarity);
                         const canAdd = !isFull && inDeck < owned && inDeck < MAX_CARD_COPIES;
-                        const canRemove = inDeck > 0 && canRemoveAny;
+                        const canRemove = inDeck > 0;
                         const addReason = isFull
                           ? `Mazo lleno (${MAX_DECK_SIZE} máx.)`
                           : inDeck >= MAX_CARD_COPIES
@@ -103,16 +113,13 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
                               ? 'Todas tus copias ya están en el mazo'
                               : 'Añadir 1 copia al mazo';
                         const removeReason =
-                          inDeck <= 0
-                            ? 'No está en el mazo'
-                            : !canRemoveAny
-                              ? `Mínimo ${MIN_DECK_SIZE} cartas en el mazo`
-                              : 'Quitar 1 copia del mazo';
+                          inDeck <= 0 ? 'No está en el mazo' : 'Quitar 1 copia del mazo';
                         return `
-                          <article class="deck-card-tile type-${card.type} ${inDeck > 0 ? 'in-deck' : ''}">
+                          <article class="deck-card-tile type-${card.type} rarity-border-${rarityInfo.id} ${inDeck > 0 ? 'in-deck' : ''}">
                             <div class="deck-card-top">
                               <span class="deck-card-cost">${card.cost}⚡</span>
                               <span class="deck-card-type">${card.typeLabel}</span>
+                              <span class="rarity-badge rarity-${rarityInfo.id}">${rarityInfo.label}</span>
                               <button class="retro-btn deck-3d-btn" data-deck-inspect="${card.id}" type="button" title="Inspeccionar en 3D">3D</button>
                             </div>
 
@@ -155,15 +162,15 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
         <aside class="deck-sidebar-col panel">
           <div class="deck-sidebar-head">
             <span class="deck-col-title">TU BARAJA</span>
-            <span class="deck-sidebar-count">${activeDeck.length}/${MAX_DECK_SIZE}</span>
+            <span class="deck-sidebar-count ${canClose ? '' : 'is-invalid'}">${activeDeck.length}/${MAX_DECK_SIZE}</span>
           </div>
           <div class="deck-cap-bar" aria-hidden="true">
-            <div class="deck-cap-fill" style="width:${fillPct}%"></div>
+            <div class="deck-cap-fill ${canClose ? '' : 'is-invalid'}" style="width:${fillPct}%"></div>
           </div>
           <div class="deck-sidebar-list">
             ${
               activeEntries.length === 0
-                ? '<div class="muted-text" style="padding:10px;">Sin cartas en el mazo.</div>'
+                ? `<div class="muted-text" style="padding:10px;font-size:16px;">Mazo vacío. Elige al menos ${MIN_DECK_SIZE} cartas para poder salir.</div>`
                 : activeEntries
                     .map(
                       ({ card, count }) => `
@@ -178,8 +185,7 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
                             class="retro-btn deck-list-rm"
                             data-deck-remove="${card.id}"
                             type="button"
-                            ${canRemoveAny ? '' : 'disabled'}
-                            title="${canRemoveAny ? 'Quitar 1 copia' : `Mínimo ${MIN_DECK_SIZE} cartas`}"
+                            title="Quitar 1 copia"
                           >−</button>
                         </div>
                       `
@@ -187,7 +193,13 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
                     .join('')
             }
           </div>
-          <div class="deck-sidebar-foot">Pulsa una ilustración o [3D] para girar la carta.</div>
+          <div class="deck-sidebar-foot">
+            ${
+              canClose
+                ? 'Pulsa una ilustración o [3D] para girar la carta.'
+                : `Añade ${missingCount} carta(s) más para completar el mínimo (${MIN_DECK_SIZE}).`
+            }
+          </div>
         </aside>
       </div>
     </div>
@@ -196,6 +208,7 @@ export function renderDeckBuilderModal(container, state, handlers = {}) {
   container.classList.remove('hidden');
 
   container.querySelector('#deck-close-btn')?.addEventListener('click', () => handlers.onClose?.());
+  container.querySelector('#deck-clear-btn')?.addEventListener('click', () => handlers.onClearDeck?.());
   container.querySelector('#deck-reset-btn')?.addEventListener('click', () => handlers.onResetDeck?.());
   container.querySelectorAll('[data-deck-filter]').forEach((btn) => {
     btn.addEventListener('click', () => handlers.onChangeFilter?.(btn.dataset.deckFilter));

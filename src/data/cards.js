@@ -91,6 +91,31 @@ export const FIELD_EFFECTS = {
   },
 };
 
+export const CARD_RARITIES = {
+  common: { id: 'common', label: 'COMÚN', rank: 1 },
+  rare: { id: 'rare', label: 'RARA', rank: 2 },
+  epic: { id: 'epic', label: 'ÉPICA', rank: 3 },
+  mythic: { id: 'mythic', label: 'MÍTICA', rank: 4 },
+};
+
+export function getCardRarityInfo(rarityKey = 'common') {
+  return CARD_RARITIES[rarityKey] || CARD_RARITIES.common;
+}
+
+export function getHighestRarity(cardIds = []) {
+  let best = 'common';
+  let bestRank = 0;
+  for (const id of cardIds) {
+    const card = CARDS[id];
+    const info = getCardRarityInfo(card?.rarity || 'common');
+    if (info.rank > bestRank) {
+      bestRank = info.rank;
+      best = info.id;
+    }
+  }
+  return best;
+}
+
 export const CARDS = {
   // === ATAQUE ===
   strike: {
@@ -98,6 +123,7 @@ export const CARDS = {
     name: 'Tajo Firme',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'common',
     cost: 1,
     icon: 'sword',
     art: 'assets/cards/card-strike.jpg',
@@ -110,6 +136,7 @@ export const CARDS = {
     name: 'Corte Doble',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'common',
     cost: 1,
     icon: 'dagger',
     art: 'assets/cards/card-twin-slash.jpg',
@@ -122,6 +149,7 @@ export const CARDS = {
     name: 'Estocada Perforante',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'common',
     cost: 1,
     icon: 'spear',
     art: 'assets/cards/card-pierce-thrust.jpg',
@@ -135,6 +163,7 @@ export const CARDS = {
     name: 'Hachazo Desgarrador',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'rare',
     cost: 2,
     icon: 'axe',
     art: 'assets/cards/card-savage-cleave.jpg',
@@ -148,6 +177,7 @@ export const CARDS = {
     name: 'Hoja Ponzoñosa',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'rare',
     cost: 1,
     icon: 'potion_green',
     art: 'assets/cards/card-venom-fang.jpg',
@@ -161,6 +191,7 @@ export const CARDS = {
     name: 'Ejecución Brutal',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'mythic',
     cost: 2,
     icon: 'greatsword',
     art: 'assets/cards/card-execution-edge.jpg',
@@ -176,6 +207,7 @@ export const CARDS = {
     name: 'Emboscada Letal',
     type: 'attack',
     typeLabel: 'ATAQUE',
+    rarity: 'epic',
     cost: 2,
     icon: 'abyss_blade',
     art: 'assets/cards/card-shadow-ambush.jpg',
@@ -194,6 +226,7 @@ export const CARDS = {
     name: 'Guardia de Acero',
     type: 'defense',
     typeLabel: 'DEFENSA',
+    rarity: 'common',
     cost: 1,
     icon: 'shield',
     art: 'assets/cards/card-iron-guard.jpg',
@@ -205,6 +238,7 @@ export const CARDS = {
     name: 'Muro de Hierro',
     type: 'defense',
     typeLabel: 'DEFENSA',
+    rarity: 'epic',
     cost: 2,
     icon: 'armor_heavy',
     art: 'assets/cards/card-bastion-wall.jpg',
@@ -217,6 +251,7 @@ export const CARDS = {
     name: 'Parry y Réplica',
     type: 'defense',
     typeLabel: 'BLOQUEO',
+    rarity: 'rare',
     cost: 1,
     icon: 'armor_warden',
     art: 'assets/cards/card-riposte-stance.jpg',
@@ -229,6 +264,7 @@ export const CARDS = {
     name: 'Manto de Sombra',
     type: 'defense',
     typeLabel: 'BLOQUEO',
+    rarity: 'rare',
     cost: 1,
     icon: 'armor_cloak',
     art: 'assets/cards/card-evasive-veil.jpg',
@@ -243,6 +279,7 @@ export const CARDS = {
     name: 'Grito de Furia',
     type: 'tactic',
     typeLabel: 'TÁCTICA',
+    rarity: 'rare',
     cost: 1,
     icon: 'crit',
     art: 'assets/cards/card-battle-fury.jpg',
@@ -255,6 +292,7 @@ export const CARDS = {
     name: 'Maldición de Niebla',
     type: 'tactic',
     typeLabel: 'NERFEO',
+    rarity: 'epic',
     cost: 1,
     icon: 'amulet_cursed',
     art: 'assets/cards/card-hex-weakness.jpg',
@@ -267,6 +305,7 @@ export const CARDS = {
     name: 'Chispa Táctica',
     type: 'tactic',
     typeLabel: 'TÁCTICA',
+    rarity: 'common',
     cost: 0,
     icon: 'energy',
     art: 'assets/cards/card-spark-surge.jpg',
@@ -279,6 +318,7 @@ export const CARDS = {
     name: 'Pacto Carmesí',
     type: 'tactic',
     typeLabel: 'TÁCTICA',
+    rarity: 'mythic',
     cost: 0,
     icon: 'potion_red',
     art: 'assets/cards/card-blood-pact.jpg',
@@ -294,6 +334,7 @@ export const CARDS = {
     name: 'Campo: Hoguera',
     type: 'field',
     typeLabel: 'CAMPO',
+    rarity: 'rare',
     cost: 1,
     icon: 'campfire',
     art: 'assets/cards/card-field-hearth.jpg',
@@ -305,6 +346,7 @@ export const CARDS = {
     name: 'Campo: Niebla Carmesí',
     type: 'field',
     typeLabel: 'CAMPO',
+    rarity: 'mythic',
     cost: 1,
     icon: 'amulet_blood',
     art: 'assets/cards/card-field-crimson.jpg',
@@ -316,6 +358,7 @@ export const CARDS = {
     name: 'Campo: Páramo Férreo',
     type: 'field',
     typeLabel: 'CAMPO',
+    rarity: 'epic',
     cost: 1,
     icon: 'rock_crag',
     art: 'assets/cards/card-field-iron.jpg',
@@ -327,6 +370,7 @@ export const CARDS = {
     name: 'Campo: Ciénaga',
     type: 'field',
     typeLabel: 'CAMPO',
+    rarity: 'epic',
     cost: 1,
     icon: 'ring_mist',
     art: 'assets/cards/card-field-mire.jpg',
@@ -858,38 +902,98 @@ export function getCampfireBlessing(id) {
 
 export const CARD_SHOP_PACKS = [
   {
-    id: 'pack_ash',
+    id: 'pack_apprentice',
     poolKey: 'ash_valley',
-    name: 'Sobre: Valle de Ceniza',
-    desc: 'Elige 1 entre 3 cartas tácticas del Valle de Ceniza.',
-    price: 18,
-    tag: 'SOBRE · 3 CARTAS',
+    tier: 'bronze',
+    name: 'Sobre del Aprendiz',
+    desc: '3 cartas aleatorias. Ideal para ampliar tu colección.',
+    price: 15,
+    tag: '3 CARTAS · COMÚN / RARA',
+    weights: { common: 0.56, rare: 0.30, epic: 0.11, mythic: 0.03 },
+    guaranteedMinRarity: 'common',
   },
   {
-    id: 'pack_mire',
+    id: 'pack_veteran',
     poolKey: 'shadow_mire',
-    name: 'Sobre: Ciénaga Sombría',
-    desc: 'Elige 1 entre 3 cartas de veneno, emboscada y ciénaga.',
+    tier: 'silver',
+    name: 'Sobre del Veterano',
+    desc: '3 cartas aleatorias con al menos 1 Rara o superior.',
     price: 24,
-    tag: 'SOBRE · 3 CARTAS',
+    tag: '3 CARTAS · 1+ RARA',
+    weights: { common: 0.34, rare: 0.40, epic: 0.20, mythic: 0.06 },
+    guaranteedMinRarity: 'rare',
   },
   {
-    id: 'pack_iron',
+    id: 'pack_elite',
     poolKey: 'iron_barrens',
-    name: 'Sobre: Páramo Férreo',
-    desc: 'Elige 1 entre 3 cartas pesadas de escudo, acero y furia.',
-    price: 24,
-    tag: 'SOBRE · 3 CARTAS',
+    tier: 'amethyst',
+    name: 'Sobre de la Élite',
+    desc: '3 cartas de alto rango con al menos 1 Épica garantizada.',
+    price: 36,
+    tag: '3 CARTAS · 1+ ÉPICA',
+    weights: { common: 0.18, rare: 0.38, epic: 0.32, mythic: 0.12 },
+    guaranteedMinRarity: 'epic',
   },
   {
-    id: 'pack_abyss',
+    id: 'pack_mythic',
     poolKey: 'abyss_citadel',
-    name: 'Sobre: Ciudadela Abisal',
-    desc: 'Elige 1 entre 3 cartas letales, campos y pactos oscuros.',
-    price: 32,
-    tag: 'SOBRE RARO · 3 CARTAS',
+    tier: 'crimson',
+    name: 'Sobre Mítico del Rescoldo',
+    desc: '3 cartas selectas con altísima probabilidad Mítica.',
+    price: 50,
+    tag: '3 CARTAS · ÉPICA / MÍTICA',
+    weights: { common: 0.08, rare: 0.27, epic: 0.40, mythic: 0.25 },
+    guaranteedMinRarity: 'epic',
   },
 ];
+
+export function rollBoosterPackCards(packOrId = 'pack_apprentice', count = 3, rng = Math.random) {
+  const spec =
+    typeof packOrId === 'string'
+      ? CARD_SHOP_PACKS.find((p) => p.id === packOrId) || CARD_SHOP_PACKS[0]
+      : packOrId || CARD_SHOP_PACKS[0];
+  const weights = spec.weights || { common: 0.56, rare: 0.3, epic: 0.11, mythic: 0.03 };
+  const minRarity = spec.guaranteedMinRarity || 'common';
+  const minRank = getCardRarityInfo(minRarity).rank;
+
+  const byRarity = { common: [], rare: [], epic: [], mythic: [] };
+  for (const card of Object.values(CARDS)) {
+    const r = byRarity[card.rarity] ? card.rarity : 'common';
+    byRarity[r].push(card.id);
+  }
+
+  const pickRarityKey = (allowBelowMin = true) => {
+    const entries = Object.entries(weights).filter(([rKey]) => {
+      if (!byRarity[rKey] || byRarity[rKey].length === 0) return false;
+      return allowBelowMin || getCardRarityInfo(rKey).rank >= minRank;
+    });
+    const total = entries.reduce((acc, [, w]) => acc + Math.max(0, w), 0);
+    if (total <= 0) return minRarity;
+    let roll = rng() * total;
+    for (const [rKey, w] of entries) {
+      roll -= Math.max(0, w);
+      if (roll <= 0) return rKey;
+    }
+    return entries[entries.length - 1][0];
+  };
+
+  const picked = [];
+  for (let i = 0; i < count; i += 1) {
+    const mustHitMin =
+      i === count - 1 &&
+      !picked.some((id) => getCardRarityInfo(CARDS[id]?.rarity).rank >= minRank);
+    const chosenRarity = pickRarityKey(!mustHitMin);
+    const allEligible = byRarity[chosenRarity]?.length ? byRarity[chosenRarity] : Object.keys(CARDS);
+    const fresh = allEligible.filter((id) => !picked.includes(id));
+    const pool = fresh.length > 0 ? fresh : allEligible;
+    const cardId = pool[Math.floor(rng() * pool.length)] || Object.keys(CARDS)[0];
+    picked.push(cardId);
+  }
+
+  return picked.sort(
+    (a, b) => getCardRarityInfo(CARDS[a]?.rarity).rank - getCardRarityInfo(CARDS[b]?.rarity).rank
+  );
+}
 
 export const CARD_SHOP_SINGLES = [
   { cardId: 'spark_surge', price: 16 },

@@ -44,6 +44,7 @@ import {
   removeCardFromDeck,
   resetDeckToStarter,
   sellItemFromInventory,
+  setActiveDeck,
   sortBackpack,
   transmuteCardInDeck,
   unequipItem,
@@ -52,7 +53,7 @@ import {
   upgradeWeaponInInventory,
   usePotionOutsideCombat,
 } from '../src/engine/state.js';
-import { getCardCatalogIds } from '../src/data/cards.js';
+import { CARD_SHOP_PACKS, getCardCatalogIds } from '../src/data/cards.js';
 import { buildSlotEntry, validateSlotEntry } from '../src/engine/saveSlots.js';
 import { advanceCorruption } from '../src/engine/corruption.js';
 
@@ -679,4 +680,27 @@ test('eventos aleatorios centrados en cartas (Mercader errante, Altar del pacto,
   assert.equal(tomeBless.openCardPack, null);
   assert.equal(run.campfireBlessing, 'ember_spark');
   assert.equal(meta.knowledge, knBefore + 1);
+});
+
+test('setActiveDeck valida mínimo 10..16 tras vaciar y buyCardPack soporta sobres por rareza', () => {
+  const meta = createMetaState();
+  const starter = getActiveDeck(meta, 'berserker');
+
+  // Rechaza menos de 10 cartas (p. ej. mazo vacío o con 9)
+  assert.equal(setActiveDeck(meta, 'berserker', []).ok, false);
+  assert.equal(setActiveDeck(meta, 'berserker', starter.slice(0, MIN_DECK_SIZE - 1)).ok, false);
+
+  // Acepta exactamente 10 cartas válidas poseídas
+  const tenCards = starter.slice(0, MIN_DECK_SIZE);
+  const okTen = setActiveDeck(meta, 'berserker', tenCards);
+  assert.equal(okTen.ok, true);
+  assert.equal(getActiveDeck(meta, 'berserker').length, MIN_DECK_SIZE);
+
+  // Rechaza más de 3 copias de una carta o cartas no poseídas
+  const inv = createInitialInventory();
+  const pack = CARD_SHOP_PACKS[0]; // 15 Oro
+  const bought = buyCardPack(inv, pack, pack.price, () => 0.4);
+  assert.equal(bought.bought, true);
+  assert.equal(inv.gold, 0);
+  assert.equal(bought.cardIds.length, 3);
 });

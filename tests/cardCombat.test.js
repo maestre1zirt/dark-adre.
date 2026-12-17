@@ -6,6 +6,7 @@ import {
   BIOME_CARD_POOLS,
   CAMPFIRE_BLESSINGS,
   CARD_OPPONENTS,
+  CARD_RARITIES,
   CARD_SHOP_PACKS,
   CARD_SHOP_SINGLES,
   CARDS,
@@ -13,9 +14,11 @@ import {
   WORLD_ENEMY_DECKS,
   getCardCatalogIds,
   getCardIllustrationStats,
+  getHighestRarity,
   getOpponentDeck,
   getStarterDeckForClass,
   getWorldEnemyDeckProfile,
+  rollBoosterPackCards,
   rollCardPackChoices,
 } from '../src/data/cards.js';
 import { ENEMIES } from '../src/data/enemies.js';
@@ -626,5 +629,27 @@ test('CAMPFIRE_BLESSINGS aplican bonos en createCardDuel y Tienda de Cartas refe
   for (const single of CARD_SHOP_SINGLES) {
     assert.ok(CARDS[single.cardId], `Carta suelta inválida ${single.cardId}`);
     assert.ok(single.price > 0);
+  }
+});
+
+test('CARD_RARITIES, getHighestRarity y rollBoosterPackCards respetan rarezas y mínimos garantizados', () => {
+  const catalogIds = getCardCatalogIds();
+  for (const cid of catalogIds) {
+    const rarity = CARDS[cid].rarity;
+    assert.ok(CARD_RARITIES[rarity], `Rareza inválida ${rarity} en ${cid}`);
+  }
+
+  assert.equal(getHighestRarity(['strike', 'savage_cleave']), 'rare');
+  assert.equal(getHighestRarity(['strike', 'execution_edge', 'bastion_wall']), 'mythic');
+
+  for (const pack of CARD_SHOP_PACKS) {
+    const cards = rollBoosterPackCards(pack, 3, () => 0.12);
+    assert.equal(cards.length, 3);
+    const minRank = CARD_RARITIES[pack.guaranteedMinRarity || 'common'].rank;
+    const bestRank = CARD_RARITIES[getHighestRarity(cards)].rank;
+    assert.ok(bestRank >= minRank, `Pack ${pack.id} no cumplió rareza mínima`);
+    for (const id of cards) {
+      assert.ok(CARDS[id], `Carta inválida ${id} en booster ${pack.id}`);
+    }
   }
 });
