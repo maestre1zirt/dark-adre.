@@ -1428,17 +1428,18 @@ function openHelpModal() {
   app.modalOpen = true;
   app.inventoryModalOpen = false;
   app.deckModalOpen = false;
+  app.heroModalOpen = false;
   app.shopModalOpen = false;
   dom.modalOverlay.innerHTML = `
     <div class="modal-card wide help-modal">
-      <div class="modal-title">CONTROLES Y GUÍA · MUNDO DE CARTAS</div>
+      <div class="modal-title">CONTROLES Y GUÍA · EL ÚLTIMO RESCOLDO</div>
       <div class="help-list">
-        <div><strong>Mundo Abierto (4 Regiones):</strong> Explora libremente desde <em>El Último Rescoldo</em> <strong>(32, 32)</strong> sin corrupción ni límite de pasos. Activa la <strong>Atalaya</strong> de cada bioma para revelar toda la región y ganar un sobre, y usa <strong>Piedras de Senda</strong> para <strong>Viaje Rápido gratis</strong>.</div>
+        <div><strong>La Taberna (El Último Rescoldo):</strong> Centro de duelistas de cartas. Enfréntate en la <strong>Mesa de Cartas</strong>, gana <strong>Oro</strong> y <strong>Conocimiento</strong>, y prepara tu mazo para futuros rangos, NPCs y eventos.</div>
         <div><strong>Combate de Cartas (3 ⚡/turno):</strong> Juega cartas con <strong>[1–5]</strong> y termina turno con <strong>[E]</strong> (<strong>[RB]</strong> en mando). Las <strong>Cartas de Campo</strong> transforman el tablero 3 turnos y los <strong>combos (x2–x5)</strong> escalan rayos y audio FM.</div>
-        <div><strong>Grimorio y Sobres [I]:</strong> Pulsa <strong>[I]</strong> para editar <strong>Mi Mazo (10–16 cartas, máx. 3 copias)</strong> e inspeccionar las <strong>19 cartas en 3D</strong>. Cofres, Atalayas, batallas y eventos otorgan <strong>sobres de 3 cartas</strong>.</div>
-        <div><strong>Hogueras y Santuarios:</strong> Las <strong>Hogueras</strong> curan al <strong>100% HP</strong> y dan 1 bendición para tu próximo duelo (<code>+1⚡ T1</code>, <code>+6 ESC</code>, <code>FURIA 2T</code>, <code>+1 CARTA</code>). Los <strong>Santuarios</strong> permiten <strong>Transmutar</strong>, <strong>Depurar (+18 Oro, +1 Con.)</strong> o abrir un <strong>Sobre Rúnico</strong>.</div>
-        <div><strong>Taberna y Tienda de Cartas:</strong> Compra <strong>Sobres por bioma</strong> y <strong>Cartas sueltas</strong> en la <strong>Tienda de Cartas</strong> de Varek (con Oro compartido con la <strong>Mesa de Cartas</strong>), sube nivel con Conocimiento, forja equipo o guarda en <strong>3 ranuras</strong>.</div>
-        <div><strong>Teclado y Mando:</strong> <strong>[WASD / Flechas]</strong> o <strong>[D-Pad / Stick]</strong> mover y navegar 2D, <strong>[Enter / Espacio]</strong> o <strong>[A / ✕]</strong> confirmar, <strong>[I]</strong> o <strong>[Y / △]</strong> Grimorio, <strong>[H]</strong> o <strong>[Select]</strong> Guía, <strong>[M]</strong> Audio, <strong>[C]</strong> CRT y <strong>[Esc]</strong> o <strong>[B / ○]</strong> volver.</div>
+        <div><strong>Grimorio y Visor 3D [I]:</strong> Pulsa <strong>[I]</strong> para editar <strong>Mi Mazo (10–16 cartas, máx. 3 copias)</strong> e inspeccionar tus <strong>19 cartas ilustradas en 3D</strong> (<strong>[F]</strong> voltear 180°, <strong>[←/→]</strong> navegar).</div>
+        <div><strong>Tienda de Cartas y Héroe:</strong> Compra <strong>Sobres aleatorios</strong> y <strong>Cartas sueltas</strong> en la <strong>Tienda</strong> con tu Oro, y abre <strong>HÉROE</strong> para subir de nivel con Conocimiento y mejorar tus estadísticas.</div>
+        <div><strong>Varek (Guardar Partida):</strong> Habla con Varek en la Taberna para guardar tu progreso en cualquiera de las <strong>3 ranuras</strong> del libro.</div>
+        <div><strong>Teclado y Mando:</strong> <strong>[WASD / Flechas]</strong> o <strong>[D-Pad / Stick]</strong> navegar 2D, <strong>[Enter / Espacio]</strong> o <strong>[A / ✕]</strong> confirmar, <strong>[I]</strong> o <strong>[Y / △]</strong> Grimorio, <strong>[H]</strong> o <strong>[Select]</strong> Guía, <strong>[M]</strong> Audio, <strong>[C]</strong> CRT y <strong>[Esc]</strong> o <strong>[B / ○]</strong> volver.</div>
       </div>
       <button id="help-close-btn" class="retro-btn primary" type="button">ENTENDIDO</button>
     </div>
@@ -2380,6 +2381,7 @@ function playDuelSfxList(duel) {
 function awardCardDuelVictory(duel) {
   app.inventory.gold = (app.inventory.gold || 0) + (duel.rewardGold || 0);
   app.meta.knowledge = (app.meta.knowledge || 0) + (duel.rewardKnowledge || 0);
+  app.meta.victories = (app.meta.victories || 0) + 1;
   app.tavernNotice = `Ganaste en la mesa: +${duel.rewardGold} Oro y +${duel.rewardKnowledge} Conoc.`;
 }
 

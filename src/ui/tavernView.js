@@ -67,7 +67,7 @@ export function renderTavern(
         <div class="tavern-top">
           <div class="tavern-brand">
             <div class="tavern-title">EL ÚLTIMO RESCOLDO</div>
-            <p class="tavern-subtitle">Taberna de paso en las lindes de Dark Adre.</p>
+            <p class="tavern-subtitle">Taberna de duelos tácticos de cartas en Dark Adre.</p>
             ${topControlsHtml}
           </div>
         </div>
@@ -93,7 +93,7 @@ export function renderTavern(
             <div class="dialogue-actions">
               <button id="intro-skip-btn" class="retro-btn" type="button">SALTAR</button>
               <button id="intro-next-btn" class="retro-btn primary" type="button">
-                ${isLast ? 'PREPARAR EXPEDICIÓN' : 'SIGUIENTE'}
+                ${isLast ? 'ENTRAR A LA TABERNA' : 'SIGUIENTE'}
               </button>
             </div>
           </div>
@@ -115,7 +115,7 @@ export function renderTavern(
         <div class="tavern-top">
           <div class="tavern-brand">
             <div class="tavern-title">EL ÚLTIMO RESCOLDO</div>
-            <p class="tavern-subtitle">Libro de registro de aventureros y crónica del valle.</p>
+            <p class="tavern-subtitle">Libro de registro de duelistas de El Último Rescoldo.</p>
             ${topControlsHtml}
           </div>
         </div>
@@ -137,12 +137,9 @@ export function renderTavern(
               <span class="dialogue-speaker">${INNKEEPER_NAME.toUpperCase()}</span>
               <span class="muted-text" style="font-size:16px;">CONOCIMIENTO: ${meta.knowledge} · VICTORIAS: ${meta.victories}</span>
             </div>
-            <p class="dialogue-text">«¿Qué necesitas, ${displayName}? Si quieres dejar constancia de tus hazañas en mi libro antes de cruzar la niebla, guarda en una de mis tres ranuras.»</p>
+            <p class="dialogue-text">«¿Quieres dejar constancia de tus duelos y tu mazo, ${displayName}? Elige una de mis tres ranuras para guardar tu progreso.»</p>
             <div class="innkeeper-menu-actions">
-              <button id="inn-cards-btn" class="retro-btn primary" type="button">MESA DE CARTAS (DUELO)</button>
-              <button id="inn-shop-btn" class="retro-btn primary" type="button">TIENDA DE VAREK (COMPRAR / VENDER)</button>
-              <button id="inn-save-btn" class="retro-btn" type="button">GUARDAR PARTIDA (3 SLOTS)</button>
-              <button id="inn-lore-btn" class="retro-btn" type="button">ESCUCHAR SOBRE DARK ADRE</button>
+              <button id="inn-save-btn" class="retro-btn primary" type="button">GUARDAR PARTIDA (3 SLOTS)</button>
               <button id="inn-back-btn" class="retro-btn" type="button">VOLVER</button>
             </div>
           </div>
@@ -172,7 +169,7 @@ export function renderTavern(
             <div class="tavern-stat-pills">
               <span class="tavern-pill gold">${iconImgHtml('gold')}<span>${gold}</span></span>
               <span class="tavern-pill">CONOC. <strong>${meta.knowledge}</strong></span>
-              <span class="tavern-pill">JEFES <strong>${defeatedBosses.length}/3</strong></span>
+              <span class="tavern-pill">VICT. <strong>${meta.victories || 0}</strong></span>
             </div>
           </div>
           <div class="tavern-topbar-actions">
@@ -194,18 +191,12 @@ export function renderTavern(
           </div>
         </div>
 
-        <div class="tavern-dock-actions ${unlockedWaystones.length > 0 ? 'with-waystone' : ''}">
-          <button id="btn-start-run" class="retro-btn primary" type="button">EXPLORAR</button>
-          <button id="btn-tavern-cards" class="retro-btn" type="button">MESA DE CARTAS</button>
+        <div class="tavern-dock-actions tavern-card-hub">
+          <button id="btn-tavern-cards" class="retro-btn primary" type="button">MESA DE CARTAS</button>
+          <button id="btn-tavern-backpack" class="retro-btn" type="button" title="Abrir Grimorio [I]">MI MAZO (${deckSize})</button>
           <button id="btn-tavern-shop" class="retro-btn" type="button">TIENDA</button>
-          <button id="btn-tavern-backpack" class="retro-btn" type="button">MI MAZO [I] (${deckSize})</button>
           <button id="btn-tavern-hero" class="retro-btn ${unspent > 0 || canUpgrade ? 'has-alert' : ''}" type="button">HÉROE${heroAlertLabel}</button>
-          <button id="btn-talk-innkeeper" class="retro-btn" type="button">VAREK / GUARDAR</button>
-          ${
-            unlockedWaystones.length > 0
-              ? `<button id="btn-fast-travel-run" class="retro-btn" type="button" title="Viajar directo a una Piedra de Senda desbloqueada">VIAJE RÁPIDO</button>`
-              : ''
-          }
+          <button id="btn-talk-innkeeper" class="retro-btn" type="button">VAREK · GUARDAR</button>
         </div>
       </section>
     </div>

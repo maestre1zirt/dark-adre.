@@ -1,5 +1,5 @@
 import { CLASSES, getClassVariant, getDefaultHeroName, getHeroPortrait } from '../data/classes.js';
-import { createMetaState, normalizeInventory } from './state.js';
+import { createMetaState, getActiveDeck, normalizeInventory } from './state.js';
 import { getExploredPercent, restoreWorldMap, serializeWorldMap } from './world.js';
 
 export const SLOT_COUNT = 3;
@@ -159,6 +159,7 @@ export function getSlotSummary(entry) {
     knowledge: valid.meta.knowledge,
     victories: valid.meta.victories,
     gold: valid.inventory.gold,
+    deckSize: getActiveDeck(valid.meta, valid.classId).length,
     unlockedAreasCount: valid.meta.unlockedAreas.length,
     keysCount: valid.meta.keys.length,
     exploredPct: valid.world ? getExploredPercent(valid.world) : 0,

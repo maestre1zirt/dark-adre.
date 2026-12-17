@@ -6291,6 +6291,10 @@ html, body {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.tavern-dock-actions.tavern-card-hub {
+  grid-template-columns: 1.25fr 1.05fr 0.8fr 0.9fr 1.15fr;
+}
+
 .tavern-dock-actions .retro-btn {
   padding: 8px 10px;
   font-size: 8.5px;
