@@ -20,7 +20,7 @@ import {
 import { CLASSES, getClassVariant, getDefaultHeroName } from './data/classes.js';
 import { ENEMIES } from './data/enemies.js';
 import { WORLD_EVENTS, resolveEventChoiceDetailed } from './data/events.js';
-import { TAVERN_SHOP_STOCK, getItemData } from './data/items.js';
+import { getItemData } from './data/items.js';
 import { getInnkeeperIntroLines } from './data/tavernLore.js';
 import {
   beginEnemyTurn,
@@ -54,7 +54,6 @@ import {
   allocateStatPoint,
   buyCardPack,
   buyCardSingle,
-  buyShopItem,
   computePlayerStats,
   createInitialInventory,
   createMetaState,
@@ -212,7 +211,7 @@ const app = {
   cardPackController: null,
   heroModalOpen: false,
   shopModalOpen: false,
-  shopTab: 'cards',
+  shopTab: 'packs',
   shopStatusMsg: '',
   cardInspectorOpen: false,
   cardInspectorList: [],
@@ -221,6 +220,7 @@ const app = {
   cardInspectorController: null,
   cardInspectorReturnAnchor: null,
   cardInspectorReturnToDeck: false,
+  cardInspectorReturnToShop: false,
   kbdFocus: { scope: null, index: -1, anchor: null },
   run: null,
   cardDuel: null,
@@ -344,7 +344,7 @@ function renderCardInspectorOverlay() {
   );
 }
 
-function openCardInspector(list, index = 0) {
+function openCardInspector(list, index = 0, sourceLabel = null) {
   if (!Array.isArray(list) || list.length === 0) return;
   const count = list.length;
   app.cardInspectorReturnAnchor = app.kbdFocus.scope === 'tavern' ? app.kbdFocus.anchor : null;
@@ -354,7 +354,7 @@ function openCardInspector(list, index = 0) {
   app.cardInspectorOpen = true;
   app.cardInspectorList = [...list];
   app.cardInspectorIndex = ((index % count) + count) % count;
-  app.cardInspectorSource = app.cardLobbyTab === 'catalog' ? 'CATÁLOGO' : 'MI MAZO';
+  app.cardInspectorSource = sourceLabel || (app.cardLobbyTab === 'catalog' ? 'CATÁLOGO' : 'MI MAZO');
   dom.modalOverlay.classList.remove('hidden');
   renderCardInspectorOverlay();
   soundEngine.playSfx('ui_click');
@@ -372,12 +372,18 @@ function closeCardInspector() {
   if (!app.cardInspectorOpen) return;
   const returnAnchor = app.cardInspectorReturnAnchor;
   const returnToDeck = Boolean(app.cardInspectorReturnToDeck);
+  const returnToShop = Boolean(app.cardInspectorReturnToShop);
   app.cardInspectorReturnAnchor = null;
   app.cardInspectorReturnToDeck = false;
+  app.cardInspectorReturnToShop = false;
   soundEngine.playSfx('ui_click');
   closeModal();
   if (returnToDeck) {
     openDeckBuilderModal();
+    return;
+  }
+  if (returnToShop) {
+    openShopModal('singles');
     return;
   }
   if (app.screen === 'tavern' && app.tavernMode === 'card_lobby') {
@@ -494,7 +500,8 @@ function renderDeckBuilderOverlay() {
       onInspectCard: (cardId) => {
         app.deckModalOpen = false;
         app.cardInspectorReturnToDeck = true;
-        openCardInspector([cardId], 0);
+        app.cardInspectorReturnToShop = false;
+        openCardInspector([cardId], 0, 'MI MAZO');
       },
     }
   );
@@ -509,6 +516,7 @@ function openDeckBuilderModal() {
   app.cardInspectorOpen = false;
   app.deckModalOpen = true;
   app.cardInspectorReturnToDeck = false;
+  app.cardInspectorReturnToShop = false;
   if (!Array.isArray(app.deckDraft)) {
     app.deckDraft = [...getActiveDeck(app.meta, app.selectedClassId)];
   }
@@ -1346,10 +1354,6 @@ function renderShopModalOverlay() {
     {
       heroName: app.heroName,
       gold: app.inventory.gold,
-      equipment: app.inventory.equipment,
-      backpack: app.inventory.backpack,
-      potions: app.inventory.potions,
-      stock: TAVERN_SHOP_STOCK,
       activeTab: app.shopTab,
       cardPacks: CARD_SHOP_PACKS,
       cardSingles: CARD_SHOP_SINGLES,
@@ -1360,7 +1364,7 @@ function renderShopModalOverlay() {
     {
       onSwitchTab: (tab) => {
         soundEngine.playSfx('ui_click');
-        app.shopTab = tab === 'gear' ? 'gear' : 'cards';
+        app.shopTab = tab === 'singles' ? 'singles' : 'packs';
         app.shopStatusMsg = '';
         renderShopModalOverlay();
       },
@@ -1368,6 +1372,14 @@ function renderShopModalOverlay() {
         app.shopModalOpen = false;
         app.shopStatusMsg = '';
         openDeckBuilderModal();
+      },
+      onInspectCard: (cardId) => {
+        const list = CARD_SHOP_SINGLES.map((entry) => entry.cardId).filter(Boolean);
+        const idx = Math.max(0, list.indexOf(cardId));
+        app.shopModalOpen = false;
+        app.cardInspectorReturnToDeck = false;
+        app.cardInspectorReturnToShop = true;
+        openCardInspector(list, idx, 'TIENDA DE CARTAS');
       },
       onBuyCardPack: (packId) => {
         const pack = CARD_SHOP_PACKS.find((p) => p.id === packId);
@@ -1427,28 +1439,6 @@ function renderShopModalOverlay() {
         renderAll();
         renderShopModalOverlay();
       },
-      onBuy: (itemId, price) => {
-        const res = buyShopItem(app.inventory, itemId, price);
-        if (!res.bought) {
-          soundEngine.playSfx('blocked');
-          app.shopStatusMsg =
-            res.reason === 'insufficient_gold'
-              ? `Oro insuficiente: necesitas ${res.cost} Oro.`
-              : 'Sin espacio en Mochila o Pociones: vende algo primero.';
-          renderShopModalOverlay();
-          return;
-        }
-        soundEngine.playSfx('chest_loot');
-        app.tavernNotice = `Compraste ${res.itemName} por ${res.price} Oro.`;
-        app.shopStatusMsg = `¡Comprado! ${res.itemName} (-${res.price} Oro).`;
-        renderAll();
-        renderShopModalOverlay();
-      },
-      onOpenInventory: () => {
-        app.shopModalOpen = false;
-        app.shopStatusMsg = '';
-        openInventoryModal(null);
-      },
       onClose: () => {
         soundEngine.playSfx('ui_click');
         app.shopModalOpen = false;
@@ -1460,12 +1450,14 @@ function renderShopModalOverlay() {
   );
 }
 
-function openShopModal(defaultTab = 'cards') {
+function openShopModal(defaultTab = 'packs') {
   app.modalOpen = true;
   app.shopModalOpen = true;
-  app.shopTab = defaultTab === 'gear' ? 'gear' : 'cards';
+  app.shopTab = defaultTab === 'singles' ? 'singles' : 'packs';
   app.inventoryModalOpen = false;
   app.deckModalOpen = false;
+  app.cardInspectorOpen = false;
+  app.cardInspectorReturnToShop = false;
   app.audioPanelOpen = false;
   app.shopStatusMsg = '';
   hideTooltip();

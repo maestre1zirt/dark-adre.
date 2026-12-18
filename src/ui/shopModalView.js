@@ -1,50 +1,71 @@
 import { getCardData, getCardRarityInfo } from '../data/cards.js';
-import { getItemData } from '../data/items.js';
-import { BACKPACK_SIZE, MAX_DECK_SIZE, QUICK_POTION_SLOTS, countBackpackItems } from '../engine/state.js';
-import { buildComparisonHtml } from './inventoryModalView.js';
-import { iconImgHtml } from './sprites.js';
+import { MAX_DECK_SIZE } from '../engine/state.js';
 
-export function renderShopModal(overlay, state, handlers) {
-  const usedBag = countBackpackItems(state.backpack);
-  const bagFull = usedBag >= BACKPACK_SIZE;
-  const usedPotions = Array.isArray(state.potions) ? state.potions.filter(Boolean).length : 0;
-  const potionsFull = usedPotions >= QUICK_POTION_SLOTS;
-  const activeTab = state.activeTab === 'gear' ? 'gear' : 'cards';
+function formatPackGuarantee(tag = '') {
+  return String(tag || '')
+    .replace(/^3\s*CARTAS\s*·\s*/i, '')
+    .trim();
+}
+
+export function renderShopModal(overlay, state, handlers = {}) {
+  const activeTab = state.activeTab === 'singles' ? 'singles' : 'packs';
   const gold = state.gold ?? 0;
   const deckSize = state.deckSize ?? 12;
   const cardCollection = state.cardCollection || {};
+  const cardPacks = state.cardPacks || [];
+  const cardSingles = state.cardSingles || [];
 
-  const cardsHtml = `
-    <div class="shop-scroll-area">
-      <div class="shop-section-title">SOBRES DE CARTAS (TE QUEDAS LAS 3 CARTAS)</div>
-      <div class="shop-packs-grid">
-        ${(state.cardPacks || [])
-          .map((pack) => {
-            const canAfford = gold >= pack.price;
-            return `
-              <div class="shop-item-card shop-pack-card">
-                <div class="shop-item-info">
-                  <div class="shop-item-name">${pack.name}</div>
-                  <div class="shop-item-meta">${pack.tag}</div>
-                  <div class="shop-item-desc">${pack.desc}</div>
+  const defaultHint =
+    activeTab === 'packs'
+      ? 'Cada sobre entrega 3 cartas · Te quedas las 3'
+      : 'Pulsa una ilustración o [3D] para inspeccionar';
+
+  const packsHtml = `
+    <div class="shop-packs-showcase">
+      ${cardPacks
+        .map((pack) => {
+          const tier = pack.tier || 'bronze';
+          const canAfford = gold >= pack.price;
+          const guarantee = formatPackGuarantee(pack.tag) || '3 CARTAS';
+          return `
+            <article class="shop-pack-showcase-card tier-${tier} ${canAfford ? 'can-afford' : 'is-locked'}">
+              <div
+                class="shop-pack-foil tier-${tier}"
+                ${canAfford ? `data-shop-foil-trigger="${pack.id}" title="Abrir ${pack.name}"` : ''}
+              >
+                <div class="shop-pack-crimp-top">
+                  <span class="shop-pack-seal-line"></span>
+                  <span>DARK ADRE · 3 CARTAS</span>
+                  <span class="shop-pack-seal-line"></span>
                 </div>
-                <button
-                  class="retro-btn ${canAfford ? 'primary' : ''} shop-item-buy"
-                  data-shop-pack="${pack.id}"
-                  type="button"
-                  ${canAfford ? '' : 'disabled'}
-                >
-                  ABRIR SOBRE (${pack.price} ORO)
-                </button>
+                <div class="shop-pack-foil-body">
+                  <img class="shop-pack-emblem" src="assets/logo-emblem.jpg" alt="${pack.name}">
+                  <div class="shop-pack-title">${pack.name}</div>
+                  <div class="shop-pack-guarantee tier-${tier}">${guarantee}</div>
+                </div>
+                <div class="shop-pack-sheen" aria-hidden="true"></div>
+                <div class="shop-pack-crimp-bot"></div>
               </div>
-            `;
-          })
-          .join('')}
-      </div>
+              <div class="shop-pack-desc">${pack.desc}</div>
+              <button
+                class="retro-btn ${canAfford ? 'primary' : ''} shop-pack-buy-btn"
+                data-shop-pack="${pack.id}"
+                type="button"
+                ${canAfford ? '' : 'disabled'}
+              >
+                ABRIR · ${pack.price} ORO
+              </button>
+            </article>
+          `;
+        })
+        .join('')}
+    </div>
+  `;
 
-      <div class="shop-section-title" style="margin-top:8px;">CARTAS SUELTAS (SE AÑADEN A COLECCIÓN Y MAZO)</div>
-      <div class="shop-singles-grid">
-        ${(state.cardSingles || [])
+  const singlesHtml = `
+    <div class="shop-singles-scroll">
+      <div class="shop-singles-gallery">
+        ${cardSingles
           .map((entry) => {
             const card = getCardData(entry.cardId);
             if (!card) return '';
@@ -53,19 +74,36 @@ export function renderShopModal(overlay, state, handlers) {
             const atLimit = owned >= 9;
             const canAfford = gold >= entry.price;
             const disabled = atLimit || !canAfford;
-            const btnLabel = atLimit ? 'LÍMITE (9)' : `COMPRAR (${entry.price} ORO)`;
+            const btnLabel = atLimit ? 'LÍMITE (9)' : `COMPRAR · ${entry.price} ORO`;
             return `
-              <div class="shop-item-card shop-single-card">
-                <div class="shop-item-main">
-                  <img class="shop-card-thumb" src="${card.art}" alt="${card.name}">
-                  <div class="shop-item-info">
-                    <div class="shop-item-name">${card.name} · ${card.cost}⚡</div>
-                    <div class="shop-item-meta">${card.typeLabel} · <span class="rarity-text-${rarity.id}">${rarity.label}</span> · TIENES: ${owned}</div>
-                    <div class="shop-item-desc">${card.description || card.desc || ''}</div>
-                  </div>
+              <article class="shop-single-tile type-${card.type} rarity-border-${rarity.id}">
+                <div class="shop-single-top">
+                  <span class="deck-card-cost">${card.cost}⚡</span>
+                  <span class="deck-card-type">${card.typeLabel}</span>
+                  <span class="rarity-badge rarity-${rarity.id}">${rarity.label}</span>
+                  <span class="shop-single-owned" title="Copias en tu colección">×${owned}</span>
+                  <button
+                    class="retro-btn deck-3d-btn"
+                    data-shop-inspect="${card.id}"
+                    type="button"
+                    title="Inspeccionar en 3D"
+                  >3D</button>
                 </div>
+
                 <button
-                  class="retro-btn ${!disabled ? 'primary' : ''} shop-item-buy"
+                  class="shop-single-art"
+                  data-shop-inspect="${card.id}"
+                  type="button"
+                  title="Ver ${card.name} en 3D"
+                >
+                  <img src="${card.art}" alt="${card.name}">
+                </button>
+
+                <div class="shop-single-name">${card.name}</div>
+                <div class="shop-single-desc">${card.description || card.desc || ''}</div>
+
+                <button
+                  class="retro-btn ${!disabled ? 'primary' : ''} shop-single-buy-btn"
                   data-shop-single="${card.id}"
                   data-shop-price="${entry.price}"
                   type="button"
@@ -73,7 +111,7 @@ export function renderShopModal(overlay, state, handlers) {
                 >
                   ${btnLabel}
                 </button>
-              </div>
+              </article>
             `;
           })
           .join('')}
@@ -81,82 +119,52 @@ export function renderShopModal(overlay, state, handlers) {
     </div>
   `;
 
-  const gearHtml = `
-    <div class="shop-grid">
-      ${(state.stock || [])
-        .map((entry) => {
-          const item = getItemData(entry.itemId);
-          if (!item) return '';
-          const hasRoom = item.type === 'potion' ? !potionsFull || !bagFull : !bagFull;
-          const canAfford = gold >= entry.price;
-          const disabled = !hasRoom || !canAfford;
-          const btnLabel = !hasRoom ? 'SIN ESPACIO' : `COMPRAR (${entry.price} ORO)`;
-          return `
-            <div class="shop-item-card">
-              <div class="shop-item-main">
-                <div class="inv-slot modal-slot filled rarity-${item.rarityKey}" style="cursor:default;flex-shrink:0;">
-                  ${iconImgHtml(item.icon, 'pixel-icon-lg', item.name)}
-                </div>
-                <div class="shop-item-info">
-                  <div class="shop-item-name rarity-text-${item.rarityKey}">${item.name}</div>
-                  <div class="shop-item-meta">${entry.category.toUpperCase()} · ${item.rarityLabel}</div>
-                  <div class="shop-item-desc">${item.description}</div>
-                  ${buildComparisonHtml(entry.itemId, state.equipment, { compact: true })}
-                </div>
-              </div>
-              <button
-                class="retro-btn ${canAfford && hasRoom ? 'primary' : ''} shop-item-buy"
-                data-shop-buy="${entry.itemId}"
-                data-shop-price="${entry.price}"
-                type="button"
-                ${disabled ? 'disabled' : ''}
-              >
-                ${btnLabel}
-              </button>
-            </div>
-          `;
-        })
-        .join('')}
-    </div>
-  `;
-
   overlay.innerHTML = `
     <div class="modal-card shop-modal">
-      <div class="inv-modal-header">
-        <div>
-          <div class="modal-title" style="margin-bottom:2px;text-align:left;">TIENDA DE VAREK — EL ÚLTIMO RESCOLDO</div>
-          <div class="inv-modal-sub">${(state.heroName || 'HÉROE').toUpperCase()} · ORO: ${gold} · MAZO: ${deckSize}/${MAX_DECK_SIZE} · MOCHILA: ${usedBag}/${BACKPACK_SIZE}</div>
+      <div class="shop-modal-head">
+        <div class="shop-head-left">
+          <div class="modal-title" style="margin:0;text-align:left;">TIENDA DE CARTAS</div>
+          <div class="shop-head-pills">
+            <span class="shop-gold-pill">ORO: ${gold}</span>
+            <span class="shop-deck-pill">MAZO: ${deckSize}/${MAX_DECK_SIZE}</span>
+          </div>
         </div>
-        <div style="display:flex;gap:6px;">
+        <div class="shop-head-actions">
           <button id="shop-open-deck-btn" class="retro-btn" type="button">MI MAZO [I]</button>
-          <button id="shop-open-inv-btn" class="retro-btn" type="button">BOLSA / FORJAR</button>
-          <button id="shop-close-btn" class="retro-btn primary" type="button">CERRAR</button>
+          <button id="shop-close-btn" class="retro-btn primary" type="button">CERRAR [ESC]</button>
         </div>
       </div>
 
-      <div class="shop-tabs">
-        <button class="retro-btn ${activeTab === 'cards' ? 'primary' : ''}" data-shop-tab="cards" type="button">CARTAS Y SOBRES</button>
-        <button class="retro-btn ${activeTab === 'gear' ? 'primary' : ''}" data-shop-tab="gear" type="button">EQUIPO Y POCIONES</button>
+      <div class="shop-toolbar">
+        <div class="shop-tabs" role="tablist" aria-label="Secciones de la tienda">
+          <button
+            class="retro-btn ${activeTab === 'packs' ? 'primary' : ''}"
+            data-shop-tab="packs"
+            type="button"
+          >SOBRES (${cardPacks.length})</button>
+          <button
+            class="retro-btn ${activeTab === 'singles' ? 'primary' : ''}"
+            data-shop-tab="singles"
+            type="button"
+          >CARTAS SUELTAS (${cardSingles.length})</button>
+        </div>
+        <div class="${state.statusMsg ? 'shop-status-inline' : 'shop-hint-inline'}">
+          ${state.statusMsg || defaultHint}
+        </div>
       </div>
 
-      ${activeTab === 'cards' ? cardsHtml : gearHtml}
-
-      ${state.statusMsg ? `<div class="inv-modal-status" style="margin-top:8px;">${state.statusMsg}</div>` : ''}
+      ${activeTab === 'packs' ? packsHtml : singlesHtml}
     </div>
   `;
 
   overlay.classList.remove('hidden');
 
   overlay.querySelector('#shop-close-btn')?.addEventListener('click', () => {
-    handlers.onClose();
+    handlers.onClose?.();
   });
 
   overlay.querySelector('#shop-open-deck-btn')?.addEventListener('click', () => {
     handlers.onOpenDeckBuilder?.();
-  });
-
-  overlay.querySelector('#shop-open-inv-btn')?.addEventListener('click', () => {
-    handlers.onOpenInventory();
   });
 
   overlay.querySelectorAll('[data-shop-tab]').forEach((btn) => {
@@ -171,15 +179,21 @@ export function renderShopModal(overlay, state, handlers) {
     });
   });
 
+  overlay.querySelectorAll('[data-shop-foil-trigger]').forEach((el) => {
+    el.addEventListener('click', () => {
+      handlers.onBuyCardPack?.(el.dataset.shopFoilTrigger);
+    });
+  });
+
   overlay.querySelectorAll('[data-shop-single]').forEach((btn) => {
     btn.addEventListener('click', () => {
       handlers.onBuyCardSingle?.(btn.dataset.shopSingle, Number(btn.dataset.shopPrice));
     });
   });
 
-  overlay.querySelectorAll('[data-shop-buy]').forEach((btn) => {
+  overlay.querySelectorAll('[data-shop-inspect]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      handlers.onBuy(btn.dataset.shopBuy, Number(btn.dataset.shopPrice));
+      handlers.onInspectCard?.(btn.dataset.shopInspect);
     });
   });
 }
