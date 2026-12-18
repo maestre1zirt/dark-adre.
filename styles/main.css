@@ -7374,3 +7374,555 @@ html, body {
   mix-blend-mode: lighten;
   pointer-events: none;
 }
+
+
+/* ===========================
+   SISTEMA VISUAL 2.5D / 3D GLOBAL (v0.6.0)
+   =========================== */
+
+/* 1. Marcos y paneles esculpidos con bisel y profundidad */
+.panel,
+.tavern-topbar,
+.tavern-dock,
+.card-lobby-header,
+.card-lobby-deck,
+.charselect-controls,
+.charselect-preview,
+.tavern-brand,
+.dialogue-box {
+  border-radius: 6px;
+  border-color: #9b7345;
+  border-top-color: #d8ae6a;
+  border-left-color: #b48952;
+  border-right-color: #5d4029;
+  border-bottom-color: #382218;
+  background-image: linear-gradient(
+    180deg,
+    rgba(42, 22, 30, 0.94) 0%,
+    rgba(22, 10, 15, 0.96) 55%,
+    rgba(13, 6, 9, 0.98) 100%
+  );
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.78),
+    0 2px 0 rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 228, 175, 0.2),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.65);
+}
+
+.tavern-topbar,
+.tavern-dock,
+.card-lobby-header {
+  backdrop-filter: blur(4px);
+}
+
+.modal-card {
+  border-radius: 8px;
+  border-color: #b68a4d;
+  border-top-color: #f0ca7d;
+  border-left-color: #c89c5a;
+  border-right-color: #6b492c;
+  border-bottom-color: #3e2518;
+  background: linear-gradient(180deg, #25131b 0%, #150a0f 52%, #0c0508 100%);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.92),
+    0 4px 0 #090306,
+    inset 0 1px 0 rgba(255, 232, 180, 0.26),
+    inset 0 -3px 0 rgba(0, 0, 0, 0.75);
+}
+
+/* 2. Botones táctiles con relieve 3D */
+.retro-btn {
+  border-radius: 5px;
+  border-width: 2px;
+  border-color: #9e7544;
+  border-top-color: #cca25e;
+  border-left-color: #b0874e;
+  border-right-color: #593b25;
+  border-bottom-color: #382115;
+  background: linear-gradient(180deg, #351b26 0%, #241118 58%, #190b10 100%);
+  box-shadow:
+    0 3px 0 #090306,
+    0 5px 12px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 224, 165, 0.2);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.retro-btn:hover:not(:disabled),
+.retro-btn.kbd-active:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #f3cc7a;
+  border-top-color: #ffe39d;
+  border-bottom-color: #7d592b;
+  background: linear-gradient(180deg, #4b2634 0%, #311722 60%, #210e15 100%);
+  box-shadow:
+    0 4px 0 #090306,
+    0 8px 18px rgba(0, 0, 0, 0.68),
+    0 0 12px rgba(232, 194, 107, 0.2),
+    inset 0 1px 0 rgba(255, 240, 200, 0.34);
+}
+
+.retro-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 1px 0 #090306,
+    0 2px 6px rgba(0, 0, 0, 0.6),
+    inset 0 2px 3px rgba(0, 0, 0, 0.55);
+}
+
+.retro-btn.primary {
+  border-color: #d4a353;
+  border-top-color: #ffe294;
+  border-left-color: #e6b868;
+  border-right-color: #7d5426;
+  border-bottom-color: #4d2e13;
+  background: linear-gradient(180deg, #6b3624 0%, #4d2419 56%, #33150e 100%);
+  color: #ffefd2;
+  box-shadow:
+    0 3px 0 #110604,
+    0 6px 14px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 236, 185, 0.32);
+}
+
+.retro-btn.primary:hover:not(:disabled),
+.retro-btn.primary.kbd-active:not(:disabled) {
+  background: linear-gradient(180deg, #87442d 0%, #632f20 58%, #441c13 100%);
+  box-shadow:
+    0 4px 0 #110604,
+    0 8px 18px rgba(0, 0, 0, 0.72),
+    0 0 14px rgba(242, 182, 82, 0.28),
+    inset 0 1px 0 rgba(255, 244, 210, 0.42);
+}
+
+/* 3. Portada y Selección de Personaje con relieve */
+.title-emblem {
+  border-radius: 8px;
+  border-top-color: #f3cd7a;
+  border-bottom-color: #5a3c22;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.85),
+    0 0 22px rgba(232, 194, 107, 0.28),
+    inset 0 1px 0 rgba(255, 236, 190, 0.28);
+}
+
+.title-menu-btn {
+  border-radius: 6px;
+  border-color: #6b493c;
+  border-top-color: #9e7350;
+  border-bottom-color: #311d18;
+  background: linear-gradient(180deg, rgba(35, 17, 24, 0.92) 0%, rgba(18, 8, 12, 0.96) 100%);
+  box-shadow:
+    0 4px 0 #090306,
+    0 8px 18px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 224, 170, 0.14);
+}
+
+.title-menu-btn:hover:not(:disabled),
+.title-menu-btn.selected:not(:disabled) {
+  border-color: #f0ca78;
+  border-top-color: #ffe6a6;
+  background: linear-gradient(180deg, rgba(64, 30, 40, 0.96) 0%, rgba(30, 13, 19, 0.98) 100%);
+  box-shadow:
+    0 5px 0 #090306,
+    0 12px 24px rgba(0, 0, 0, 0.78),
+    0 0 16px rgba(232, 194, 107, 0.24),
+    inset 0 1px 0 rgba(255, 240, 195, 0.28);
+}
+
+/* 4. Atmósfera viva de la Taberna (chimenea pulsante y brasas ascendentes) */
+.tavern-layout.tavern-minimal {
+  overflow: hidden;
+}
+
+.tavern-topbar-wrap,
+.tavern-dock {
+  position: relative;
+  z-index: 2;
+}
+
+.tavern-atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.tavern-hearth-glow {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  width: 440px;
+  height: 300px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 166, 72, 0.22) 0%,
+    rgba(224, 92, 34, 0.12) 42%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+  animation: tavernHearthPulse 3.6s ease-in-out infinite;
+}
+
+.tavern-lantern-glow {
+  position: absolute;
+  top: 18%;
+  width: 240px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 206, 120, 0.13) 0%, transparent 68%);
+  mix-blend-mode: screen;
+  animation: tavernHearthPulse 4.8s ease-in-out infinite reverse;
+}
+
+.tavern-lantern-glow.left { left: 16%; }
+.tavern-lantern-glow.right { right: 20%; }
+
+.tavern-embers {
+  position: absolute;
+  inset: 0;
+}
+
+.tavern-ember {
+  position: absolute;
+  left: var(--x, 50%);
+  bottom: 22%;
+  width: var(--size, 3px);
+  height: var(--size, 3px);
+  border-radius: 1px;
+  background: #ffd37a;
+  box-shadow: 0 0 6px rgba(255, 146, 52, 0.85);
+  opacity: 0;
+  animation: tavernEmberRise var(--dur, 4s) var(--delay, 0s) linear infinite;
+}
+
+@keyframes tavernHearthPulse {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+}
+
+.tavern-lantern-glow {
+  transform: translate(0, 0);
+}
+
+@keyframes tavernEmberRise {
+  0% {
+    transform: translate(0, 0) scale(0.8);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.88;
+  }
+  75% {
+    opacity: 0.52;
+  }
+  100% {
+    transform: translate(var(--drift, 12px), -190px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+.tavern-pill,
+.shop-gold-pill,
+.shop-deck-pill,
+.deck-count-pill {
+  border-radius: 4px;
+  background: linear-gradient(180deg, #211118 0%, #11070b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 170, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.tavern-hero-portrait,
+.card-opp-portrait,
+.dialogue-portrait-card img {
+  border-radius: 5px;
+  border-top-color: #d9b06b;
+  border-bottom-color: #462b1c;
+  box-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.75),
+    inset 0 0 8px rgba(0, 0, 0, 0.65);
+}
+
+/* 5. Lobby de Cartas, Mi Mazo y Tienda con profundidad 2.5D */
+.card-opp-card {
+  position: relative;
+  border-radius: 6px;
+  border: 2px solid #6b4b3c;
+  border-top-color: #9e7450;
+  border-bottom-color: #321e19;
+  background: linear-gradient(180deg, rgba(31, 15, 21, 0.94) 0%, rgba(16, 7, 11, 0.97) 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 224, 170, 0.14);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.card-opp-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #e8c26b, #8f5330);
+}
+
+.card-opp-card:hover,
+.card-opp-card:focus-within {
+  transform: translateY(-2px);
+  border-color: #dfb267;
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.85),
+    0 0 14px rgba(232, 194, 107, 0.16),
+    inset 0 1px 0 rgba(255, 232, 185, 0.24);
+}
+
+.card-deck-row,
+.deck-list-item {
+  border-radius: 4px;
+  background: linear-gradient(180deg, #211017 0%, #14080d 100%);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 220, 170, 0.08);
+}
+
+.deck-card-tile,
+.shop-single-tile,
+.shop-pack-showcase-card {
+  border-radius: 6px;
+  background: linear-gradient(180deg, #221118 0%, #14080d 62%, #0e0509 100%);
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 228, 180, 0.14);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.deck-card-tile:hover,
+.shop-single-tile:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 10px 20px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 235, 195, 0.24);
+}
+
+.shop-pack-foil {
+  border-radius: 6px;
+}
+
+.deck-card-art,
+.shop-single-art {
+  border-radius: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+/* 6. Grosor 3D volumétrico real en Sobres y Cartas 3D (elimina el corte plano a 90°) */
+.pack-3d-viewport {
+  height: 310px;
+  position: relative;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pack-3d-scene {
+  --pack-w: 220px;
+  --pack-h: 276px;
+  --pack-d: 18px;
+  width: var(--pack-w);
+  height: var(--pack-h);
+  perspective: 1050px;
+  position: relative;
+  z-index: 2;
+}
+
+.pack-3d-face {
+  border-radius: 6px;
+}
+
+.pack-3d-front {
+  transform: translateZ(calc(var(--pack-d) / 2));
+}
+
+.pack-3d-back {
+  transform: rotateY(180deg) translateZ(calc(var(--pack-d) / 2));
+}
+
+.pack-3d-side {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  backface-visibility: visible;
+  pointer-events: none;
+  border: 1px solid #8a6434;
+  background: linear-gradient(180deg, #5d4020 0%, #c99d56 48%, #3c2614 100%);
+  box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.65);
+}
+
+.pack-3d-side.tier-silver {
+  border-color: #3d9ec4;
+  background: linear-gradient(180deg, #1b4c63 0%, #7be2fa 48%, #102a38 100%);
+}
+
+.pack-3d-side.tier-amethyst {
+  border-color: #9b52d6;
+  background: linear-gradient(180deg, #3e1961 0%, #cf84ff 48%, #210c36 100%);
+}
+
+.pack-3d-side.tier-crimson {
+  border-color: #e69d2e;
+  background: linear-gradient(180deg, #632212 0%, #ffd069 50%, #3d1209 100%);
+}
+
+.pack-3d-side-left,
+.pack-3d-side-right {
+  width: var(--pack-d);
+  height: var(--pack-h);
+  margin-left: calc(var(--pack-d) / -2);
+  margin-top: calc(var(--pack-h) / -2);
+}
+
+.pack-3d-side-left {
+  transform: rotateY(-90deg) translateZ(calc(var(--pack-w) / 2));
+}
+
+.pack-3d-side-right {
+  transform: rotateY(90deg) translateZ(calc(var(--pack-w) / 2));
+}
+
+.pack-3d-side-top,
+.pack-3d-side-bot {
+  width: var(--pack-w);
+  height: var(--pack-d);
+  margin-left: calc(var(--pack-w) / -2);
+  margin-top: calc(var(--pack-d) / -2);
+}
+
+.pack-3d-side-top {
+  transform: rotateX(90deg) translateZ(calc(var(--pack-h) / 2));
+}
+
+.pack-3d-side-bot {
+  transform: rotateX(-90deg) translateZ(calc(var(--pack-h) / 2));
+}
+
+.card-pack-stage.is-tearing .pack-3d-side-top {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.pack-3d-floor-shadow {
+  width: 210px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 78%);
+  margin-top: -12px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.pack-3d-floor-shadow.tier-crimson {
+  background: radial-gradient(ellipse at center, rgba(242, 166, 62, 0.28) 0%, rgba(0, 0, 0, 0.72) 55%, transparent 80%);
+}
+
+/* Grosor 3D en el Inspector de Cartas */
+.card-3d-scene {
+  --card-w: clamp(232px, 24vw, 288px);
+  --card-h: clamp(304px, 48vh, 376px);
+  --card-d: 10px;
+  width: var(--card-w);
+  height: var(--card-h);
+}
+
+.card-3d-face {
+  border-radius: 7px;
+}
+
+.card-3d-front {
+  transform: translateZ(calc(var(--card-d) / 2));
+}
+
+.card-3d-back {
+  transform: rotateY(180deg) translateZ(calc(var(--card-d) / 2));
+}
+
+.card-3d-edge {
+  position: absolute;
+  backface-visibility: visible;
+  pointer-events: none;
+  border: 1px solid #96703a;
+  background: linear-gradient(180deg, #5e4220 0%, #e0b96b 50%, #3d2814 100%);
+}
+
+.card-3d-edge.card-type-attack {
+  border-color: #a84945;
+  background: linear-gradient(180deg, #59201f 0%, #de6e68 50%, #381414 100%);
+}
+
+.card-3d-edge.card-type-defense {
+  border-color: #5380ad;
+  background: linear-gradient(180deg, #1d364f 0%, #7db7eb 50%, #132333 100%);
+}
+
+.card-3d-edge.card-type-tactic {
+  border-color: #935ba8;
+  background: linear-gradient(180deg, #3c1c4d 0%, #ca86e3 50%, #24112e 100%);
+}
+
+.card-3d-edge.card-type-field {
+  border-color: #5aa352;
+  background: linear-gradient(180deg, #1c3d19 0%, #83d479 50%, #122610 100%);
+}
+
+.card-3d-edge-left,
+.card-3d-edge-right {
+  width: var(--card-d);
+  height: var(--card-h);
+  left: 50%;
+  top: 0;
+  margin-left: calc(var(--card-d) / -2);
+}
+
+.card-3d-edge-left {
+  transform: rotateY(-90deg) translateZ(calc(var(--card-w) / 2));
+}
+
+.card-3d-edge-right {
+  transform: rotateY(90deg) translateZ(calc(var(--card-w) / 2));
+}
+
+.card-3d-edge-top,
+.card-3d-edge-bot {
+  width: var(--card-w);
+  height: var(--card-d);
+  left: 0;
+  top: 50%;
+  margin-top: calc(var(--card-d) / -2);
+}
+
+.card-3d-edge-top {
+  transform: rotateX(90deg) translateZ(calc(var(--card-h) / 2));
+}
+
+.card-3d-edge-bot {
+  transform: rotateX(-90deg) translateZ(calc(var(--card-h) / 2));
+}
+
+.card-3d-floor-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  width: 82%;
+  height: 16px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.85) 0%, transparent 76%);
+  pointer-events: none;
+}

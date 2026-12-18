@@ -159,9 +159,24 @@ export function renderTavern(
   }
 
   const heroAlertLabel = unspent > 0 ? ` (+${unspent})` : canUpgrade ? ' (↑)' : '';
+  const embersHtml = Array.from({ length: 14 }, (_, i) => {
+    const x = 32 + ((i * 19 + (i % 3) * 7) % 36);
+    const delay = ((i * 0.43) % 4.5).toFixed(2);
+    const dur = (3.4 + (i % 4) * 0.75).toFixed(2);
+    const drift = ((i % 2 === 0 ? 1 : -1) * (8 + (i % 5) * 4)).toFixed(0);
+    const size = 2 + (i % 3);
+    return `<i class="tavern-ember" style="--x:${x}%;--delay:-${delay}s;--dur:${dur}s;--drift:${drift}px;--size:${size}px;"></i>`;
+  }).join('');
 
   container.innerHTML = `
     <div class="tavern-layout tavern-minimal">
+      <div class="tavern-atmosphere" aria-hidden="true">
+        <div class="tavern-hearth-glow"></div>
+        <div class="tavern-lantern-glow left"></div>
+        <div class="tavern-lantern-glow right"></div>
+        <div class="tavern-embers">${embersHtml}</div>
+      </div>
+
       <div class="tavern-topbar-wrap">
         <header class="tavern-topbar">
           <div class="tavern-topbar-left">

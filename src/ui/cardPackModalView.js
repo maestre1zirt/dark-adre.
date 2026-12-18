@@ -357,8 +357,14 @@ export function renderCardPackModal(container, state, handlers = {}) {
               </div>
               <div class="pack-3d-sheen" aria-hidden="true"></div>
             </div>
+
+            <div class="pack-3d-side pack-3d-side-left tier-${packTier}" aria-hidden="true"></div>
+            <div class="pack-3d-side pack-3d-side-right tier-${packTier}" aria-hidden="true"></div>
+            <div class="pack-3d-side pack-3d-side-top tier-${packTier}" aria-hidden="true"></div>
+            <div class="pack-3d-side pack-3d-side-bot tier-${packTier}" aria-hidden="true"></div>
           </div>
         </div>
+        <div class="pack-3d-floor-shadow tier-${packTier}" aria-hidden="true"></div>
       </div>
 
       <div class="card-pack-footer" id="card-pack-footer">

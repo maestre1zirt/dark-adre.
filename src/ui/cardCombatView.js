@@ -760,7 +760,13 @@ export function renderCardInspectorModal(
               </div>
               <div class="card-3d-sheen" aria-hidden="true"></div>
             </div>
+
+            <div class="card-3d-edge card-3d-edge-left card-type-${card.type}" aria-hidden="true"></div>
+            <div class="card-3d-edge card-3d-edge-right card-type-${card.type}" aria-hidden="true"></div>
+            <div class="card-3d-edge card-3d-edge-top card-type-${card.type}" aria-hidden="true"></div>
+            <div class="card-3d-edge card-3d-edge-bot card-type-${card.type}" aria-hidden="true"></div>
           </div>
+          <div class="card-3d-floor-shadow" aria-hidden="true"></div>
         </div>
 
         <button
