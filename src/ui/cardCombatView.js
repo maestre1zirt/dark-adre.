@@ -43,6 +43,9 @@ function buildTargetVfxHtml(vfxList) {
     elements.push('<div class="vfx-shield-dome"></div>');
     elements.push('<div class="vfx-shield-ring"></div>');
   }
+  if (vfxList.includes('shield_break')) {
+    elements.push('<div class="vfx-shield-shards"><i class="s1"></i><i class="s2"></i><i class="s3"></i><i class="s4"></i></div>');
+  }
   if (vfxList.includes('riposte_aura')) {
     elements.push('<div class="vfx-riposte-glint"></div>');
   }
@@ -79,6 +82,53 @@ function buildTargetVfxHtml(vfxList) {
   }
   if (vfxList.includes('player_hurt')) {
     elements.push('<div class="vfx-player-hurt-flash"></div>');
+  }
+
+  // Efectos especiales únicos por carta (v0.6.1)
+  if (vfxList.includes('card_fx_strike')) {
+    elements.push('<div class="vfx-sig vfx-sig-strike"></div>');
+  }
+  if (vfxList.includes('card_fx_twin_slash')) {
+    elements.push('<div class="vfx-sig vfx-sig-twin"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_pierce_thrust')) {
+    elements.push('<div class="vfx-sig vfx-sig-pierce"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_savage_cleave')) {
+    elements.push('<div class="vfx-sig vfx-sig-cleave"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_venom_fang')) {
+    elements.push('<div class="vfx-sig vfx-sig-venom"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_execution_edge')) {
+    elements.push('<div class="vfx-sig vfx-sig-execution"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_shadow_ambush')) {
+    elements.push('<div class="vfx-sig vfx-sig-shadow"><i></i><b></b><s></s></div>');
+  }
+  if (vfxList.includes('card_fx_iron_guard')) {
+    elements.push('<div class="vfx-sig vfx-sig-guard"></div>');
+  }
+  if (vfxList.includes('card_fx_bastion_wall')) {
+    elements.push('<div class="vfx-sig vfx-sig-bastion"><i></i><b></b></div>');
+  }
+  if (vfxList.includes('card_fx_riposte_stance')) {
+    elements.push('<div class="vfx-sig vfx-sig-riposte"></div>');
+  }
+  if (vfxList.includes('card_fx_evasive_veil')) {
+    elements.push('<div class="vfx-sig vfx-sig-veil"></div>');
+  }
+  if (vfxList.includes('card_fx_battle_fury')) {
+    elements.push('<div class="vfx-sig vfx-sig-fury"></div>');
+  }
+  if (vfxList.includes('card_fx_hex_weakness')) {
+    elements.push('<div class="vfx-sig vfx-sig-hex"></div>');
+  }
+  if (vfxList.includes('card_fx_spark_surge')) {
+    elements.push('<div class="vfx-sig vfx-sig-spark"></div>');
+  }
+  if (vfxList.includes('card_fx_blood_pact')) {
+    elements.push('<div class="vfx-sig vfx-sig-blood"></div>');
   }
   return elements.join('');
 }
@@ -138,6 +188,12 @@ function buildArenaVfxHtml(vfxList) {
     if (vfxList.includes('cast_attack')) elements.push('<div class="arena-cast-flash cast-attack"></div>');
     if (vfxList.includes('cast_defense')) elements.push('<div class="arena-cast-flash cast-defense"></div>');
     if (vfxList.includes('cast_tactic')) elements.push('<div class="arena-cast-flash cast-tactic"></div>');
+    const atkFx = vfxList.find((v) => v.startsWith('arena_fx_'));
+    if (atkFx && vfxList.includes('cast_attack')) {
+      const fxKey = atkFx.replace('arena_fx_', '');
+      const dir = vfxList.includes('arena_dir_enemy') ? 'from-enemy' : 'from-player';
+      elements.push(`<div class="arena-attack-streak ${dir} fx-${fxKey}"></div>`);
+    }
   }
   return elements.join('');
 }
@@ -196,23 +252,39 @@ function buildPortraitStatusFxHtml(entity) {
   return layers.join('');
 }
 
-function buildCombatantOrbsHtml(entity, isHero) {
+function buildCombatantOrbsHtml(entity, isHero, hpPct, vfxList = [], animClass = '') {
+  const isLowHp = hpPct <= 30;
+  const isHit = animClass === 'anim-hit' || animClass === 'anim-crit';
+  const shieldActive = (entity.shield || 0) > 0;
+  const shieldBreaking = Array.isArray(vfxList) && vfxList.includes('shield_break');
+  const armorFortified =
+    (entity.armor || 0) >= 3 || (Array.isArray(vfxList) && vfxList.includes('armor_fortify'));
+
   return `
-    <div class="card-stat-orbs-bar">
-      <div class="stat-orb orb-hp ${isHero ? 'hero' : 'enemy'}" title="HP ${entity.hp}/${entity.maxHp}">
-        ${iconImgHtml('heart')}
-        <span class="stat-orb-val">${entity.hp}</span>
-        <span class="stat-orb-sub">/${entity.maxHp}</span>
+    <div class="combat-vitals-dock ${isHero ? 'hero-side' : 'enemy-side'}">
+      <div class="vital-hp-bar-wrap ${isHero ? 'is-hero' : 'is-enemy'} ${isLowHp ? 'is-low' : ''} ${isHit ? 'is-hit' : ''}" title="Vida ${entity.hp} / ${entity.maxHp}">
+        <span class="vital-hp-icon">${iconImgHtml('heart')}</span>
+        <div class="vital-hp-track">
+          <div class="vital-hp-fill" style="width:${hpPct}%"></div>
+          <span class="vital-hp-text">HP <strong>${entity.hp}</strong><small>/${entity.maxHp}</small></span>
+        </div>
       </div>
-      <div class="stat-orb orb-shield ${entity.shield > 0 ? 'is-active' : ''}" title="Escudo ${entity.shield}">
-        ${iconImgHtml('shield')}
-        <span class="stat-orb-val">${entity.shield}</span>
-        <span class="stat-orb-sub">ESC</span>
-      </div>
-      <div class="stat-orb orb-armor" title="Armadura ${entity.armor}">
-        ${iconImgHtml('armor_heavy')}
-        <span class="stat-orb-val">${entity.armor}</span>
-        <span class="stat-orb-sub">ARM</span>
+
+      <div class="vital-def-row">
+        <div class="vital-crest crest-shield ${shieldActive ? 'is-active' : ''} ${shieldBreaking ? 'is-breaking' : ''}" title="Escudo ${entity.shield}">
+          ${iconImgHtml('shield')}
+          <div class="vital-crest-meta">
+            <span class="vital-crest-val">${entity.shield}</span>
+            <span class="vital-crest-label">ESCUDO</span>
+          </div>
+        </div>
+        <div class="vital-crest crest-armor ${armorFortified ? 'is-fortified' : ''}" title="Armadura ${entity.armor}">
+          ${iconImgHtml('armor_heavy')}
+          <div class="vital-crest-meta">
+            <span class="vital-crest-val">${entity.armor}</span>
+            <span class="vital-crest-label">ARMADURA</span>
+          </div>
+        </div>
       </div>
     </div>
   `;
@@ -233,7 +305,7 @@ function buildCombatantCardHtml({
   const statusFxClasses = getPortraitStatusClasses(entity);
   return `
     <div class="card-combatant-card panel ${isHero ? 'hero-side' : 'enemy-side'}">
-      ${buildCombatantOrbsHtml(entity, isHero)}
+      ${buildCombatantOrbsHtml(entity, isHero, hpPct, vfxList, animClass)}
       <div class="card-portrait-box full-face ${animClass} ${statusFxClasses}">
         <div class="enemy-float-layer" aria-hidden="true">
           ${popups
@@ -247,9 +319,6 @@ function buildCombatantCardHtml({
         <div class="portrait-status-fx-layer" aria-hidden="true">${buildPortraitStatusFxHtml(entity)}</div>
         <div class="card-portrait-overlay">
           <div class="card-portrait-name">${titleLine}</div>
-          <div class="enemy-hp-bar compact">
-            <div class="enemy-hp-fill ${isHero ? 'hero-hp' : ''}" style="width:${hpPct}%"></div>
-          </div>
           ${
             chips.length > 0
               ? `<div class="status-chips portrait-chips">${chips
@@ -315,9 +384,17 @@ function buildTableCardHtml(tc, field, isFreshTablePlay) {
   if (tc.synergyTag && tc.synergyTag !== '¡COMBO ÉPICO!') comboParts.push(tc.synergyTag);
   else if (tc.synergyTag && tc.comboCount < 5) comboParts.push(tc.synergyTag);
   const frontGlowClass = comboTier >= 2 ? `combo-glow-tier-${comboTier}` : '';
+  const sparksHtml = isFreshTablePlay
+    ? `<div class="table-launch-sparks type-${tc.type}" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => {
+        const angle = i * 36;
+        const dist = 62 + (i % 3) * 18;
+        return `<i style="--tspark-a:${angle}deg;--tspark-d:${dist}px;--tspark-delay:${(i % 3) * 35}ms;"></i>`;
+      }).join('')}</div>`
+    : '';
   return `
     <div class="table-card-stage-3d" style="--launch-x:${launchX}px;">
-      ${isFreshTablePlay ? `<div class="table-impact-ring type-${tc.type}" aria-hidden="true"></div>` : ''}
+      ${isFreshTablePlay ? `<div class="table-impact-ring ring-a type-${tc.type}" aria-hidden="true"></div><div class="table-impact-ring ring-b type-${tc.type}" aria-hidden="true"></div>${sparksHtml}` : ''}
+      <div class="table-card-shadow ${isFreshTablePlay ? 'is-impact' : ''}" aria-hidden="true"></div>
       <div class="table-played-card-3d from-${tc.owner} card-type-${tc.type} ${animClass}">
         <div class="table-card-face table-card-front from-${tc.owner} card-type-${tc.type} ${frontGlowClass}">
           <div class="table-card-ribbon">${actorPrefix} · ${tc.typeLabel}</div>
@@ -946,6 +1023,7 @@ export function renderCardDuelView(
         })}
 
         <div class="card-open-center">
+          <div class="table-arena-mat theme-${field.theme}" aria-hidden="true"></div>
           ${buildEnemyHandFanHtml(duel.enemy, isFreshAction && Boolean(duel.lastEnemyHandRefilled), isEnemyTurn)}
           ${buildTableCardHtml(duel.lastTableCard, field, isFreshTablePlay)}
         </div>

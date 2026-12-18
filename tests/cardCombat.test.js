@@ -653,3 +653,26 @@ test('CARD_RARITIES, getHighestRarity y rollBoosterPackCards respetan rarezas y 
     }
   }
 });
+
+
+test('efectos especiales únicos por carta (card_fx_*, arena_fx_*) y rotura de escudo (shield_break)', () => {
+  const duel = createCardDuel({ opponentId: 'varek_practice', rng: NO_CRIT_RNG });
+  duel.hand = ['twin_slash', 'iron_guard', 'battle_fury'];
+  duel.energy = 3;
+  duel.enemy.shield = 4;
+
+  const resAtk = playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(resAtk.played, true);
+  assert.ok(duel.lastEnemyVfx.includes('card_fx_twin_slash'));
+  assert.ok(duel.lastEnemyVfx.includes('shield_break'));
+  assert.ok(duel.lastArenaVfx.includes('arena_fx_twin_slash'));
+  assert.ok(duel.lastArenaVfx.includes('arena_dir_player'));
+
+  const resDef = playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(resDef.played, true);
+  assert.ok(duel.lastPlayerVfx.includes('card_fx_iron_guard'));
+
+  const resTac = playCard(duel, 0, { rng: NO_CRIT_RNG });
+  assert.equal(resTac.played, true);
+  assert.ok(duel.lastPlayerVfx.includes('card_fx_battle_fury'));
+});

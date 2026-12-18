@@ -521,6 +521,7 @@ function resolvePlayedCard(duel, { actorRole, card, sourceSlotOffset = 0, comboC
     addSfx(duel, 'field_shift');
     addArenaVfx(duel, 'field_shift');
     addArenaVfx(duel, `field_wave_${nextField.theme}`);
+    addArenaVfx(duel, `arena_fx_${card.id}`);
     pushPopup(duel, actorRole, nextField.name.toUpperCase(), 'buff');
     if (comboCount >= 2) synergyTag = '¡CAMBIO TÁCTICO!';
     duel.lastTableCard = {
@@ -648,11 +649,17 @@ function resolvePlayedCard(duel, { actorRole, card, sourceSlotOffset = 0, comboC
             ? 'slash_strong'
             : 'slash_quick';
     addRoleVfx(duel, defenderRole, attackVfx);
+    addRoleVfx(duel, defenderRole, `card_fx_${card.id}`);
+    if (totalShieldBroken > 0) {
+      addRoleVfx(duel, defenderRole, 'shield_break');
+    }
     if (!isPlayer && totalHpLost > 0) {
       addPlayerVfx(duel, 'player_hurt');
       addSfx(duel, 'player_hit');
     }
     addArenaVfx(duel, 'cast_attack');
+    addArenaVfx(duel, `arena_fx_${card.id}`);
+    addArenaVfx(duel, `arena_dir_${actorRole}`);
     addSfx(
       duel,
       didCrit
@@ -695,6 +702,7 @@ function resolvePlayedCard(duel, { actorRole, card, sourceSlotOffset = 0, comboC
     pushPopup(duel, actorRole, `+${shieldGain} ESCUDO`, 'shield');
     setRoleAnim(duel, actorRole, 'shield');
     addRoleVfx(duel, actorRole, 'shield_barrier');
+    addRoleVfx(duel, actorRole, `card_fx_${card.id}`);
     addSfx(duel, 'card_shield');
     const outcomeParts = [`+${shieldGain} Escudo`];
     if (card.gainArmor) {
@@ -786,6 +794,12 @@ function resolvePlayedCard(duel, { actorRole, card, sourceSlotOffset = 0, comboC
       outcomeParts.push(`Roba ${card.draw}`);
     }
     addArenaVfx(duel, 'cast_tactic');
+    if (card.enemyWeakTurns || card.enemyVulnTurns) {
+      addRoleVfx(duel, defenderRole, `card_fx_${card.id}`);
+    }
+    if (card.furyTurns || card.gainEnergy || card.selfDamage) {
+      addRoleVfx(duel, actorRole, `card_fx_${card.id}`);
+    }
     if (card.gainEnergy) synergyTag = '¡IMPULSO!';
     else if (card.furyTurns) synergyTag = '¡PREPARACIÓN!';
     else if (card.enemyVulnTurns) synergyTag = '¡MALDICIÓN!';
